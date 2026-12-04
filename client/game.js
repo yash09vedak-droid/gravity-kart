@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { HALF_W, FINISH_PAD, FALL_TIME, TUNE_DEFAULT, trackFor, sample, worldPos, createRace, stepRace, standings } from '../shared/core.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { COLORS } from '../shared/protocol.js';
 import { TRACKS } from '../shared/tracks.js';
 import { initLobby } from './lobby.js';
@@ -22,12 +23,12 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isTouch, powerPre
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
-const SKY = new THREE.Color('#a9cde0');
+const SKY = new THREE.Color('#bcd5e2');
 scene.background = SKY;
 scene.fog = new THREE.Fog(SKY, 90, 420);
-const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 900);
-scene.add(new THREE.HemisphereLight('#dff1ff', '#56703a', 1.1));
-const sun = new THREE.DirectionalLight('#fff4dc', 1.6);
+const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 1200);
+scene.add(new THREE.HemisphereLight('#cfe4ff', '#6d7a44', 1.05));
+const sun = new THREE.DirectionalLight('#ffe2b4', 1.75); // warmer, low-ish sun
 sun.position.set(60, 120, 40);
 sun.shadow.mapSize.set(2048, 2048);
 const sc = sun.shadow.camera; sc.left = -45; sc.right = 45; sc.top = 45; sc.bottom = -45; sc.near = 1; sc.far = 300;
@@ -42,6 +43,23 @@ function tex(w, h, draw, rep) {
   t.anisotropy = renderer.capabilities.getMaxAnisotropy();
   return t;
 }
+// ---------- sky, clouds and distant hills: one group that follows the camera, so it never gets closer ----------
+const skyGroup = new THREE.Group(); scene.add(skyGroup);
+{
+  const g = new THREE.SphereGeometry(850, 24, 14), pos = g.attributes.position, cols = new Float32Array(pos.count * 3), top = new THREE.Color('#3f86c9'), mid = new THREE.Color('#9fcbe9'), hor = new THREE.Color('#f1e4c8'), c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) { const h = Math.max(0, pos.getY(i) / 850); if (h < 0.25) c.copy(hor).lerp(mid, h / 0.25); else c.copy(mid).lerp(top, Math.min(1, (h - 0.25) / 0.6)); cols.set([c.r, c.g, c.b], i * 3); }
+  g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  const dome = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false })); dome.renderOrder = -3; skyGroup.add(dome);
+  const hillM = new THREE.MeshBasicMaterial({ color: '#8aa3b8', fog: false }), hillM2 = new THREE.MeshBasicMaterial({ color: '#a6bccb', fog: false });
+  for (let i = 0; i < 30; i++) {
+    const a = (i / 30) * 6.283 + Math.random() * 0.1, d = 560 + Math.random() * 120, h = 60 + Math.random() * 130, r = 110 + Math.random() * 120;
+    const hill = new THREE.Mesh(new THREE.ConeGeometry(r, h, 6 + (i % 3)), i % 2 ? hillM : hillM2); hill.position.set(Math.cos(a) * d, -60 + h / 2, Math.sin(a) * d); hill.rotation.y = Math.random() * 3; skyGroup.add(hill);
+  }
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(900, 24), new THREE.MeshBasicMaterial({ color: '#8fa88a', fog: true })); floor.rotation.x = -Math.PI / 2; floor.position.y = -62; skyGroup.add(floor);
+}
+const cloudTex = tex(256, 128, (g, w, h) => { for (let i = 0; i < 16; i++) { const x = 50 + Math.random() * 156, y = 46 + Math.random() * 30, r = 22 + Math.random() * 26, gr = g.createRadialGradient(x, y, 2, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,.95)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); } });
+const clouds = []; for (let i = 0; i < 14; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTex, transparent: true, depthWrite: false, fog: false, opacity: 0.9 })); const a = Math.random() * 6.283, d = 250 + Math.random() * 450; sp.position.set(Math.cos(a) * d, 120 + Math.random() * 140, Math.sin(a) * d); const w = 160 + Math.random() * 200; sp.scale.set(w, w * 0.45, 1); skyGroup.add(sp); clouds.push(sp); }
+function updSky(dt) { skyGroup.position.copy(camera.position); for (const c of clouds) { c.position.x += dt * 3; if (c.position.x > 700) c.position.x = -700; } } // the whole sky follows the camera; clouds drift
 const roadTex = tex(256, 256, (g, w, h) => {
   g.fillStyle = '#bdb9b0'; g.fillRect(0, 0, w, h);
   for (let i = 0; i < 2600; i++) { const v = 150 + Math.random() * 70 | 0; g.fillStyle = `rgba(${v},${v - 4},${v - 10},.5)`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
@@ -171,39 +189,141 @@ function buildWorld() {
     }
     trunks.count = crowns.count = Math.min(n, treeCap()); trunks.instanceMatrix.needsUpdate = crowns.instanceMatrix.needsUpdate = true; treesPlaced = n;
   }
+  buildTrackside(groundAt);
 }
+
+// ---------- trackside: crash padding, warning signs, huts, rocks, spectators (art pass 2) ----------
+const SIDE = { bag: new THREE.BoxGeometry(0.4, 0.8, 1.7), rock: new THREE.DodecahedronGeometry(1, 0), body: new THREE.CapsuleGeometry(0.17, 0.5, 3, 6), head: new THREE.SphereGeometry(0.13, 8, 6) };
+function instanced(geom, color, count) { const m = new THREE.InstancedMesh(geom, wlam({ color }), Math.max(1, count)); m.count = 0; m.castShadow = true; m.receiveShadow = true; world.add(m); return m; }
+function chevronTex(dir) { return tex(128, 128, (g) => { g.fillStyle = '#f5c400'; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#111'; g.lineWidth = 8; g.strokeRect(5, 5, 118, 118); g.fillStyle = '#111'; g.beginPath(); if (dir > 0) { g.moveTo(26, 52); g.lineTo(70, 52); g.lineTo(70, 30); g.lineTo(106, 64); g.lineTo(70, 98); g.lineTo(70, 76); g.lineTo(26, 76); } else { g.moveTo(102, 52); g.lineTo(58, 52); g.lineTo(58, 30); g.lineTo(22, 64); g.lineTo(58, 98); g.lineTo(58, 76); g.lineTo(102, 76); } g.fill(); }); }
+function buildTrackside(groundAt) {
+  const o = {}, p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(1, 1, 1), m = new THREE.Matrix4(), col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
+  const yaw = (tx, tz) => q.setFromAxisAngle(up, Math.atan2(-tz, tx)); // a box's x axis is along the track
+  const quality = S.quality === 'low' ? 0.4 : S.quality === 'medium' ? 0.7 : 1;
+  // 1. padding on the outside of every sharp corner, in red, white and blue
+  const bags = instanced(SIDE.bag, '#ffffff', 420); const pal = ['#d8342b', '#f2f2f2', '#2f64b8']; let nb = 0;
+  for (let s = 60; s < tr.len - 70 && nb < 420; s += 1.8) {
+    sample(tr, s, o); if (Math.abs(o.kap) < 0.03) continue;
+    const side = -Math.sign(o.kap); worldPos(o, side * (HALF_W - 0.2), p); p.y += 0.4;
+    sc.set(1, 1, 1); m.compose(p, yaw(o.tx, o.tz), sc); bags.setMatrixAt(nb, m); bags.setColorAt(nb, col.set(pal[Math.floor(s / 1.8) % 3])); nb++;
+  }
+  bags.count = nb; bags.instanceMatrix.needsUpdate = true; if (bags.instanceColor) bags.instanceColor.needsUpdate = true;
+  // 2. a yellow arrow board before each run of corners, on the outside of the bend
+  let lastWarn = -999, inCorner = false;
+  for (let s = 80; s < tr.len - 80; s += 3) {
+    sample(tr, s, o); const hard = Math.abs(o.kap) > 0.04;
+    if (hard && !inCorner && s - lastWarn > 90) {
+      const at = Math.max(50, s - 38); sample(tr, at, o); worldPos(o, -Math.sign(trackKapAt(s)) * (HALF_W + 0.9), p);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.2, 6), wlam({ color: '#333' })); post.position.set(p.x, p.y - 0.2, p.z); world.add(post);
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.3), wlam({ map: chevronTex(Math.sign(trackKapAt(s))), side: THREE.DoubleSide })); worldTex.push(board.material.map);
+      board.position.set(p.x, p.y + 1.0, p.z); board.rotation.y = Math.atan2(o.tx, o.tz) + Math.PI; world.add(board); lastWarn = s;
+    }
+    inCorner = hard;
+  }
+  // 3. start hut and finish tower
+  const hutM = wlam({ color: '#e6e1d3' }), roofM = wlam({ color: '#9b2d2d' }), glassM = wlam({ color: '#223645' });
+  const hut = (s, side, w, h, d) => {
+    sample(tr, s, o); worldPos(o, side * (HALF_W + 7.5), p); const g = groundAt(p.x, p.z).y; const ry = Math.atan2(o.tx, o.tz) + Math.PI / 2;
+    const mk = (geom, mat, x, y, z) => { const b = new THREE.Mesh(geom, mat); b.position.set(p.x, g + y, p.z); b.rotation.y = ry; b.translateX(x); b.translateZ(z); b.castShadow = b.receiveShadow = true; world.add(b); return b; };
+    mk(new THREE.BoxGeometry(w, h, d), hutM, 0, h / 2, 0); mk(new THREE.BoxGeometry(w + 0.6, 0.25, d + 0.6), roofM, 0, h + 0.12, 0);
+    const win = mk(new THREE.BoxGeometry(w * 0.6, h * 0.35, 0.05), glassM, 0, h * 0.62, side > 0 ? -d / 2 - 0.03 : d / 2 + 0.03); void win;
+  };
+  hut(30, -1, 5, 3, 4); hut(tr.len - FINISH_PAD + 6, 1, 4, 5.5, 4);
+  // 4. rocks near the track
+  const rocks = instanced(SIDE.rock, '#8c8a84', Math.round(150 * quality)); let nr = 0;
+  for (let t = 0; t < 1200 && nr < Math.round(150 * quality); t++) {
+    const i = Math.floor(Math.random() * tr.n), a = Math.random() * 6.283, dist = 12 + Math.random() * 60; const x = tr.px[i] + Math.cos(a) * dist, z = tr.pz[i] + Math.sin(a) * dist, r = groundAt(x, z);
+    if (r.d < 11) continue; const k = 0.4 + Math.random() * Math.random() * 2.2;
+    p.set(x, r.y + k * 0.3, z); q.setFromEuler(new THREE.Euler(Math.random() * 3, Math.random() * 3, Math.random() * 3)); sc.set(k * (0.8 + Math.random() * 0.6), k * 0.7, k * (0.8 + Math.random() * 0.6)); m.compose(p, q, sc);
+    rocks.setMatrixAt(nr, m); rocks.setColorAt(nr, col.setHSL(0.09, 0.05, 0.38 + Math.random() * 0.2)); nr++;
+  }
+  rocks.count = nr; rocks.instanceMatrix.needsUpdate = true; if (rocks.instanceColor) rocks.instanceColor.needsUpdate = true;
+  // 5. spectators at the start, the finish and behind the padding of the sharpest corners
+  const maxP = Math.round(90 * quality), bodies = instanced(SIDE.body, '#ffffff', maxP), heads = instanced(SIDE.head, '#c99a78', maxP); let np = 0;
+  const crowd = (s0, s1, n, dMin, dMax) => {
+    for (let i = 0; i < n && np < maxP; i++) {
+      const s = s0 + Math.random() * (s1 - s0), side = Math.random() < 0.5 ? -1 : 1; sample(tr, s, o); worldPos(o, side * (HALF_W + dMin + Math.random() * (dMax - dMin)), p);
+      const g = groundAt(p.x, p.z).y + 0.55; sc.set(1, 1, 1); q.identity();
+      m.compose(p.set(p.x, g, p.z), q, sc); bodies.setMatrixAt(np, m); bodies.setColorAt(np, col.setHSL(Math.random(), 0.65, 0.5));
+      m.compose(p.set(p.x, g + 0.62, p.z), q, sc); heads.setMatrixAt(np, m); np++;
+    }
+  };
+  crowd(10, 70, Math.round(14 * quality), 2.5, 9); crowd(tr.len - FINISH_PAD - 10, tr.len - FINISH_PAD + 35, Math.round(26 * quality), 2.5, 9);
+  for (let s = 100, left = 6; s < tr.len - 100 && left; s += 6) { sample(tr, s, o); if (Math.abs(o.kap) > 0.05 && Math.random() < 0.3) { crowd(s - 4, s + 4, Math.round(4 * quality), 3, 8); left--; } }
+  bodies.count = heads.count = np; for (const mesh of [bodies, heads]) { mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; }
+}
+function trackKapAt(s) { const o = {}; sample(tr, s, o); return o.kap; }
 
 // ---------- karts ----------
 const KCOL = ['#2bb3c0', '#e8384f', '#ffb000', '#4a7bd8', '#8a5cf0', '#3fbf5a', '#f25fae', '#ff6a1a'];
 const HCOL = ['#ffd23f', '#ffffff', '#c7f464', '#ff4d6d', '#9b8cff', '#4dd0e1', '#ff9f1c', '#9be35a'];
+
+// ---- karts (art pass 2): moulded plastic sled, jacketed rider, helmet with visor ----
+function roundRect(w, h, r) { const s = new THREE.Shape(), x = -w / 2, y = -h / 2; s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h); s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r); s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y); return s; }
+function soft(shape, depth, bevel, segs = 2) { return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: segs, curveSegments: 10 }); }
+function sledShape() { // seen from above, nose towards +y (it is turned to face -z below)
+  const s = new THREE.Shape(); s.moveTo(0, 0.98);
+  s.bezierCurveTo(0.26, 0.98, 0.46, 0.72, 0.5, 0.35); s.lineTo(0.5, -0.5); s.bezierCurveTo(0.5, -0.78, 0.3, -0.88, 0, -0.88);
+  s.bezierCurveTo(-0.3, -0.88, -0.5, -0.78, -0.5, -0.5); s.lineTo(-0.5, 0.35); s.bezierCurveTo(-0.46, 0.72, -0.26, 0.98, 0, 0.98); return s;
+}
+const flat = (g) => { g.rotateX(-Math.PI / 2); return g; }; // extruded shapes stand up: depth becomes height, +y becomes -z (forward)
 const geo = {
-  body: new THREE.BoxGeometry(0.95, 0.28, 1.6), nose: new THREE.BoxGeometry(0.9, 0.18, 0.4), back: new THREE.BoxGeometry(0.85, 0.4, 0.12),
-  wheel: new THREE.CylinderGeometry(0.14, 0.14, 0.1, 10), torso: new THREE.BoxGeometry(0.5, 0.55, 0.32), helmet: new THREE.SphereGeometry(0.18, 12, 10),
-  legs: new THREE.BoxGeometry(0.42, 0.15, 0.7), tbar: new THREE.CylinderGeometry(0.018, 0.018, 0.62, 8), stem: new THREE.CylinderGeometry(0.02, 0.02, 0.24, 8), grip: new THREE.CylinderGeometry(0.03, 0.03, 0.12, 8), hand: new THREE.BoxGeometry(0.1, 0.07, 0.11), lever: new THREE.BoxGeometry(0.16, 0.015, 0.03), shoe: new THREE.BoxGeometry(0.16, 0.18, 0.26), blob: new THREE.PlaneGeometry(1.8, 2.4)
+  hull: flat(soft(sledShape(), 0.1, 0.05)), lip: flat(soft(roundRect(0.7, 1.15, 0.18), 0.05, 0.03)),
+  back: soft(roundRect(0.62, 0.4, 0.12), 0.05, 0.04), seat: flat(soft(roundRect(0.56, 0.5, 0.14), 0.05, 0.04)),
+  wheel: new THREE.CylinderGeometry(0.15, 0.15, 0.11, 14), hub: new THREE.CylinderGeometry(0.07, 0.07, 0.125, 10),
+  bumper: new THREE.CapsuleGeometry(0.06, 0.62, 4, 8), plate: new THREE.PlaneGeometry(0.34, 0.2),
+  torso: new THREE.CapsuleGeometry(0.17, 0.26, 4, 10), pelvis: new THREE.BoxGeometry(0.4, 0.16, 0.3), neck: new THREE.CylinderGeometry(0.06, 0.07, 0.08, 8),
+  helmet: new THREE.SphereGeometry(0.2, 18, 14), visor: new THREE.CylinderGeometry(0.205, 0.205, 0.11, 14, 1, true, -0.95, 1.9), chin: new THREE.BoxGeometry(0.17, 0.07, 0.08), stripe: new THREE.BoxGeometry(0.05, 0.02, 0.4),
+  limb: new THREE.CylinderGeometry(0.058, 0.05, 1, 8), thigh: new THREE.CylinderGeometry(0.085, 0.07, 1, 8), shoe: soft(roundRect(0.14, 0.3, 0.05), 0.1, 0.02, 1), glove: new THREE.SphereGeometry(0.065, 8, 6),
+  tbar: new THREE.CylinderGeometry(0.018, 0.018, 0.62, 8), stem: new THREE.CylinderGeometry(0.022, 0.022, 0.26, 8), grip: new THREE.CylinderGeometry(0.032, 0.032, 0.13, 8), lever: new THREE.BoxGeometry(0.16, 0.015, 0.03), blob: new THREE.PlaneGeometry(1.8, 2.4),
 };
-const skinM = lam({ color: '#c99a78' }), darkM = lam({ color: '#1b1b1b' }), shoeM = lam({ color: '#f2f2f2' }), clothM = lam({ color: '#262a2e' });
+geo.shoe.rotateX(-Math.PI / 2);
+const darkM = lam({ color: '#1b1b1b' }), rimM = lam({ color: '#d9d9d9' }), shoeM = lam({ color: '#f2f2f2' }), pantsM = lam({ color: '#23272c' }), skinM = lam({ color: '#c99a78' }), seatM = lam({ color: '#202428' });
+const visorM = lam({ color: '#0e1a24' }), helmetM = lam({ color: '#f4f4f4' }), glovM = lam({ color: '#15181b' }), whiteM = lam({ color: '#ffffff' });
 const blobM = new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false });
 const kartColor = (k, i, me) => (k.color !== undefined ? COLORS[k.color] : me ? '#ff6a1a' : KCOL[i % KCOL.length]); // online karts bring their colour
+
+const _Y = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3();
+function setLimb(m, a, b) { _d.subVectors(b, a); const len = _d.length() || 1e-3; m.position.addVectors(a, b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(_Y, _d.divideScalar(len)); m.scale.set(1, len, 1); }
+function numberPlate(n) { const t = tex(64, 40, (g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 40); g.fillStyle = '#111'; g.font = '700 30px Barlow, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(n), 32, 22); }); return new THREE.MeshLambertMaterial({ map: t }); }
+// Static pieces are baked into one geometry per part group (colours stored per vertex), so a kart costs about 8 draw calls instead of 37.
+const kartMat = lam({ vertexColors: true }), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _m = new THREE.Matrix4(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
+function bake(parts) {
+  const list = parts.map(([geom, color, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1]) => {
+    let g = geom.index ? geom.toNonIndexed() : geom.clone();
+    g.applyMatrix4(_m.compose(_v.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz)), _s.set(sx, sy, sz)));
+    g.deleteAttribute('uv'); const n = g.attributes.position.count, c = new THREE.Color(color), arr = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) arr.set([c.r, c.g, c.b], i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(arr, 3)); return g;
+  });
+  const out = mergeGeometries(list); list.forEach((g) => g.dispose()); return out;
+}
 function kartMesh(k, i, player) {
-  const bm = lam({ color: kartColor(k, i, player) });
-  const g = new THREE.Group(), add = (geom, mat, x, y, z, parent = g) => { const m = new THREE.Mesh(geom, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
-  add(geo.body, bm, 0, 0.26, 0); add(geo.nose, bm, 0, 0.36, -0.82).rotation.x = -0.35; add(geo.back, bm, 0, 0.55, 0.72);
-  for (const [x, z] of [[-0.5, -0.6], [0.5, -0.6], [-0.5, 0.6], [0.5, 0.6]]) add(geo.wheel, darkM, x, 0.14, z).rotation.z = Math.PI / 2;
-  const upper = new THREE.Group(); g.add(upper);
-  add(geo.torso, clothM, 0, 0.68, 0.4, upper).rotation.x = 0.35;
-  add(geo.helmet, lam({ color: player ? '#ff4d1a' : HCOL[i % HCOL.length] }), 0, 1.02, 0.5, upper);
-  add(geo.legs, clothM, 0, 0.46, -0.2);
-  add(geo.shoe, shoeM, -0.12, 0.55, -0.6); add(geo.shoe, shoeM, 0.12, 0.55, -0.6);
+  const col = kartColor(k, i, player);
+  const g = new THREE.Group(), mesh = (geom, mat = kartMat, parent = g) => { const m = new THREE.Mesh(geom, mat); m.castShadow = true; parent.add(m); return m; };
+  const R = Math.PI / 2;
+  const legs = [-1, 1].flatMap((sx) => {
+    const hip = new THREE.Vector3(sx * 0.13, 0.42, 0.42), knee = new THREE.Vector3(sx * 0.14, 0.64, -0.08), foot = new THREE.Vector3(sx * 0.13, 0.5, -0.58), t = new THREE.Mesh(), u = new THREE.Mesh();
+    setLimb(t, hip, knee); setLimb(u, knee, foot); const eul = (m) => new THREE.Euler().setFromQuaternion(m.quaternion);
+    return [[geo.thigh, '#23272c', t.position.x, t.position.y, t.position.z, eul(t).x, eul(t).y, eul(t).z, 1, t.scale.y, 1], [geo.limb, '#23272c', u.position.x, u.position.y, u.position.z, eul(u).x, eul(u).y, eul(u).z, 1, u.scale.y, 1], [geo.shoe, '#f2f2f2', sx * 0.13, 0.43, -0.66]];
+  });
+  const wheels = [[-0.54, -0.62], [0.54, -0.62], [-0.54, 0.64], [0.54, 0.64]].flatMap(([x, z]) => [[geo.wheel, '#1b1b1b', x, 0.15, z, 0, 0, R], [geo.hub, '#d9d9d9', x, 0.15, z, 0, 0, R]]);
+  mesh(bake([[geo.hull, col, 0, 0.12, 0], [geo.lip, '#1b1b1b', 0, 0.2, 0.1], [geo.seat, '#202428', 0, 0.27, 0.4], [geo.back, col, 0, 0.55, 0.78, 0.28],
+    [geo.bumper, '#1b1b1b', 0, 0.24, -0.97, 0, 0, R], [geo.pelvis, '#23272c', 0, 0.4, 0.42], ...wheels, ...legs]));
+  const plate = new THREE.Mesh(geo.plate, numberPlate(i + 1)); plate.position.set(0, 0.36, -0.94); plate.rotation.set(-0.5, Math.PI, 0); g.add(plate);
+  // rider: hip is the pivot of `upper`, so the body leans and tucks as one
+  const upper = new THREE.Group(); upper.position.set(0, 0.46, 0.44); g.add(upper);
+  mesh(bake([[geo.torso, col, 0, 0.26, 0.02, -0.25, 0, 0, 1.15, 1, 0.8], [geo.neck, '#c99a78', 0, 0.56, -0.05], [geo.helmet, '#f4f4f4', 0, 0.7, -0.07, 0, 0, 0, 0.95, 0.92, 1.08],
+    [geo.visor, '#0e1a24', 0, 0.72, -0.07, 0, Math.PI, 0, 0.95, 1, 1.05], [geo.chin, '#f4f4f4', 0, 0.59, -0.24], [geo.stripe, col, 0, 0.89, -0.07]]), kartMat, upper);
+  // steering bar and arms: the arms stretch between the shoulders and the gloves every frame
   const bar = new THREE.Group(); bar.position.set(0, 0.62, -0.08); g.add(bar);
-  add(geo.tbar, darkM, 0, 0, 0, bar).rotation.z = Math.PI / 2;
-  add(geo.stem, darkM, 0, -0.12, 0, bar);
-  add(geo.grip, darkM, -0.36, 0, 0, bar).rotation.z = Math.PI / 2; add(geo.grip, darkM, 0.36, 0, 0, bar).rotation.z = Math.PI / 2;
-  add(geo.hand, skinM, -0.36, 0.03, 0.02, bar); add(geo.hand, skinM, 0.36, 0.03, 0.02, bar);
-  const lever = add(geo.lever, lam({ color: '#888' }), 0.3, 0.02, -0.07, bar); lever.rotation.y = 0.25;
-  g.userData.bar = bar; g.userData.lever = lever;
+  mesh(bake([[geo.tbar, '#1b1b1b', 0, 0, 0, 0, 0, R], [geo.stem, '#1b1b1b', 0, -0.13, 0], ...[-1, 1].flatMap((sx) => [[geo.grip, '#1b1b1b', sx * 0.36, 0, 0, 0, 0, R], [geo.glove, '#15181b', sx * 0.36, 0.03, 0.02]])]), kartMat, bar);
+  const armGeo = bake([[geo.limb, col, 0, 0, 0]]);
+  const arms = [-1, 1].map((sx) => ({ arm: mesh(armGeo), shoulder: new THREE.Vector3(sx * 0.21, 0.4, -0.05), glove: { position: new THREE.Vector3(sx * 0.36, 0.03, 0.02) } }));
+  const lever = new THREE.Mesh(geo.lever, lam({ color: '#888' })); lever.position.set(0.3, 0.02, -0.07); lever.rotation.y = 0.25; bar.add(lever);
+  g.userData.bar = bar; g.userData.lever = lever; g.userData.upper = upper; g.userData.arms = arms;
   const blob = new THREE.Mesh(geo.blob, blobM); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.03; g.add(blob);
-  g.userData.upper = upper;
-  if (k.name && !player) g.userData.label = nameLabel(k.name, kartColor(k, i, false), g);
+  if (k.name && !player) g.userData.label = nameLabel(k.name, col, g);
   scene.add(g); return g;
 }
 // A name floating above another racer. Text is drawn on a canvas, never inserted as HTML: names come from other players.
@@ -228,6 +348,7 @@ function kartFrame(k) {
   vF.copy(vT).multiplyScalar(Math.cos(k.psi)).addScaledVector(vR, Math.sin(k.psi)).normalize();
   vX.crossVectors(vF, vN).normalize();
 }
+const vArmA = new THREE.Vector3(), vArmB = new THREE.Vector3();
 function placeKart(k, mesh, t) {
   kartFrame(k);
   mB.makeBasis(vX, vN, vF.clone().negate()); mesh.quaternion.setFromRotationMatrix(mB);
@@ -239,6 +360,8 @@ function placeKart(k, mesh, t) {
   const lean = -k.steer * 0.12 * Math.min(1, k.v / 10);
   const up = mesh.userData.upper; up.rotation.z = lean; up.rotation.x += ((k.tuck ? 0.6 : 0) - up.rotation.x) * 0.15;
   mesh.userData.bar.rotation.y = -k.steer * 0.45; mesh.userData.lever.position.z = -0.07 + k.brake * 0.05;
+  const bar = mesh.userData.bar; bar.updateMatrix(); up.updateMatrix(); // arms follow the shoulders and the steering gloves
+  for (const a of mesh.userData.arms) { vArmA.copy(a.shoulder).applyMatrix4(up.matrix); vArmB.copy(a.glove.position).applyMatrix4(bar.matrix); setLimb(a.arm, vArmA, vArmB); }
   mesh.position.addScaledVector(vN, Math.sin(t * 40 + k.id) * 0.006 * Math.min(1, k.v / 15));
   const label = mesh.userData.label; if (label) label.visible = mesh.position.distanceTo(camera.position) < 70; // far names are only clutter
 }
@@ -557,7 +680,7 @@ function updNet(dt) {
 // ---------- boost: exhaust smoke and flame ----------
 const puffTex = tex(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 2, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });
 const puffs = [], puffGroup = new THREE.Group(); scene.add(puffGroup);
-for (let i = 0; i < 90; i++) { const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, transparent: true, depthWrite: false })); sprite.visible = false; puffGroup.add(sprite); puffs.push({ sprite, life: 0, max: 1, vx: 0, vy: 0, vz: 0, size: 1, grow: 1, alpha: 1 }); }
+for (let i = 0; i < 200; i++) { const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, transparent: true, depthWrite: false })); sprite.visible = false; puffGroup.add(sprite); puffs.push({ sprite, life: 0, max: 1, vx: 0, vy: 0, vz: 0, size: 1, grow: 1, alpha: 1 }); }
 let puffAt = 0, boostFx = 0; const vE = new THREE.Vector3();
 function spawnPuff(pos, vel, life, size, grow, color, alpha, additive) {
   for (let n = 0; n < puffs.length; n++) {
@@ -568,13 +691,42 @@ function spawnPuff(pos, vel, life, size, grow, color, alpha, additive) {
   }
 }
 function emitBoost(k, dt) {
-  kartFrame(k); vE.copy(vP).addScaledVector(vF, 0.95).addScaledVector(vN, 0.32); // the tail of the kart
+  kartFrame(k); vE.copy(vP).addScaledVector(vF, -0.95).addScaledVector(vN, 0.32); // the tail of the kart (the nose points along vF)
   const rate = Math.max(1, Math.round(dt * 120)); // about 2 puffs a frame at 60 fps
   for (let i = 0; i < rate; i++) {
     const j = () => (Math.random() - 0.5) * 0.8;
-    spawnPuff(vE, { x: j(), y: 0.5 + Math.random() * 0.6, z: j() }, 0.8, 0.5, 2.6, '#d4d4d4', 0.55, false); // grey smoke
+    spawnPuff(vE, { x: j() - vF.x * 2, y: 0.5 + Math.random() * 0.6, z: j() - vF.z * 2 }, 0.8, 0.5, 2.6, '#d4d4d4', 0.55, false); // grey smoke, drifting back
     spawnPuff(vE, { x: j() * 0.3, y: 0.1, z: j() * 0.3 }, 0.14, 0.7, -3, '#ff8a1f', 0.95, true);       // short orange flame
   }
+}
+// ---------- scrape sparks and dust, tyre smoke, wind streaks (art pass 2) ----------
+const fxRate = () => (S.quality === 'low' ? 0.35 : S.quality === 'medium' ? 0.7 : 1);
+const count = (perSec, dt) => { const e = perSec * dt; let n = Math.floor(e); if (Math.random() < e - n) n++; return n; };
+const vS = new THREE.Vector3();
+function emitFx(k, dt) {
+  if (k.v < 2 || k.fallen > 0) return;
+  const q = fxRate(), r = () => (Math.random() - 0.5);
+  if (k.wallHit > 0.25) {
+    kartFrame(k); const side = Math.sign(k.d) || 1; vE.copy(vP).addScaledVector(vR, side * 0.55).addScaledVector(vN, 0.3);
+    for (let i = count(110 * q, dt); i > 0; i--) spawnPuff(vE, { x: vF.x * -k.v * 0.2 + r() * 5, y: 1 + Math.random() * 2.5, z: vF.z * -k.v * 0.2 + r() * 5 }, 0.25 + Math.random() * 0.2, 0.1, -0.4, Math.random() < 0.5 ? '#ffb347' : '#fff0b0', 1, true); // sparks
+    for (let i = count(30 * q, dt); i > 0; i--) spawnPuff(vE, { x: r() * 1.5, y: 0.6 + Math.random(), z: r() * 1.5 }, 0.7, 0.5, 2.2, '#b9b3a6', 0.45, false); // dust
+  }
+  if (k.sliding > 0.15 && k.v > 6) {
+    kartFrame(k);
+    for (const side of [-1, 1]) { vS.copy(vP).addScaledVector(vF, -0.6).addScaledVector(vR, side * 0.55).addScaledVector(vN, 0.12);
+      for (let i = count(70 * q * Math.min(1, k.sliding * 2), dt); i > 0; i--) spawnPuff(vS, { x: r() * 0.8 - vF.x * 1.5, y: 0.5 + Math.random() * 0.6, z: r() * 0.8 - vF.z * 1.5 }, 0.9, 0.4, 3, '#ececec', 0.5, false); } // tyre smoke
+  }
+}
+// thin white lines streaming past the camera: the faster you go, the longer and brighter they get
+const WS = 28, wind = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, fog: false, depthWrite: false })), windP = [];
+wind.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(WS * 6), 3)); wind.frustumCulled = false; camera.add(wind); scene.add(camera);
+const respawnWind = (w, far) => { const a = Math.random() * 6.283, r = 1.4 + Math.random() * 4.5; w.x = Math.cos(a) * r; w.y = Math.sin(a) * r * 0.7; w.z = -(far ? 3 + Math.random() * 22 : 24); };
+for (let i = 0; i < WS; i++) { const w = {}; respawnWind(w, true); windP.push(w); }
+function stepWind(dt, v) {
+  const on = S.quality !== 'low' && state !== 'menu' && v > 12; wind.visible = on; if (!on) return;
+  wind.material.opacity = Math.min(0.5, (v - 12) / 30); const a = wind.geometry.attributes.position.array, len = 0.4 + v * 0.1;
+  windP.forEach((w, i) => { w.z += v * 1.1 * dt; if (w.z > -1.5) respawnWind(w, false); a.set([w.x, w.y, w.z, w.x, w.y, w.z - len], i * 6); });
+  wind.geometry.attributes.position.needsUpdate = true;
 }
 function stepPuffs(dt) {
   for (const q of puffs) {
@@ -588,7 +740,7 @@ function stepPuffs(dt) {
 }
 
 // ---------- rear-view mirror ----------
-const mirrorRT = new THREE.WebGLRenderTarget(384, 128), mirrorCam = new THREE.PerspectiveCamera(58, 3, 0.3, 500);
+const mirrorRT = new THREE.WebGLRenderTarget(384, 128), mirrorCam = new THREE.PerspectiveCamera(58, 3, 0.3, 1200);
 const ovScene = new THREE.Scene(), ovCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 {
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: mirrorRT.texture, depthTest: false }));
@@ -642,7 +794,8 @@ function updBalloons() {
 // ---------- loop ----------
 let hudT = 0, shownOT = -1;
 function drawRace(dt, t) {
-  race.karts.forEach((k, i) => { placeKart(k, meshes[i], t); if (k.boostT > 0 && meshes[i].visible) emitBoost(k, dt); });
+  race.karts.forEach((k, i) => { placeKart(k, meshes[i], t); if (meshes[i].visible) { if (k.boostT > 0) emitBoost(k, dt); emitFx(k, dt); } });
+  stepWind(dt, player.v);
   stepPuffs(dt);
   boostFx += ((player.boostT > 0 ? 1 : 0) - boostFx) * Math.min(1, dt * 8);
   const p = player; AU.update(p); AU.thump(Math.max(p.bump * 3, p.wallHit) > 2.5 && !p._th ? Math.max(p.bump * 3, p.wallHit) : 0);
@@ -666,7 +819,7 @@ function frame(now) {
     const p = player;
     if (p.finished) { resTimer += dt; if (resTimer > 1.2 && $('res').style.display !== 'flex') showResults(); else if (resTimer > 1.2 && Math.floor(resTimer * 2) !== Math.floor((resTimer - dt) * 2)) showResults(); }
   } else AU.update(null);
-  updCamera(dt, t);
+  updCamera(dt, t); updSky(dt);
   renderer.render(scene, camera);
   drawMirror();
 }

@@ -168,7 +168,7 @@ function buildWorld() {
     return { d, y: by - 2 + Math.min(rise, 30) + Math.sin(x * 0.05) * Math.cos(z * 0.04) * Math.min(1, rise / 4) * 3 };
   }
   {
-    const g = new THREE.PlaneGeometry(maxX - minX, maxZ - minZ, Math.min(260, Math.ceil((maxX - minX) / 8)), Math.min(260, Math.ceil((maxZ - minZ) / 8))); g.rotateX(-Math.PI / 2);
+    const g = new THREE.PlaneGeometry(maxX - minX, maxZ - minZ, Math.min(170, Math.ceil((maxX - minX) / 8)), Math.min(170, Math.ceil((maxZ - minZ) / 8))); g.rotateX(-Math.PI / 2);
     const pa = g.attributes.position; const cols = new Float32Array(pa.count * 3); const c1 = new THREE.Color('#6f8f45'), c2 = new THREE.Color('#8f8355'), c = new THREE.Color();
     for (let i = 0; i < pa.count; i++) {
       const x = pa.getX(i) + (minX + maxX) / 2, z = pa.getZ(i) + (minZ + maxZ) / 2; const r = groundAt(x, z);
@@ -525,9 +525,19 @@ $('tuneRows').addEventListener('input', (e) => {
   save();
 });
 $('tReset').addEventListener('click', () => { S.tune = { ...TUNE_DEFAULT }; save(); buildTune(); syncSeg(); });
+// Adaptive resolution: if frames run slow the picture is drawn at fewer pixels, and it climbs back when there is room
+let basePR = 1, resScale = 1, slowT = 0, fastT = 0, ftEma = 16, warm = 0;
+function setPR() { renderer.setPixelRatio(basePR * resScale); renderer.setSize(innerWidth, innerHeight); }
+function adapt(ms) {
+  if (ms > 200 || state === 'menu') { warm = 0; return; } // tab switch or a loading hitch: ignore
+  if (++warm < 45) return; ftEma += (ms - ftEma) * 0.08;
+  if (ftEma > 24) { slowT += ms; fastT = 0; } else if (ftEma < 15) { fastT += ms; slowT = 0; } else { slowT = fastT = 0; }
+  if (slowT > 1200 && resScale > 0.5) { resScale = Math.max(0.5, resScale - 0.12); slowT = 0; ftEma = 18; setPR(); }
+  else if (fastT > 4000 && resScale < 1) { resScale = Math.min(1, resScale + 0.08); fastT = 0; setPR(); }
+}
 function applyQuality() {
   const q = S.quality, dpr = window.devicePixelRatio || 1;
-  renderer.setPixelRatio(Math.min(dpr, q === 'low' ? 1 : q === 'medium' ? 1.5 : 2));
+  basePR = Math.min(dpr, q === 'low' ? 1 : q === 'medium' ? 1.5 : 2); resScale = 1; slowT = fastT = 0; ftEma = 16; warm = 0; renderer.setPixelRatio(basePR);
   const sh = q === 'high'; renderer.shadowMap.enabled = sh; sun.castShadow = sh;
   trunks.count = crowns.count = Math.min(treesPlaced, treeCap());
   scene.fog.far = q === 'low' ? 260 : 420;
@@ -755,7 +765,7 @@ for (let i = 0; i < WS; i++) { const w = {}; respawnWind(w, true); windP.push(w)
 function stepWind(dt, v) {
   const on = S.quality !== 'low' && state !== 'menu' && v > 12; wind.visible = on; if (!on) return;
   wind.material.opacity = Math.min(0.5, (v - 12) / 30); const a = wind.geometry.attributes.position.array, len = 0.4 + v * 0.1;
-  windP.forEach((w, i) => { w.z += v * 1.1 * dt; if (w.z > -1.5) respawnWind(w, false); a.set([w.x, w.y, w.z, w.x, w.y, w.z - len], i * 6); });
+  windP.forEach((w, i) => { w.z += v * 1.1 * dt; if (w.z > -1.5) respawnWind(w, false); const o6 = i * 6; a[o6] = w.x; a[o6 + 1] = w.y; a[o6 + 2] = w.z; a[o6 + 3] = w.x; a[o6 + 4] = w.y; a[o6 + 5] = w.z - len; });
   wind.geometry.attributes.position.needsUpdate = true;
 }
 function stepPuffs(dt) {
@@ -783,7 +793,7 @@ function drawMirror() {
   if (on !== mirrorShown) { mirrorShown = on; $('mirror').style.display = on ? 'block' : 'none'; }
   if (!on) return;
   const idx = race.karts.indexOf(player), mesh = meshes[idx];
-  if (mirrorN++ % 2 === 0) { // the picture is refreshed every second frame; the frame itself is drawn every time
+  if (mirrorN++ % (resScale < 0.8 ? 3 : 2) === 0) { // the picture is refreshed every second frame; the frame itself is drawn every time
     kartFrame(player);
     mirrorCam.position.copy(vP).addScaledVector(vN, 1.05).addScaledVector(vF, 0.1); mirrorCam.up.copy(vN);
     mirrorCam.lookAt(vE.copy(mirrorCam.position).addScaledVector(vF, -10).addScaledVector(vN, -0.5));
@@ -835,7 +845,7 @@ function drawRace(dt, t) {
 function frame(now) {
   requestAnimationFrame(frame);
   const real = Math.max(0, Math.min(0.25, (now - last) / 1000)); // online must make 120 inputs a second even at low frame rates
-  const dt = Math.min(0.05, real); last = now; const t = now / 1000;
+  const dt = Math.min(0.05, real); adapt((now - last) || 16); last = now; const t = now / 1000;
   if (race && state === 'online') {
     readInput(); online.update(real, input); // our kart is predicted, the server has the final word
     drawRace(dt, t); updNet(dt);

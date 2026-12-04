@@ -1,6 +1,7 @@
 import { connect, OnlineRace } from './net.js';
 import { COLORS, C2S, S2C, cleanName, cleanCode } from '../shared/protocol.js';
 import { TRACKS } from '../shared/tracks.js';
+import { drawPreview, trackFacts } from './preview.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -9,6 +10,7 @@ const store = {
 };
 
 export function initLobby({ getTune, onOpen, onRace }) {
+  let lobbyTrack = -1; // the track whose preview is drawn
   const device = matchMedia('(pointer: coarse)').matches ? 'phone' : 'pc';
   let profile = { name: '', color: Math.random() * COLORS.length | 0 };
   try { profile = { ...profile, ...JSON.parse(store.get('gk-profile') || '{}') }; } catch { /* keep default */ }
@@ -96,6 +98,7 @@ export function initLobby({ getTune, onOpen, onRace }) {
     $('lBots').disabled = !host;
     [...$('lRule').children].forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.rule === room.settings.deviceRule)); b.disabled = !host; });
     $('lBoost').value = room.settings.boosts || 0; $('lBoostN').textContent = room.settings.boosts || 0; $('lBoost').disabled = !host;
+    const tid = room.settings.track || 0; if (lobbyTrack !== tid) { lobbyTrack = tid; drawPreview($('pvLobby'), tid); $('pvLobbyInfo').textContent = trackFacts(tid); }
     [...$('lTrack').children].forEach((b) => { b.setAttribute('aria-pressed', String(+b.dataset.track === (room.settings.track || 0))); b.disabled = !host; });
     [...$('lMode').children].forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.mode === (room.settings.mode || 'basic'))); b.disabled = !host; });
     $('lHostNote').hidden = host;

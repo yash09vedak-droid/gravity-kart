@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { COLORS } from '../shared/protocol.js';
 import { TRACKS } from '../shared/tracks.js';
 import { initLobby } from './lobby.js';
+import { drawPreview, trackFacts } from './preview.js';
 
 try { await Promise.race([Promise.all([document.fonts.load('400 56px Bungee'), document.fonts.load('700 36px Barlow')]), new Promise((r) => setTimeout(r, 2500))]); } catch (e) {}
 const $ = (id) => document.getElementById(id);
@@ -545,7 +546,7 @@ function setTrack(id) {
   const t = trackFor(id); if (t === tr) return;
   tr = t; buildWorld(); buildMini();
 }
-function trackText() { const t = TRACKS[tr.id]; $('menuTrack').textContent = `Physics test · ${t.name}`; $('menuBlurb').textContent = `${t.name}: ${t.blurb}.`; }
+function trackText() { $('menuTrack').textContent = `Physics test · ${TRACKS[tr.id].name}`; $('menuBlurb').textContent = TRACKS[tr.id].name; $('pvMenuInfo').textContent = trackFacts(tr.id); drawPreview($('pvMenu'), tr.id); }
 buildWorld(); buildMini(); trackText();
 function drawMini() {
   mg.clearRect(0, 0, 260, 260); mg.lineWidth = 9; mg.lineJoin = 'round'; mg.strokeStyle = 'rgba(255,255,255,.85)'; mg.beginPath();

@@ -1,5 +1,6 @@
 // One running race. The server is the referee: it steps core.js at 120 Hz and sends snapshots at 20 Hz.
 import { buildTrack, createRace, stepRace, standings, packKart } from '../shared/core.js';
+import { startBalloons, stepBalloons } from '../shared/balloons.js';
 import { COLORS, S2C, TICK_HZ, SNAP_EVERY, COUNTDOWN_MS, START_LEAD_MS, msg, clockNow, unpackInput } from '../shared/protocol.js';
 
 export const QUEUE_MAX = 6;         // inputs waiting per player; older ones are dropped to catch up
@@ -11,9 +12,13 @@ const LEFT = { steer: 0, brake: 0, tuck: 0, assist: true }; // a player who left
 const TRACK = buildTrack();
 
 export class RaceRun {
-  constructor({ players, bots, tune, now = clockNow, onDone = () => {}, seed }) {
+  constructor({ players, bots, tune, now = clockNow, onDone = () => {}, seed, mode = 'basic', boosts = 0 }) {
     this.now = now; this.onDone = onDone; this.tune = { ...tune };
+    this.mode = mode === 'balloon' ? 'balloon' : 'basic';
     this.race = createRace(TRACK, this.tune, bots, { humans: players.length, seed });
+    if (this.mode === 'balloon') startBalloons(this.race);
+    this.boosts = Math.max(0, Math.min(10, boosts | 0));
+    for (const k of this.race.karts) if (!k.isBot) k.boosts = this.boosts; // bots never boost
     // humans take the last kart ids, in join order
     this.seats = players.map((client, i) => ({ client, kart: bots + i, queue: [], seen: -1, ack: -1, gone: false,
       input: { steer: 0, brake: 0, tuck: 0, assist: false } }));
@@ -27,7 +32,7 @@ export class RaceRun {
   }
   send(t, data) { const text = msg(t, data); for (const s of this.seats) if (!s.gone) s.client.send(text); }
   begin() {
-    this.send(S2C.START, { karts: this.roster, tune: this.tune, startAt: this.startAt });
+    this.send(S2C.START, { karts: this.roster, tune: this.tune, startAt: this.startAt, mode: this.mode, boosts: this.boosts });
     this.timer = setInterval(() => this.advance(), 4);
   }
   // Run every tick that is due by now
@@ -53,6 +58,7 @@ export class RaceRun {
     }
     const { race } = this;
     stepRace(race, TRACK, this.tune, H, this.inputs);
+    if (this.mode === 'balloon' && race.started) for (const e of stepBalloons(race, TRACK, H, this.inputs)) this.send(S2C.EV, e);
     while (this.reported < race.order.length) {
       const k = race.order[this.reported++];
       if (!k.isBot && this.firstHuman === null) this.firstHuman = race.time;
@@ -66,7 +72,8 @@ export class RaceRun {
   }
   snapshot() {
     const k = this.race.karts.map(packKart);
-    for (const s of this.seats) if (!s.gone) s.client.send(msg(S2C.SNAP, { tick: this.race.tick, ack: s.ack, k }));
+    const b = this.mode === 'balloon' ? this.race.balloons.map((x) => [x.id, Math.round(x.s * 100) / 100, Math.round(x.d * 100) / 100, Math.round(x.vs * 100) / 100, x.owner]) : undefined;
+    for (const s of this.seats) if (!s.gone) s.client.send(msg(S2C.SNAP, { tick: this.race.tick, ack: s.ack, k, b }));
   }
   finish() {
     this.stop();

@@ -93,6 +93,7 @@ const HISTORY_MAX = 180;     // 1.5 s without an answer: stop running ahead and 
 const SMOOTH_TAU = 0.045;    // seconds; a correction is 96% gone after 150 ms
 export const SNAP_OVER = 3;  // metres; a bigger error jumps straight to the server's answer
 const TRACK = buildTrack();
+const DRAWN = ['v', 'steer', 'brake', 'tuck', 'assist', 'tip', 'fallen', 'fallSide', 'ghost', 'slip', 'yaw', 'sliding', 'wallHit', 'balloon', 'daze', 'boosts', 'boostT']; // what gets copied onto the drawn kart
 
 // Runs your kart from your own inputs at once. Each snapshot restarts it from the server's version
 // and replays the inputs the server has not used yet.
@@ -137,7 +138,7 @@ export class Predictor {
   draw(dt, out) {
     const f = Math.exp(-dt / SMOOTH_TAU), off = this.off, k = this.kart;
     off.s *= f; off.d *= f; off.psi *= f;
-    for (const key of ['v', 'steer', 'brake', 'tuck', 'assist', 'tip', 'fallen', 'fallSide', 'ghost', 'slip', 'yaw', 'sliding', 'wallHit']) out[key] = k[key];
+    for (const key of DRAWN) out[key] = k[key];
     out.s = k.s + off.s; out.d = k.d + off.d; out.psi = k.psi + off.psi;
   }
   get time() { return (this.tick - GO_TICK) * H; } // race time of the predicted kart
@@ -150,7 +151,6 @@ export class Predictor {
 export const EXTRAP_MAX = 60;       // ticks (500 ms) past the newest snapshot; with no news for longer, others wait
 const OTHER_TAU = 0.08;      // seconds; softer than your own kart: these corrections are bigger and not yours
 const SEEN_JUMP = 0.05;      // metres; a smaller jump is not worth counting
-const DRAWN = ['v', 'steer', 'brake', 'tuck', 'assist', 'tip', 'fallen', 'fallSide', 'ghost', 'slip', 'yaw', 'sliding', 'wallHit'];
 
 export class Extrapolator {
   // race: where the kart objects are, for the starting grid. brain: optional (kart, entry) called before each step.
@@ -228,6 +228,9 @@ export class OnlineRace {
     this.ex = new Extrapolator(this.race, this.myId, this.tune);
     this.others = 'ahead'; // 'ahead': other karts carried on to your kart's moment; 'behind': drawn from old snapshots (v1.6)
     this.pendingSnap = null;
+    this.mode = start.mode === 'balloon' ? 'balloon' : 'basic';
+    this.boostMax = start.boosts | 0; this.bst = 0; // boosts each racer started with; ticks left of a boost press
+    this.balloons = []; this.events = []; this.thr = 0; // balloons in the air, throw and hit events for the screen, ticks left of a throw press
     this.lead = 0; this.arrivals = [];
     this.finishTimes = new Map();
     this.tick = 0; this.acc = 0; this.recent = []; this.ack = -1;
@@ -237,17 +240,25 @@ export class OnlineRace {
       const now = this.link.clock.now();
       this.ack = m.ack; this.interp.push(tickTime(this.startAt, m.tick), m.k, now);
       this.own.reconcile(m.k[this.myId], m.tick, m.ack);
+      this.balloons = (m.b || []).map((a) => ({ id: a[0], s: a[1], d: a[2], vs: a[3], owner: a[4] }));
       this.pendingSnap = m; // the others are repositioned once per frame, from the newest snapshot
       this.arrivals.push(now); while (this.arrivals[0] < now - 1000) this.arrivals.shift();
     }
     else if (m.t === S2C.EV && m.type === 'finish') this.finishTimes.set(m.id, m.time);
+    else if (m.t === S2C.EV && (m.type === 'throw' || m.type === 'hit')) { this.events.push(m); if (this.events.length > 20) this.events.shift(); }
     else if (m.t === S2C.RESULTS) this.results = m.rows;
   }
   // One input per 120 Hz tick, sent every second tick together with the one before
   sendInputs(dt, input) {
     const h = 1 / TICK_HZ;
+    // A press lasts for every tick of this frame plus a few more: a slow device sends many ticks at once, and the server
+    // keeps only the newest few, so a short pulse at the start of the burst would be lost.
+    const burst = Math.floor((this.acc + dt) * TICK_HZ) + 6;
+    if (input.boost) this.bst = Math.max(this.bst, burst);
+    if (input.throw) this.thr = Math.max(this.thr, burst);
     for (this.acc += dt; this.acc >= h; this.acc -= h) {
-      this.record(input);
+      this.record({ ...input, throw: this.thr > 0 ? 1 : 0, boost: this.bst > 0 ? 1 : 0 });
+      if (this.thr > 0) this.thr--; if (this.bst > 0) this.bst--;
       if (this.tick % 2 === 0) this.link.send(C2S.INPUT, { i: this.recent, a: input.assist ? 1 : 0 });
     }
   }
@@ -279,6 +290,7 @@ export class OnlineRace {
   update(dt, input) {
     if (this.pendingSnap) { this.ex.reconcile(this.pendingSnap.k, this.pendingSnap.tick, this.own.tick); this.pendingSnap = null; }
     if (!this.results) this.sendInputs(dt, input);
+    for (const b of this.balloons) b.s += b.vs * dt; // between snapshots a balloon keeps flying
     const view = this.interp.sample(this.link.clock.now()); // keeps running in both modes, so the switch is instant
     if (this.others === 'ahead' && this.ex.ready) { this.ex.advance(this.own.tick); this.ex.draw(dt, this.race.karts); }
     else if (view) for (const a of view.k) if (a[0] !== this.myId) unpackKart(a, this.race.karts[a[0]]);

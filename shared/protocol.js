@@ -4,6 +4,7 @@ export const NAME_MAX = 12;
 export const COLORS = ['#2bb3c0', '#e8384f', '#ffb000', '#4a7bd8', '#8a5cf0', '#3fbf5a', '#f25fae', '#ff6a1a'];
 export const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O: too easy to misread
 export const DEVICE_RULES = ['mixed', 'phones', 'pc'];
+export const MODES = ['basic', 'balloon']; // balloon: racers throw water balloons that make the hit kart's steering wobbly
 
 export const TICK_HZ = 120;       // server simulation and input sampling
 export const SNAP_EVERY = 6;      // ticks between snapshots: 20 Hz
@@ -17,11 +18,11 @@ export const clockNow = () => performance.timeOrigin + performance.now();
 export const tickTime = (startAt, tick) => startAt - COUNTDOWN_MS + (tick * 1000) / TICK_HZ;
 
 const unit = (x, lo) => Math.max(lo, Math.min(1, x));
-export const packInput = (tick, i) => [tick, Math.round(i.steer * 100) / 100, Math.round(i.brake * 100) / 100, i.tuck ? 1 : 0];
+export const packInput = (tick, i) => [tick, Math.round(i.steer * 100) / 100, Math.round(i.brake * 100) / 100, i.tuck ? 1 : 0, i.throw ? 1 : 0, i.boost ? 1 : 0];
 // Returns { tick, input } or null for anything malformed
 export function unpackInput(a, assist) {
   if (!Array.isArray(a) || !Number.isInteger(a[0]) || a[0] < 0 || !Number.isFinite(a[1]) || !Number.isFinite(a[2])) return null;
-  return { tick: a[0], input: { steer: unit(a[1], -1), brake: unit(a[2], 0), tuck: a[3] ? 1 : 0, assist: !!assist } };
+  return { tick: a[0], input: { steer: unit(a[1], -1), brake: unit(a[2], 0), tuck: a[3] ? 1 : 0, throw: a[4] ? 1 : 0, boost: a[5] ? 1 : 0, assist: !!assist } };
 }
 
 export const C2S = { HELLO: 'hello', CREATE: 'create', JOIN: 'join', LEAVE: 'leave', READY: 'ready', SETTINGS: 'settings', START: 'start', INPUT: 'input', PING: 'ping' };

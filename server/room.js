@@ -1,5 +1,5 @@
 import { TUNE_DEFAULT } from '../shared/core.js';
-import { MAX_PLAYERS, COLORS, DEVICE_RULES, S2C, msg, deviceAllowed, clockNow } from '../shared/protocol.js';
+import { MAX_PLAYERS, COLORS, DEVICE_RULES, MODES, S2C, msg, deviceAllowed, clockNow } from '../shared/protocol.js';
 import { RaceRun } from './race.js';
 
 const TUNE_RANGE = { slope: [0.6, 2.2], grip: [0.5, 1.6], drag: [0.3, 2], brake: [0.4, 2], skill: [0.6, 1.1] };
@@ -14,7 +14,7 @@ export class Room {
     this.now = now;
     this.race = null; // RaceRun while a race is on
     this.players = []; // join order: the first one is the host
-    this.settings = { bots: 5, deviceRule: 'mixed', tune: { ...TUNE_DEFAULT } };
+    this.settings = { bots: 5, deviceRule: 'mixed', mode: 'basic', boosts: 0, tune: { ...TUNE_DEFAULT } };
   }
   get host() { return this.players[0] || null; }
   get botCount() { return Math.min(this.settings.bots, MAX_PLAYERS - this.players.length); }
@@ -60,6 +60,8 @@ export class Room {
       if (out) return `Can't set ${RULE_NAME[m.deviceRule]}: ${out.name} is on a ${out.device === 'pc' ? 'PC' : 'phone'}.`;
       this.settings.deviceRule = m.deviceRule;
     }
+    if (Number.isInteger(m.boosts)) this.settings.boosts = clamp(m.boosts, 0, 10);
+    if (MODES.includes(m.mode)) this.settings.mode = m.mode;
     if (Number.isInteger(m.bots)) this.settings.bots = clamp(m.bots, 0, MAX_PLAYERS - 1);
     this.setTune(m.tune);
     this.broadcast();
@@ -76,7 +78,7 @@ export class Room {
     if (waiting.length) return `Waiting for: ${waiting.map((p) => p.name).join(', ')}`;
     this.setTune(m.tune); // the host's sliders as they are right now
     this.broadcast();
-    this.race = new RaceRun({ players: [...this.players], bots: this.botCount, tune: this.settings.tune, now: this.now, onDone: () => this.raceOver() });
+    this.race = new RaceRun({ players: [...this.players], bots: this.botCount, tune: this.settings.tune, mode: this.settings.mode, boosts: this.settings.boosts, now: this.now, onDone: () => this.raceOver() });
     this.race.begin();
     return null;
   }

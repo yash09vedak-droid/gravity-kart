@@ -36,7 +36,7 @@ test('input queue: resends ignored, one per tick, empty repeats, long queue drop
   for (const junk of [{}, { i: 'x' }, { i: [null, [40], [41, 'a', 0, 0], [-1, 0, 0, 0]] }]) m.run.input(a, junk);
   assert.equal(seat.queue.at(-1).tick, 33);
   m.run.input(a, { i: [[50, 99, -5, 7]] });
-  assert.deepEqual(seat.queue.at(-1).input, { steer: 1, brake: 0, tuck: 1, assist: false });
+  assert.deepEqual(seat.queue.at(-1).input, { steer: 1, brake: 0, tuck: 1, assist: false, throw: 0, boost: 0 });
 });
 
 test('countdown holds the grid; snapshots go out at 20 Hz with the player ack', () => {

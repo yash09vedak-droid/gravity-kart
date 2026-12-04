@@ -99,6 +99,14 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
 #tR{left:calc(max(18px,env(safe-area-inset-left)) + 100px);bottom:28px;width:84px;height:84px;font-size:30px}
 #tB{right:max(18px,env(safe-area-inset-right));bottom:24px;width:100px;height:100px;background:rgba(160,30,20,.55)}
 #tT{right:calc(max(18px,env(safe-area-inset-right)) + 112px);bottom:30px;width:74px;height:74px}
+#tH{right:calc(max(18px,env(safe-area-inset-right)) + 112px);bottom:118px;width:74px;height:74px;font-size:30px;background:rgba(30,110,200,.6);display:none}
+#extras{position:absolute;left:max(12px,env(safe-area-inset-left));top:140px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+#extras .hbox{position:static;font-weight:700;font-size:14px;display:none}
+#bln.dazed{background:#1c6fb8}
+#bst.on{background:#d9480f}
+#mirror{position:fixed;z-index:3;left:50%;top:58px;transform:translateX(-50%);width:min(36vw,340px);aspect-ratio:3/1;border:3px solid #111;border-radius:14px;box-shadow:0 0 0 2px rgba(255,255,255,.35);pointer-events:none;display:none}
+#tBo{right:calc(max(18px,env(safe-area-inset-right)) + 200px);bottom:30px;width:74px;height:74px;font-size:28px;background:rgba(217,72,15,.6);display:none}
+#tBk{right:max(18px,env(safe-area-inset-right));bottom:136px;width:60px;height:60px;font-size:22px}
 #load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:9;background:#0f6b45;font:400 22px Bungee,sans-serif;color:var(--y)}
 @media (max-width:600px){#mini{width:96px;height:96px;top:88px}#hspd b{font-size:32px}#mom{bottom:140px}#bal{bottom:184px}}
 @media (max-height:500px){#mom{bottom:10px;width:40vw}#mini{display:none}}
@@ -154,7 +162,10 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
     <div class="row"><label class="lbl" for="lBots">Bots: <b id="lBotN">5</b></label><input id="lBots" type="range" min="0" max="7" step="1"></div>
     <div class="row"><span class="lbl">Devices allowed</span>
       <div class="seg" id="lRule"><button data-rule="mixed">Mixed</button><button data-rule="phones">Phones only</button><button data-rule="pc">PC only</button></div></div>
-    <p class="note" id="lHostNote">Only the host can change bots and devices.</p>
+    <div class="row"><label class="lbl" for="lBoost">Boosts per racer: <b id="lBoostN">0</b> (0 = off)</label><input id="lBoost" type="range" min="0" max="10" step="1"></div>
+    <div class="row"><span class="lbl">Race mode</span>
+      <div class="seg" id="lMode"><button data-mode="basic">Basic</button><button data-mode="balloon">Water balloons 💦</button></div></div>
+    <p class="note" id="lHostNote">Only the host can change bots, devices, boosts and mode.</p>
     <button class="btn go" id="lStart">Start race</button>
     <button class="btn go" id="lReady">I'm ready</button>
     <button class="btn" id="lLeave">Leave room</button>
@@ -169,10 +180,12 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
   <button class="btn" id="tReset">Reset to defaults</button>
 </div>
 
+<div id="mirror"></div>
 <pre id="net"></pre>
 <div id="hud">
   <div id="hpos" class="hbox">P6/6<small id="htime">0:00.0</small></div>
   <div id="hot" class="hbox">Overtakes <b>0</b></div>
+  <div id="extras"><div id="bln" class="hbox"></div><div id="bst" class="hbox"></div></div>
   <div id="hspd" class="hbox"><b id="hv">0</b><span>km/h</span></div>
   <canvas id="mini" width="260" height="260"></canvas>
   <div id="bal"><div class="tags"><span id="balT">Balance</span></div><div class="bar"><div class="fill" id="balF"></div></div></div>
@@ -186,6 +199,9 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
   <div class="tb" id="tR" aria-label="Steer right">▶</div>
   <div class="tb" id="tT">Tuck</div>
   <div class="tb" id="tB">Brake</div>
+  <div class="tb" id="tH" aria-label="Throw water balloon">💦</div>
+  <div class="tb" id="tBo" aria-label="Boost">🔥</div>
+  <div class="tb" id="tBk" aria-label="Look back (hold)">⮌</div>
 </div>
 
 <div id="res" class="panel">

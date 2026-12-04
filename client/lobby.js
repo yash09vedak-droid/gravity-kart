@@ -82,7 +82,7 @@ export function initLobby({ getTune, onOpen, onRace }) {
     });
     if (!room) return;
     $('lRoomCode').textContent = room.code;
-    $('lCount').textContent = `Racers ${room.players.length}/8 · bots ${room.settings.bots}`;
+    $('lCount').textContent = `Racers ${room.players.length}/8 · bots ${room.settings.bots}${room.settings.mode === 'balloon' ? ' · water balloons' : ''}${room.settings.boosts ? ` · ${room.settings.boosts} boosts` : ''}`;
     $('lList').replaceChildren(...room.players.map((p) => {
       const li = document.createElement('li');
       const dot = document.createElement('i'); dot.style.background = COLORS[p.color];
@@ -94,6 +94,8 @@ export function initLobby({ getTune, onOpen, onRace }) {
     $('lBots').max = 8 - room.players.length; $('lBots').value = room.settings.bots; $('lBotN').textContent = room.settings.bots;
     $('lBots').disabled = !host;
     [...$('lRule').children].forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.rule === room.settings.deviceRule)); b.disabled = !host; });
+    $('lBoost').value = room.settings.boosts || 0; $('lBoostN').textContent = room.settings.boosts || 0; $('lBoost').disabled = !host;
+    [...$('lMode').children].forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.mode === (room.settings.mode || 'basic'))); b.disabled = !host; });
     $('lHostNote').hidden = host;
     $('lStart').hidden = !host; $('lReady').hidden = host;
     $('lReady').textContent = mine?.ready ? 'Not ready' : "I'm ready";
@@ -126,6 +128,8 @@ export function initLobby({ getTune, onOpen, onRace }) {
   const settings = (data) => net.send(C2S.SETTINGS, { ...data, tune: getTune() });
   $('lBots').addEventListener('input', (e) => { $('lBotN').textContent = e.target.value; settings({ bots: +e.target.value }); });
   $('lRule').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { say(); settings({ deviceRule: b.dataset.rule }); } });
+  $('lBoost').addEventListener('input', (e) => { $('lBoostN').textContent = e.target.value; settings({ boosts: +e.target.value }); });
+  $('lMode').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { say(); settings({ mode: b.dataset.mode }); } });
   $('lCopy').addEventListener('click', async () => {
     const text = `Race me on Gravity Kart! Room ${room.code}: ${location.origin}${location.pathname}#${room.code}`;
     const box = $('lLink');

@@ -9,6 +9,8 @@ export const STEER_OVER = 1.08;
 export const STEER_MAX = 1.8;   // holding steer past 1 forces the kart into a drift
 export const TIP_G = 1.35;      // lateral g (plus banking) the rider can hold before tipping
 export const FALL_TIME = 1.6, GHOST_TIME = 5;
+export const BOOST_TIME = 1.4, BOOST_ACCEL = 5; // a short push: about +7 m/s on top of what gravity gives
+export const DAZE_TIME = 2.5; // seconds of wobbly steering after a water balloon hit
 export const TUNE_DEFAULT = { slope: 1.3, grip: 1.0, drag: 1.0, brake: 1.0, bots: 5, skill: 0.92 };
 
 const CTRL = [[0,0],[0,-60],[5,-130],[30,-190],[75,-220],[120,-215],[150,-190],[155,-155],[135,-130],[95,-125],[55,-110],[30,-80],[35,-45],[65,-30],[110,-35],[160,-40],[200,-20],[215,20],[195,55],[150,60],[100,70],[60,100],[55,150],[75,190],[120,205],[180,200],[230,190]];
@@ -90,7 +92,7 @@ export function makeRng(seed) {
 export function makeKart(id, s, d, isBot, skill, rng = Math.random) {
   return { id, s, d, psi: 0, v: 0, steer: 0, brake: 0, tuck: 0, isBot, skill, assist: false, rng, overtakes: 0, ahead: new Map(),
     offset: (rng() - 0.5) * 1.4, slip: 0, sliding: 0, wallHit: 0, bump: 0, tip: 0, fallen: 0, fallSide: 1, ghost: 0, falls: 0, latG: 0,
-    finished: false, finishTime: 0, yaw: 0, maxV: 0 };
+    finished: false, finishTime: 0, yaw: 0, maxV: 0, balloon: 0, reload: 0, daze: 0, boosts: 0, boostT: 0, boostHeld: 0 };
 }
 
 function aLatMax(o, tune, dir) {
@@ -103,7 +105,7 @@ export function stepKart(k, tr, tune, dt, o) {
   const aG = G * o.grade * tune.slope * cp;
   const roll = k.v > 0.05 ? ROLL * G : 0;
   const dragK = 0.0011 * tune.drag * (1 - 0.35 * k.tuck) * (1 - k.slip);
-  const a = aG - roll - dragK * k.v * k.v - k.brake * 7 * tune.brake;
+  const a = aG - roll - dragK * k.v * k.v - k.brake * 7 * tune.brake + (k.boostT > 0 ? BOOST_ACCEL : 0);
   k.v = Math.max(0, k.v + a * dt);
   // Steering asks for a share of the available grip. |steer| <= 1 stays near the limit;
   // holding past 1 (up to STEER_MAX) forces a drift: more turn, heavy speed scrub, rider load builds.
@@ -186,11 +188,16 @@ export function botControl(k, tr, tune, o, o2, dt = 0) {
 
 // Steering rate limiter and pedals for a human kart. The server and client prediction must both use this.
 export function applyInput(k, input, dt) {
-  const tgt = Math.abs(input.steer) > 0.95 ? Math.sign(input.steer) * STEER_MAX : input.steer;
+  let tgt = Math.abs(input.steer) > 0.95 ? Math.sign(input.steer) * STEER_MAX : input.steer;
+  if (k.daze > 0) tgt = Math.max(-STEER_MAX, Math.min(STEER_MAX, tgt * 0.7 + 0.45 * Math.min(1, k.daze / 0.6) * Math.sin(k.daze * 16))); // splashed: less authority and a wobble
   const ds = tgt - k.steer; let rate;
   if (Math.abs(tgt) < Math.abs(k.steer) || tgt * k.steer < 0) rate = 8; else rate = Math.abs(k.steer) < 1 ? 3.5 : 1.2;
+  if (k.daze > 0) rate *= 0.45; // and the bar answers slowly
   k.steer += Math.sign(ds) * Math.min(Math.abs(ds), rate * dt);
   k.brake = input.brake; k.tuck = input.brake > 0.1 ? 0 : input.tuck; k.assist = input.assist;
+  const push = input.boost ? 1 : 0; // a new press uses one boost, if there is one left and none is running
+  if (push && !k.boostHeld && k.boosts > 0 && !(k.boostT > 0) && !(k.fallen > 0)) { k.boosts--; k.boostT = BOOST_TIME; }
+  k.boostHeld = push;
 }
 
 // Bots take the first ids (front of the grid), humans the last ones (back of the grid)
@@ -209,6 +216,8 @@ export function createRace(tr, tune, botCount, { humans = 1, seed = (Math.random
 // Ghost and fall timers for one tick. Returns true if the kart was down on this tick.
 function tickStatus(k, dt) {
   if (k.ghost > 0) k.ghost = Math.max(0, k.ghost - dt);
+  if (k.daze > 0) k.daze = Math.max(0, k.daze - dt);
+  if (k.boostT > 0) k.boostT = Math.max(0, k.boostT - dt);
   if (!(k.fallen > 0)) return false;
   k.fallen -= dt; k.v *= Math.exp(-dt * 3); k.steer = 0; k.brake = 0; k.tuck = 0;
   if (k.fallen <= 0) { k.fallen = 0; k.psi = 0; k.v = 2; k.ghost = GHOST_TIME; k.d = Math.max(-2.8, Math.min(2.8, k.d)); }
@@ -307,13 +316,13 @@ export function standings(race) {
 const r2 = (x) => Math.round(x * 100) / 100, r3 = (x) => Math.round(x * 1000) / 1000;
 
 export function packKart(k) {
-  const flags = (k.tuck ? 1 : 0) | (k.finished ? 2 : 0) | (k.fallSide > 0 ? 4 : 0) | (k.assist ? 8 : 0);
-  return [k.id, r2(k.s), r2(k.d), r3(k.psi), r2(k.v), r3(k.steer), r2(k.brake), r3(k.tip), r3(k.fallen), r2(k.ghost), r3(k.slip), r3(k.yaw), flags];
+  const flags = (k.tuck ? 1 : 0) | (k.finished ? 2 : 0) | (k.fallSide > 0 ? 4 : 0) | (k.assist ? 8 : 0) | (k.balloon ? 16 : 0) | (k.boostHeld ? 32 : 0);
+  return [k.id, r2(k.s), r2(k.d), r3(k.psi), r2(k.v), r3(k.steer), r2(k.brake), r3(k.tip), r3(k.fallen), r2(k.ghost), r3(k.slip), r3(k.yaw), flags, r2(k.daze), k.boosts, r2(k.boostT)];
 }
 
 export function unpackKart(a, k) {
-  const [id, s, d, psi, v, steer, brake, tip, fallen, ghost, slip, yaw, flags] = a;
-  Object.assign(k, { id, s, d, psi, v, steer, brake, tip, fallen, ghost, slip, yaw,
-    tuck: flags & 1 ? 1 : 0, finished: !!(flags & 2), fallSide: flags & 4 ? 1 : -1, assist: !!(flags & 8) });
+  const [id, s, d, psi, v, steer, brake, tip, fallen, ghost, slip, yaw, flags, daze = 0, boosts = 0, boostT = 0] = a;
+  Object.assign(k, { id, s, d, psi, v, steer, brake, tip, fallen, ghost, slip, yaw, daze, boosts, boostT, boostHeld: flags & 32 ? 1 : 0,
+    tuck: flags & 1 ? 1 : 0, finished: !!(flags & 2), fallSide: flags & 4 ? 1 : -1, assist: !!(flags & 8), balloon: flags & 16 ? 1 : 0 });
   return k;
 }

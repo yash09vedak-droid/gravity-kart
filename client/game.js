@@ -185,7 +185,21 @@ function kartMesh(k, i, player) {
   const lever = add(geo.lever, lam({ color: '#888' }), 0.3, 0.02, -0.07, bar); lever.rotation.y = 0.25;
   g.userData.bar = bar; g.userData.lever = lever;
   const blob = new THREE.Mesh(geo.blob, blobM); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.03; g.add(blob);
-  g.userData.upper = upper; scene.add(g); return g;
+  g.userData.upper = upper;
+  if (k.name && !player) g.userData.label = nameLabel(k.name, kartColor(k, i, false), g);
+  scene.add(g); return g;
+}
+// A name floating above another racer. Text is drawn on a canvas, never inserted as HTML: names come from other players.
+function nameLabel(name, color, parent) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+  const g = c.getContext('2d'); g.font = '700 34px Barlow, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const w = Math.min(244, g.measureText(name).width + 28);
+  g.fillStyle = 'rgba(15,20,22,.72)'; g.beginPath(); if (g.roundRect) g.roundRect(128 - w / 2, 8, w, 48, 14); else g.rect(128 - w / 2, 8, w, 48); g.fill(); // older phones lack roundRect
+  g.fillStyle = color; g.fillRect(128 - w / 2 + 8, 22, 6, 20);
+  g.fillStyle = '#fff'; g.fillText(name, 128 + 6, 33, 216);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false }));
+  s.scale.set(2.2, 0.55, 1); s.position.set(0, 1.75, 0.4); parent.add(s); return s;
 }
 const vP = new THREE.Vector3(), vT = new THREE.Vector3(), vR = new THREE.Vector3(), vN = new THREE.Vector3(), vF = new THREE.Vector3(), vX = new THREE.Vector3(), mB = new THREE.Matrix4();
 function kartFrame(k) {
@@ -209,6 +223,7 @@ function placeKart(k, mesh, t) {
   const up = mesh.userData.upper; up.rotation.z = lean; up.rotation.x += ((k.tuck ? 0.6 : 0) - up.rotation.x) * 0.15;
   mesh.userData.bar.rotation.y = -k.steer * 0.45; mesh.userData.lever.position.z = -0.07 + k.brake * 0.05;
   mesh.position.addScaledVector(vN, Math.sin(t * 40 + k.id) * 0.006 * Math.min(1, k.v / 15));
+  const label = mesh.userData.label; if (label) label.visible = mesh.position.distanceTo(camera.position) < 70; // far names are only clutter
 }
 
 // ---------- state ----------
@@ -219,6 +234,12 @@ function showRace(mode) {
   for (const m of meshes) scene.remove(m);
   meshes = race.karts.map((k, i) => kartMesh(k, i, k === player));
   state = mode; camInit = false; resTimer = 0; shownOT = -1;
+  for (const m of balloonMeshes.values()) { scene.remove(m); m.material.dispose(); } balloonMeshes.clear();
+  const balloons = mode === 'online' && online.mode === 'balloon';
+  const boosts = mode === 'online' && online.boostMax > 0;
+  $('tH').style.display = balloons ? 'flex' : 'none'; $('bln').style.display = balloons ? 'block' : 'none';
+  $('tBo').style.display = boosts ? 'flex' : 'none'; $('bst').style.display = boosts ? 'block' : 'none';
+  for (const q of puffs) q.sprite.visible = false;
   showNet();
   const solo = mode === 'race';
   for (const id of ['bRestart', 'bTune', 'hot']) $(id).style.display = solo ? '' : 'none'; // live overtakes come with chunk 5
@@ -254,6 +275,8 @@ addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
   if (e.code === 'KeyC') toggleView();
+  if ((e.code === 'KeyE' || e.code === 'KeyF') && state === 'online') thrLatch = true; // throw a water balloon (balloon mode)
+  if ((e.code === 'KeyQ' || e.code === 'KeyX') && state === 'online') bstLatch = true; // boost
   if (e.code === 'KeyP') { netOn = !netOn; showNet(); }
   if (e.code === 'KeyO' && netOn && online) { S.others = online.others = online.others === 'ahead' ? 'behind' : 'ahead'; save(); netT = 0; } // compare how other karts are drawn
   if (state === 'online') AU.init(); // a guest's first key press may be what unlocks sound
@@ -265,17 +288,18 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => { keys[e.code] = false; });
 document.addEventListener('visibilitychange', () => { if (document.hidden) online?.release(); });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; for (const k in tb) tb[k] = false; });
-const tb = { tL: false, tR: false, tB: false, tT: false };
+const tb = { tL: false, tR: false, tB: false, tT: false, tH: false, tBo: false, tBk: false };
+let thrLatch = false, bstLatch = false; // throw and boost presses, kept until the next frame reads them
 for (const id of Object.keys(tb)) {
   const el = $(id);
-  const on = (e) => { e.preventDefault(); tb[id] = true; el.classList.add('on'); AU.init(); };
+  const on = (e) => { e.preventDefault(); tb[id] = true; el.classList.add('on'); AU.init(); if (id === 'tH') thrLatch = true; if (id === 'tBo') bstLatch = true; };
   const off = (e) => { e.preventDefault(); tb[id] = false; el.classList.remove('on'); };
   el.addEventListener('pointerdown', on); el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('pointerleave', off);
 }
-const input = { steer: 0, brake: 0, tuck: 0, assist: false };
+const input = { steer: 0, brake: 0, tuck: 0, assist: false, throw: 0, boost: 0 };
 const inputs = new Map(); // kart id -> input, as stepRace expects
 function readInput() {
-  let st = 0, br = 0, tk = 0;
+  let st = 0, br = 0, tk = 0, bo = 0;
   if (keys.KeyA || keys.ArrowLeft || tb.tL) st -= 1;
   if (keys.KeyD || keys.ArrowRight || tb.tR) st += 1;
   if (keys.KeyS || keys.ArrowDown || keys.Space || tb.tB) br = 1;
@@ -286,9 +310,12 @@ function readInput() {
     const ax = gp.axes[0] || 0; if (Math.abs(ax) > 0.12) st = Math.max(-1, Math.min(1, st + ax));
     const lt = gp.buttons[6] ? gp.buttons[6].value : 0; if (lt > 0.1) br = Math.max(br, lt);
     if (gp.buttons[1] && gp.buttons[1].pressed) br = 1;
+    if (gp.buttons[2] && gp.buttons[2].pressed) bo = 1; // X: boost
     if ((gp.buttons[7] && gp.buttons[7].value > 0.3) || (gp.buttons[0] && gp.buttons[0].pressed)) tk = 1;
   }
   input.steer = st; input.brake = br; input.tuck = tk; input.assist = S.assist === 'on';
+  input.throw = keys.KeyE || keys.KeyF || thrLatch ? 1 : 0; thrLatch = false;
+  input.boost = keys.KeyQ || keys.KeyX || bstLatch || bo ? 1 : 0; bstLatch = false;
 }
 
 // ---------- audio ----------
@@ -393,7 +420,8 @@ function updHud() {
   bal.style.opacity = showBal ? 1 : 0; $('balF').style.width = Math.min(100, p.tip * 100) + '%';
   $('balT').textContent = p.tip > 0.6 ? 'Easing off or you fall!' : Math.abs(p.steer) > 1.02 ? 'Forcing the turn: losing speed' : 'Balance';
   race.karts.forEach((k) => { if (k.falls > (k._shownFalls || 0)) { k._shownFalls = k.falls; toast(k === player ? 'You fell! Respawning…' : `Bot ${k.id + 1} fell`, k === player); } });
-  $('rush').style.opacity = Math.max(0, Math.min(0.9, (p.v - 14) / 16));
+  $('rush').style.opacity = Math.max(0, Math.min(0.9, (p.v - 14) / 16), boostFx * 0.6);
+  if (online && online.boostMax > 0) { const el = $('bst'); el.classList.toggle('on', p.boostT > 0); el.textContent = p.boostT > 0 ? '🔥 BOOST!' : `🔥 Boosts: ${p.boosts} (Q / button)`; }
   const cd = $('cd');
   if (race.time < 0) { cd.style.display = 'flex'; cd.textContent = Math.min(3, Math.ceil(-race.time)); }
   else if (race.time < 0.8) { cd.style.display = 'flex'; cd.textContent = 'GO!'; }
@@ -435,9 +463,14 @@ function updCamera(dt, t) {
   }
   const p = player; kartFrame(p);
   const m = meshes[race.karts.indexOf(p)]; const pov = S.view === 'pov';
-  m.userData.upper.visible = !pov;
+  const back = lookingBack();
+  m.userData.upper.visible = !pov && !back;
   let want, look;
-  if (pov) {
+  if (back) { // hold B: look straight behind from the rider's seat
+    want = vP.clone().addScaledVector(vN, 1.1).addScaledVector(vF, 0.1);
+    look = want.clone().addScaledVector(vF, -12).addScaledVector(vN, -1.5);
+    camPos.copy(want); camLook.copy(look); camUp.copy(vN);
+  } else if (pov) {
     povT += ((p.tuck ? 1 : 0) - povT) * Math.min(1, dt * 6);
     want = vP.clone().addScaledVector(vN, 1.02 - povT * 0.14).addScaledVector(vF, -0.42 - povT * 0.06);
     look = want.clone().addScaledVector(vF, 10).addScaledVector(vN, -2.2);
@@ -451,10 +484,10 @@ function updCamera(dt, t) {
     camUp.lerp(vN.clone().multiplyScalar(0.35).addScaledVector(UP, 0.65).normalize(), 1 - Math.exp(-dt * 4));
   }
   camInit = true;
-  shake = Math.max(shake * Math.exp(-dt * 8), Math.max(0, p.v - 18) * 0.0035 + p.bump * 0.03 + p.wallHit * 0.012 + p.tip * 0.05 + (p.fallen > 0 ? 0.12 : 0));
+  shake = Math.max(shake * Math.exp(-dt * 8), Math.max(0, p.v - 18) * 0.0035 + p.bump * 0.03 + p.wallHit * 0.012 + p.tip * 0.05 + boostFx * 0.02 + (p.fallen > 0 ? 0.12 : 0));
   camera.position.copy(camPos); camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake;
   camera.up.copy(camUp); camera.lookAt(camLook);
-  const fov = (pov ? 78 : 70) + Math.min(22, p.v * 3.6 * 0.17) + p.slip * 6;
+  const fov = (pov ? 78 : 70) + Math.min(22, p.v * 3.6 * 0.17) + p.slip * 6 + boostFx * 12;
   if (Math.abs(camera.fov - fov) > 0.2) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
   sun.position.set(vP.x + 60, vP.y + 120, vP.z + 40); sun.target.position.copy(vP);
 }
@@ -471,10 +504,97 @@ function updNet(dt) {
     + `your kart runs ${n.ahead.toFixed(0)} ms ahead\nothers are ${Math.max(0, n.gap).toFixed(0)} ms older than you\ncorrection ${(n.last * 100).toFixed(0)} cm (worst ${(netWorst * 100).toFixed(0)})\njumps ${n.jumps}\nothers: correction ${(n.oLast * 100).toFixed(0)} cm (worst ${(netWorstO * 100).toFixed(0)}), jumps ${n.oJumps}, falls ${n.oFlips}`;
 }
 
+// ---------- boost: exhaust smoke and flame ----------
+const puffTex = tex(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 2, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });
+const puffs = [], puffGroup = new THREE.Group(); scene.add(puffGroup);
+for (let i = 0; i < 90; i++) { const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, transparent: true, depthWrite: false })); sprite.visible = false; puffGroup.add(sprite); puffs.push({ sprite, life: 0, max: 1, vx: 0, vy: 0, vz: 0, size: 1, grow: 1, alpha: 1 }); }
+let puffAt = 0, boostFx = 0; const vE = new THREE.Vector3();
+function spawnPuff(pos, vel, life, size, grow, color, alpha, additive) {
+  for (let n = 0; n < puffs.length; n++) {
+    const q = puffs[(puffAt + n) % puffs.length]; if (q.life > 0) continue;
+    puffAt = (puffAt + n + 1) % puffs.length;
+    q.life = q.max = life; q.size = size; q.grow = grow; q.alpha = alpha; q.vx = vel.x; q.vy = vel.y; q.vz = vel.z;
+    q.sprite.position.copy(pos); q.sprite.material.color.set(color); q.sprite.material.blending = additive ? THREE.AdditiveBlending : THREE.NormalBlending; q.sprite.visible = true; return;
+  }
+}
+function emitBoost(k, dt) {
+  kartFrame(k); vE.copy(vP).addScaledVector(vF, 0.95).addScaledVector(vN, 0.32); // the tail of the kart
+  const rate = Math.max(1, Math.round(dt * 120)); // about 2 puffs a frame at 60 fps
+  for (let i = 0; i < rate; i++) {
+    const j = () => (Math.random() - 0.5) * 0.8;
+    spawnPuff(vE, { x: j(), y: 0.5 + Math.random() * 0.6, z: j() }, 0.8, 0.5, 2.6, '#d4d4d4', 0.55, false); // grey smoke
+    spawnPuff(vE, { x: j() * 0.3, y: 0.1, z: j() * 0.3 }, 0.14, 0.7, -3, '#ff8a1f', 0.95, true);       // short orange flame
+  }
+}
+function stepPuffs(dt) {
+  for (const q of puffs) {
+    if (q.life <= 0) continue;
+    q.life -= dt;
+    if (q.life <= 0) { q.sprite.visible = false; continue; }
+    const f = q.life / q.max, s = Math.max(0.05, q.size + q.grow * (1 - f) * q.size);
+    q.sprite.position.x += q.vx * dt; q.sprite.position.y += q.vy * dt; q.sprite.position.z += q.vz * dt;
+    q.sprite.scale.set(s, s, 1); q.sprite.material.opacity = q.alpha * f;
+  }
+}
+
+// ---------- rear-view mirror ----------
+const mirrorRT = new THREE.WebGLRenderTarget(384, 128), mirrorCam = new THREE.PerspectiveCamera(58, 3, 0.3, 500);
+const ovScene = new THREE.Scene(), ovCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+{
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ map: mirrorRT.texture, depthTest: false }));
+  const uv = quad.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); // a mirror flips left and right
+  ovScene.add(quad);
+}
+let mirrorN = 0, mirrorShown = false;
+function drawMirror() {
+  const on = !!race && (state === 'online' || state === 'race') && S.quality !== 'low' && !lookingBack();
+  if (on !== mirrorShown) { mirrorShown = on; $('mirror').style.display = on ? 'block' : 'none'; }
+  if (!on) return;
+  const idx = race.karts.indexOf(player), mesh = meshes[idx];
+  if (mirrorN++ % 2 === 0) { // the picture is refreshed every second frame; the frame itself is drawn every time
+    kartFrame(player);
+    mirrorCam.position.copy(vP).addScaledVector(vN, 1.05).addScaledVector(vF, 0.1); mirrorCam.up.copy(vN);
+    mirrorCam.lookAt(vE.copy(mirrorCam.position).addScaledVector(vF, -10).addScaledVector(vN, -0.5));
+    const wasVisible = mesh.visible, auto = renderer.shadowMap.autoUpdate; mesh.visible = false; renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(mirrorRT); renderer.render(scene, mirrorCam); renderer.setRenderTarget(null);
+    mesh.visible = wasVisible; renderer.shadowMap.autoUpdate = auto;
+  }
+  const r = $('mirror').getBoundingClientRect(), x = r.left + 3, y = innerHeight - r.bottom + 3, w = r.width - 6, h = r.height - 6;
+  renderer.setScissorTest(true); renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h);
+  renderer.render(ovScene, ovCam);
+  renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight);
+}
+const lookingBack = () => !!(keys.KeyB || tb.tBk);
+
+// ---------- water balloons ----------
+const balloonMeshes = new Map(), balloonGeo = new THREE.SphereGeometry(0.2, 10, 8), vB = new THREE.Vector3();
+function updBalloons() {
+  const live = new Set();
+  for (const b of online.balloons) {
+    live.add(b.id);
+    let m = balloonMeshes.get(b.id);
+    if (!m) { m = new THREE.Mesh(balloonGeo, new THREE.MeshLambertMaterial({ color: kartColor(race.karts[b.owner], b.owner, false), emissive: '#1a4a8a' })); scene.add(m); balloonMeshes.set(b.id, m); }
+    sample(tr, b.s, O); worldPos(O, b.d, vB); m.position.set(vB.x, vB.y + 0.9, vB.z);
+  }
+  for (const [id, m] of balloonMeshes) if (!live.has(id)) { scene.remove(m); m.material.dispose(); balloonMeshes.delete(id); }
+  const who = (id) => (id === online.myId ? 'You' : race.karts[id].name || `Bot ${id + 1}`);
+  for (const e of online.events.splice(0)) {
+    if (e.type !== 'hit') continue;
+    if (e.id === online.myId) { toast(`💦 ${who(e.by)} splashed you!`, true); shake = Math.max(shake, 0.3); }
+    else if (e.by === online.myId) toast(`💦 You hit ${who(e.id)}!`, false);
+    else toast(`${who(e.by)} hit ${who(e.id)}`, false);
+  }
+  const p = player, el = $('bln');
+  el.classList.toggle('dazed', p.daze > 0);
+  el.textContent = p.daze > 0 ? '💦 Splashed! Steering wobbly' : p.balloon ? '💦 Balloon ready (E / button)' : '💦 Reloading…';
+}
+
 // ---------- loop ----------
 let hudT = 0, shownOT = -1;
 function drawRace(dt, t) {
-  race.karts.forEach((k, i) => placeKart(k, meshes[i], t));
+  race.karts.forEach((k, i) => { placeKart(k, meshes[i], t); if (k.boostT > 0 && meshes[i].visible) emitBoost(k, dt); });
+  stepPuffs(dt);
+  boostFx += ((player.boostT > 0 ? 1 : 0) - boostFx) * Math.min(1, dt * 8);
   const p = player; AU.update(p); AU.thump(Math.max(p.bump * 3, p.wallHit) > 2.5 && !p._th ? Math.max(p.bump * 3, p.wallHit) : 0);
   p._th = Math.max(p.bump * 3, p.wallHit) > 2.5;
   hudT += dt; if (hudT > 0.05) { updHud(); hudT = 0; }
@@ -486,6 +606,7 @@ function frame(now) {
   if (race && state === 'online') {
     readInput(); online.update(real, input); // our kart is predicted, the server has the final word
     drawRace(dt, t); updNet(dt);
+    if (online.mode === 'balloon') updBalloons();
     if (online.results && $('res').style.display !== 'flex') showOnlineResults();
   } else if (race && state === 'race') {
     readInput(); acc += dt; const h = 1 / 120;
@@ -497,6 +618,7 @@ function frame(now) {
   } else AU.update(null);
   updCamera(dt, t);
   renderer.render(scene, camera);
+  drawMirror();
 }
 syncSeg(); buildTune(); applyQuality();
 $('load').style.display = 'none';

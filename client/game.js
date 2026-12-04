@@ -268,13 +268,13 @@ function showRace(mode) {
   AU.init();
 }
 function newRace() {
-  online = null; setTrack(Number(S.track) || 0);
+  online = null; setTrack(Number(S.track) || 0); splits = new Map();
   race = createRace(tr, S.tune, S.tune.bots);
   player = race.karts[race.karts.length - 1]; // humans start at the back of the grid
   showRace('race');
 }
 function onlineRace(o) {
-  online = o; setTrack(o.trackId || 0); race = o.race; player = race.karts[o.myId]; o.others = S.others === 'behind' ? 'behind' : 'ahead';
+  online = o; splits = new Map(); setTrack(o.trackId || 0); race = o.race; player = race.karts[o.myId]; o.others = S.others === 'behind' ? 'behind' : 'ahead';
   for (const k in keys) keys[k] = false;
   showRace('online');
 }
@@ -431,8 +431,35 @@ function drawMini() {
   race.karts.forEach((k, i) => { sample(tr, k.s, O); const me = k === player; mg.fillStyle = kartColor(k, i, me); mg.beginPath(); mg.arc(20 + (O.x - ox) * sc, 20 + (O.z - oz) * sc, me ? 10 : 7, 0, 7); mg.fill(); if (me) { mg.lineWidth = 3; mg.strokeStyle = '#111'; mg.stroke(); } });
 }
 const fmt = (t) => { t = Math.max(0, t); const m = Math.floor(t / 60); const s = t - m * 60; return `${m}:${s < 10 ? '0' : ''}${s.toFixed(1)}`; };
+// Gaps in seconds. Every 20 m we note when each kart passed; the gap to a rival is how long ago they were where you are now.
+const CP = 20; let splits = new Map();
+function stampSplits() {
+  if (race.time < 0) return;
+  for (const k of race.karts) {
+    let a = splits.get(k); if (!a) splits.set(k, a = new Float32Array(Math.ceil(tr.len / CP) + 2).fill(-1));
+    for (let i = 0, n = Math.min(a.length - 1, Math.floor(k.s / CP)); i <= n; i++) if (a[i] < 0) a[i] = race.time;
+  }
+}
+function timeAt(k, s) { // when kart k passed distance s (it must be at or past s)
+  const a = splits.get(k); if (!a || s > k.s) return null;
+  const i = Math.min(a.length - 2, Math.floor(s / CP)); if (a[i] < 0) return null;
+  return a[i + 1] >= 0 ? a[i] + (a[i + 1] - a[i]) * Math.min(1, (s - i * CP) / CP) : a[i];
+}
+const racerName = (k) => (k === player ? 'You' : k.name || `Bot ${k.id + 1}`);
+function updGaps(p, st, pos) {
+  const A = $('gapA'), B = $('gapB'); let ga = null, gb = null;
+  if (race.time > 1 && !p.finished) {
+    const ahead = st[pos - 2], behind = st[pos];
+    if (ahead) { const t = timeAt(ahead, p.s); if (t !== null) ga = Math.max(0, race.time - t); }
+    if (behind) { const t = timeAt(p, behind.s); if (t !== null) gb = Math.max(0, race.time - t); }
+    if (ga !== null) { A.replaceChildren(); const b = document.createElement('b'); b.textContent = `+${ga.toFixed(2)} s`; A.append(b, `${racerName(ahead)} ahead`); }
+    if (gb !== null) { B.replaceChildren(); const b = document.createElement('b'); b.textContent = `−${gb.toFixed(2)} s`; B.append(b, `${racerName(behind)} behind`); }
+  }
+  A.style.display = ga !== null ? 'block' : 'none'; B.style.display = gb !== null ? 'block' : 'none';
+}
 function updHud() {
   const p = player, st = standings(race), pos = st.indexOf(p) + 1;
+  stampSplits(); updGaps(p, st, pos);
   $('hpos').firstChild.textContent = `P${pos}/${st.length}`;
   $('htime').textContent = fmt(p.finished ? p.finishTime : race.time);
   if (p.overtakes !== shownOT) { shownOT = p.overtakes; const el = $('hot'); el.querySelector('b').textContent = shownOT; el.classList.remove('pop'); void el.offsetWidth; if (shownOT) el.classList.add('pop'); }

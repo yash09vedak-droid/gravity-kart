@@ -384,7 +384,7 @@ function showRace(mode) {
   showNet();
   const solo = mode === 'race';
   for (const id of ['bRestart', 'bTune', 'hot']) $(id).style.display = solo ? '' : 'none'; // live overtakes come with chunk 5
-  $('again').textContent = solo ? 'Race again' : 'Back to lobby';
+  $('again').textContent = solo ? 'Race again' : 'Rematch';
   $('toasts').replaceChildren();
   $('res').style.display = 'none'; $('menu').style.display = 'none'; $('tune').style.display = 'none';
   $('hud').style.display = 'block'; $('tools').style.display = 'flex';
@@ -502,7 +502,7 @@ document.querySelectorAll('.seg[data-k]').forEach((seg) => seg.addEventListener(
 $('botR').addEventListener('input', (e) => { S.tune.bots = +e.target.value; $('botN').textContent = S.tune.bots; save(); buildTune(); });
 $('start').addEventListener('click', newRace);
 const leaveRace = () => (state === 'online' ? lobby.quit() : toMenu());
-$('again').addEventListener('click', () => (state === 'online' ? lobby.showRoom() : newRace()));
+$('again').addEventListener('click', () => (state === 'online' ? lobby.rematch() : newRace()));
 $('toMenu').addEventListener('click', leaveRace);
 $('bMenu').addEventListener('click', leaveRace);
 $('bRestart').addEventListener('click', newRace);

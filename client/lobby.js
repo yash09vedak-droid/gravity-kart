@@ -150,5 +150,7 @@ export function initLobby({ getTune, onOpen, onRace }) {
 
   // Leave the race and the room, back to the main menu
   const quit = () => { showRoom(); back(); };
-  return { isOpen: () => isOpen && !online, openFromLink: fromHash, showRoom, quit };
+  // Rematch: straight back to the room with the same settings; guests are marked ready, so the host only has to press Start
+  const rematch = () => { showRoom(); if (net && room && me !== room.host) net.send(C2S.READY, { on: true }); };
+  return { isOpen: () => isOpen && !online, openFromLink: fromHash, showRoom, rematch, quit };
 }

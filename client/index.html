@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Gravity Kart test</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Barlow:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: loud trackside signage, quick to read mid-race
+IDEA: the start hut of a hillside gravity kart track: green barrier boards, yellow-black kerbs
+PICTURE: the live 3D track itself, full screen
+COLOUR and TYPE: barrier green, kerb yellow, kart orange on dark glass; Bungee + Barlow
+LAYOUT: game fills the screen; menu panel left (full width on phones); HUD at corners
+*/
+:root{--g:#0f6b45;--y:#f5c400;--o:#ff6a1a;--ink:#fff;--glass:rgba(12,20,16,.78);color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#9fc3d8;font:16px/1.45 Barlow,system-ui,sans-serif;color:var(--ink);-webkit-user-select:none;user-select:none;touch-action:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.panel{position:fixed;z-index:5;background:var(--glass);border-radius:16px;padding:22px 24px;backdrop-filter:blur(6px)}
+#menu,#lobby{left:max(16px,env(safe-area-inset-left));top:16px;bottom:16px;width:min(380px,calc(100% - 32px));overflow:auto;display:flex;flex-direction:column;gap:14px}
+h1{font:400 clamp(30px,5vw,42px)/1.02 Bungee,sans-serif;margin:0;color:var(--y)}
+h1 span{color:#fff;display:block;font-size:.55em;margin-top:4px}
+.sub{margin:0;color:#cfe3d7;font-size:15px}
+.kerb{height:8px;border-radius:2px;background:repeating-linear-gradient(90deg,var(--y) 0 18px,#111 18px 36px)}
+.row{display:flex;flex-direction:column;gap:6px}
+.lbl{font-size:13px;font-weight:600;color:#cfe3d7}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button,.btn{font:600 15px Barlow,sans-serif;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.06);color:#fff;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--y);color:#111;border-color:var(--y)}
+.btn:focus-visible,.seg button:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+.go{background:var(--o);border-color:var(--o);font:400 20px Bungee,sans-serif;min-height:56px;color:#111}
+input[type=range]{width:100%;accent-color:var(--y);height:28px}
+.keys{font-size:14px;color:#dbe9e0;margin:0;padding-left:18px}
+.keys b{color:var(--y);font-weight:700}
+.note{font-size:13px;color:#a9c4b4;margin:0}
+#lobby{display:none}
+#net{display:none;position:fixed;z-index:6;left:max(12px,env(safe-area-inset-left));top:96px;margin:0;padding:8px 12px;border-radius:10px;background:var(--glass);font:12px/1.5 ui-monospace,Consolas,monospace;pointer-events:none;white-space:pre}
+#lobby [hidden]{display:none}
+#lEntry,#lRoom{display:flex;flex-direction:column;gap:14px}
+#lobby input[type=text]{font:600 17px Barlow,sans-serif;width:100%;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.3);color:#fff;-webkit-user-select:text;user-select:text}
+#lobby button:disabled{opacity:.35;cursor:default}
+#lColors{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
+#lColors button{aspect-ratio:1;padding:0;border-radius:50%;border:3px solid transparent;cursor:pointer}
+#lColors button[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 2px #111 inset}
+#lJoinRow{display:flex;gap:6px}
+#lobby #lCode{text-transform:uppercase;letter-spacing:.3em}
+#lRoomCode{font:400 44px/1 Bungee,sans-serif;letter-spacing:.12em;color:var(--y);-webkit-user-select:text;user-select:text}
+#lList{list-style:none;margin:0;padding:0}
+#lList li{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.12)}
+#lList i{width:16px;height:16px;border-radius:50%;flex:none}
+#lList b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#lList em{font-style:normal;font-size:13px;color:#a9c4b4;white-space:nowrap}
+#lList em.on{color:#7CFC5A}
+#lMsg{margin:0;font-weight:700;font-size:14px}
+#lMsg.bad{color:#ff8a7a}
+#lMsg.good{color:#7CFC5A}
+#lMsg:empty{display:none}
+#hud{position:fixed;inset:0;pointer-events:none;z-index:3;display:none}
+.hbox{position:absolute;background:var(--glass);border-radius:12px;padding:8px 14px}
+#hpos{left:max(12px,env(safe-area-inset-left));top:12px;font:400 30px/1 Bungee,sans-serif;color:var(--y)}
+#hpos small{font:600 14px Barlow,sans-serif;color:#fff;display:block;margin-top:4px}
+#hot{left:max(12px,env(safe-area-inset-left));top:96px;font-weight:700;font-size:14px}
+#hot b{font:400 22px Bungee,sans-serif;color:#7CFC5A;margin-left:6px;display:inline-block}
+#hot.pop b{animation:pop .5s}
+@keyframes pop{40%{transform:scale(1.7)}}
+#hspd{right:max(12px,env(safe-area-inset-right));top:12px;text-align:right}
+#hspd b{font:400 40px/1 Bungee,sans-serif;display:block}
+#hspd span{font-size:13px;color:#cfe3d7}
+#mini{position:absolute;right:max(12px,env(safe-area-inset-right));top:96px;width:130px;height:130px;background:var(--glass);border-radius:12px}
+#mom{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);width:min(360px,60vw)}
+#mom .bar{height:12px;border-radius:6px;background:rgba(255,255,255,.18);overflow:hidden}
+#mom .fill{height:100%;width:0;background:var(--o);border-radius:6px}
+#mom .tags{display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:4px;text-shadow:0 1px 2px #000}
+#slip{color:var(--y);opacity:0}
+#bal{position:absolute;left:50%;bottom:62px;transform:translateX(-50%);width:min(300px,55vw);opacity:0;transition:opacity .2s}
+#bal .bar{height:10px;border-radius:5px;background:rgba(255,255,255,.18);overflow:hidden}
+#bal .fill{height:100%;width:0;background:#ff3b2f}
+#bal .tags{font-size:13px;font-weight:700;text-align:center;margin-bottom:4px;text-shadow:0 1px 2px #000}
+#toasts{position:absolute;left:50%;top:22%;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center}
+.toast{background:var(--glass);padding:6px 14px;border-radius:10px;font-weight:700;font-size:15px;animation:tin .25s}
+.toast.me{background:#c0261a;font:400 22px Bungee,sans-serif;padding:10px 18px}
+@keyframes tin{from{transform:translateY(-8px);opacity:0}}
+#cd{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:4;pointer-events:none;font:400 min(28vw,180px)/1 Bungee,sans-serif;color:var(--y);text-shadow:0 6px 0 #111}
+#rush{position:fixed;inset:0;pointer-events:none;z-index:2;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(0,0,0,.55) 100%)}
+#tools{position:fixed;z-index:6;top:12px;left:50%;transform:translateX(-50%);display:none;gap:6px}
+#tools .btn{min-height:38px;padding:0 10px;background:var(--glass);font-size:14px}
+#tune{right:12px;top:60px;width:min(300px,calc(100% - 24px));display:none;gap:10px;flex-direction:column;max-height:calc(100% - 80px);overflow:auto}
+#res{left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,calc(100% - 32px));display:none;flex-direction:column;gap:12px}
+#res table{width:100%;border-collapse:collapse;font-size:16px}
+#res td{padding:7px 4px;border-bottom:1px solid rgba(255,255,255,.12)}
+#res td:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+#res tr.me td{color:var(--y);font-weight:700}
+#touch{position:fixed;inset:0;z-index:4;pointer-events:none;display:none}
+.tb{position:absolute;pointer-events:auto;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(10,20,15,.45);color:#fff;font:400 15px Bungee,sans-serif;display:flex;align-items:center;justify-content:center;touch-action:none}
+.tb.on{background:rgba(245,196,0,.75);color:#111}
+#tL{left:max(18px,env(safe-area-inset-left));bottom:28px;width:84px;height:84px;font-size:30px}
+#tR{left:calc(max(18px,env(safe-area-inset-left)) + 100px);bottom:28px;width:84px;height:84px;font-size:30px}
+#tB{right:max(18px,env(safe-area-inset-right));bottom:24px;width:100px;height:100px;background:rgba(160,30,20,.55)}
+#tT{right:calc(max(18px,env(safe-area-inset-right)) + 112px);bottom:30px;width:74px;height:74px}
+#load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:9;background:#0f6b45;font:400 22px Bungee,sans-serif;color:var(--y)}
+@media (max-width:600px){#mini{width:96px;height:96px;top:88px}#hspd b{font-size:32px}#mom{bottom:140px}#bal{bottom:184px}}
+@media (max-height:500px){#mom{bottom:10px;width:40vw}#mini{display:none}}
+@media (prefers-reduced-motion:reduce){#rush{display:none}}
+</style>
+</head>
+<body>
+<div id="load">Loading track…</div>
+<canvas id="c"></canvas>
+<div id="rush"></div>
+
+<div id="menu" class="panel">
+  <h1>Gravity Kart<span>Physics test · Track 1</span></h1>
+  <div class="kerb"></div>
+  <p class="sub">No engine. Only the slope, your brake and your line. Race 5 bots down 1.2 km of banked concrete. Only the brake slows you down, and the shortest line is the fastest. Count your overtakes, and don't fall.</p>
+  <div class="row"><span class="lbl">Camera</span>
+    <div class="seg" data-k="view"><button data-v="chase">Chase</button><button data-v="pov">Rider view</button></div></div>
+  <div class="row"><span class="lbl">Graphics</span>
+    <div class="seg" data-k="quality"><button data-v="low">Low</button><button data-v="medium">Medium</button><button data-v="high">High</button></div></div>
+  <div class="row"><span class="lbl">Steering assist (straightens the kart when you let go)</span>
+    <div class="seg" data-k="assist"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
+  <div class="row"><span class="lbl">Bots: <b id="botN">5</b></span><input id="botR" type="range" min="0" max="7" step="1"></div>
+  <button class="btn go" id="start">Start race</button>
+  <button class="btn" id="mOnline">Race with friends</button>
+  <ul class="keys">
+    <li><b>A / D</b> or <b>← →</b> steer</li>
+    <li><b>S</b>, <b>↓</b> or <b>Space</b> brake</li>
+    <li><b>W</b>, <b>↑</b> or <b>Shift</b> tuck: lie back for less air drag and more speed on straights, but weaker steering</li>
+    <li>Hold steer to force a tighter turn: you lose speed, and hold too long at speed and you tip over</li>
+    <li><b>C</b> camera · <b>R</b> restart · <b>T</b> tuning · <b>M</b> sound</li>
+    <li>Gamepad: stick steers, LT brakes, RT or A tucks</li>
+  </ul>
+  <p class="note">Tuck in close behind another kart to slipstream. Bump them on the hairpins. Race with friends is online. Press P in an online race to see ping and corrections.</p>
+</div>
+
+<div id="lobby" class="panel">
+  <h1 style="font-size:30px">Race with friends</h1>
+  <div class="kerb"></div>
+  <div class="row"><label class="lbl" for="lName">Your name</label><input type="text" id="lName" maxlength="12" placeholder="Racer" autocomplete="off"></div>
+  <div class="row"><span class="lbl">Kart colour</span><div id="lColors"></div></div>
+  <p id="lMsg" role="status"></p>
+  <div id="lEntry">
+    <button class="btn go" id="lCreate">Create room</button>
+    <div class="row"><label class="lbl" for="lCode">Or join with a code</label>
+      <div id="lJoinRow"><input type="text" id="lCode" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters"><button class="btn" id="lJoin">Join</button></div></div>
+    <button class="btn" id="lBack">Back</button>
+  </div>
+  <div id="lRoom" hidden>
+    <div class="row"><span class="lbl">Room code</span><span id="lRoomCode"></span></div>
+    <button class="btn" id="lCopy">Copy WhatsApp link</button>
+    <input type="text" id="lLink" readonly hidden aria-label="Invite message">
+    <div class="row"><span class="lbl" id="lCount"></span><ul id="lList"></ul></div>
+    <div class="row"><label class="lbl" for="lBots">Bots: <b id="lBotN">5</b></label><input id="lBots" type="range" min="0" max="7" step="1"></div>
+    <div class="row"><span class="lbl">Devices allowed</span>
+      <div class="seg" id="lRule"><button data-rule="mixed">Mixed</button><button data-rule="phones">Phones only</button><button data-rule="pc">PC only</button></div></div>
+    <p class="note" id="lHostNote">Only the host can change bots and devices.</p>
+    <button class="btn go" id="lStart">Start race</button>
+    <button class="btn go" id="lReady">I'm ready</button>
+    <button class="btn" id="lLeave">Leave room</button>
+  </div>
+</div>
+
+<div id="tools"><button class="btn" id="bView">Camera</button><button class="btn" id="bRestart">Restart</button><button class="btn" id="bTune">Tuning</button><button class="btn" id="bMenu">Menu</button></div>
+
+<div id="tune" class="panel">
+  <span class="lbl">Physics tuning (saved on this device; bots and gravity apply instantly)</span>
+  <div id="tuneRows"></div>
+  <button class="btn" id="tReset">Reset to defaults</button>
+</div>
+
+<pre id="net"></pre>
+<div id="hud">
+  <div id="hpos" class="hbox">P6/6<small id="htime">0:00.0</small></div>
+  <div id="hot" class="hbox">Overtakes <b>0</b></div>
+  <div id="hspd" class="hbox"><b id="hv">0</b><span>km/h</span></div>
+  <canvas id="mini" width="260" height="260"></canvas>
+  <div id="bal"><div class="tags"><span id="balT">Balance</span></div><div class="bar"><div class="fill" id="balF"></div></div></div>
+  <div id="toasts"></div>
+  <div id="mom"><div class="tags"><span>Momentum</span><span id="slip">Slipstream</span></div><div class="bar"><div class="fill" id="momF"></div></div></div>
+</div>
+<div id="cd"></div>
+
+<div id="touch">
+  <div class="tb" id="tL" aria-label="Steer left">◀</div>
+  <div class="tb" id="tR" aria-label="Steer right">▶</div>
+  <div class="tb" id="tT">Tuck</div>
+  <div class="tb" id="tB">Brake</div>
+</div>
+
+<div id="res" class="panel">
+  <h1 style="font-size:30px">Results</h1>
+  <div class="kerb"></div>
+  <p id="resOT" class="sub" style="font-weight:700;color:#7CFC5A"></p>
+  <table id="resT"></table>
+  <div class="seg"><button class="btn go" id="again" style="flex:1">Race again</button><button class="btn" id="toMenu">Menu</button></div>
+</div>
+
+<script type="module" src="./game.js"></script>
+</body>
+</html>

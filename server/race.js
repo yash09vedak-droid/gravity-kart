@@ -1,0 +1,83 @@
+// One running race. The server is the referee: it steps core.js at 120 Hz and sends snapshots at 20 Hz.
+import { buildTrack, createRace, stepRace, standings, packKart } from '../shared/core.js';
+import { COLORS, S2C, TICK_HZ, SNAP_EVERY, COUNTDOWN_MS, START_LEAD_MS, msg, clockNow, unpackInput } from '../shared/protocol.js';
+
+export const QUEUE_MAX = 6;         // inputs waiting per player; older ones are dropped to catch up
+export const RESULTS_AFTER = 10;    // race seconds after the first human finishes
+export const RACE_LIMIT = 240;      // safety stop, race seconds
+const H = 1 / TICK_HZ;
+const CATCH_UP = 240;               // most ticks run in one wake-up
+const LEFT = { steer: 0, brake: 0, tuck: 0, assist: true }; // a player who left coasts (a bot takes over in chunk 5)
+const TRACK = buildTrack();
+
+export class RaceRun {
+  constructor({ players, bots, tune, now = clockNow, onDone = () => {}, seed }) {
+    this.now = now; this.onDone = onDone; this.tune = { ...tune };
+    this.race = createRace(TRACK, this.tune, bots, { humans: players.length, seed });
+    // humans take the last kart ids, in join order
+    this.seats = players.map((client, i) => ({ client, kart: bots + i, queue: [], seen: -1, ack: -1, gone: false,
+      input: { steer: 0, brake: 0, tuck: 0, assist: false } }));
+    const spare = COLORS.map((_, i) => i).filter((i) => !players.some((p) => p.color === i));
+    this.roster = this.race.karts.map((k) => {
+      const p = k.isBot ? null : players[k.id - bots];
+      return { id: k.id, name: p ? p.name : `Bot ${k.id + 1}`, color: p ? p.color : spare[k.id], bot: k.isBot, pid: p ? p.id : null };
+    });
+    this.startAt = now() + START_LEAD_MS + COUNTDOWN_MS; // the moment of GO, in server time
+    this.inputs = new Map(); this.reported = 0; this.firstHuman = null; this.done = false; this.timer = null;
+  }
+  send(t, data) { const text = msg(t, data); for (const s of this.seats) if (!s.gone) s.client.send(text); }
+  begin() {
+    this.send(S2C.START, { karts: this.roster, tune: this.tune, startAt: this.startAt });
+    this.timer = setInterval(() => this.advance(), 4);
+  }
+  // Run every tick that is due by now
+  advance() {
+    const due = Math.floor((this.now() - (this.startAt - COUNTDOWN_MS)) * TICK_HZ / 1000);
+    for (let n = 0; n < CATCH_UP && !this.done && this.race.tick < due; n++) this.step();
+  }
+  input(client, m) {
+    const seat = this.seats.find((s) => s.client === client && !s.gone);
+    if (!seat || !Array.isArray(m.i)) return;
+    for (const raw of m.i.slice(-QUEUE_MAX)) {
+      const e = unpackInput(raw, m.a);
+      if (!e || e.tick <= seat.seen) continue; // a resent copy we already have
+      seat.seen = e.tick; seat.queue.push(e);
+    }
+    if (seat.queue.length > QUEUE_MAX) seat.queue.splice(0, seat.queue.length - QUEUE_MAX);
+  }
+  step() {
+    for (const s of this.seats) {
+      const next = s.queue.shift(); // one input per tick; with none waiting, the last one repeats
+      if (next) { s.input = next.input; s.ack = next.tick; }
+      this.inputs.set(s.kart, s.gone ? LEFT : s.input);
+    }
+    const { race } = this;
+    stepRace(race, TRACK, this.tune, H, this.inputs);
+    while (this.reported < race.order.length) {
+      const k = race.order[this.reported++];
+      if (!k.isBot && this.firstHuman === null) this.firstHuman = race.time;
+      this.send(S2C.EV, { type: 'finish', id: k.id, time: k.finishTime });
+    }
+    const here = this.seats.filter((s) => !s.gone);
+    const over = here.every((s) => race.karts[s.kart].finished) || race.time >= RACE_LIMIT
+      || (this.firstHuman !== null && race.time - this.firstHuman >= RESULTS_AFTER);
+    if (over || race.tick % SNAP_EVERY === 0) this.snapshot();
+    if (over) this.finish();
+  }
+  snapshot() {
+    const k = this.race.karts.map(packKart);
+    for (const s of this.seats) if (!s.gone) s.client.send(msg(S2C.SNAP, { tick: this.race.tick, ack: s.ack, k }));
+  }
+  finish() {
+    this.stop();
+    this.send(S2C.RESULTS, { rows: standings(this.race).map((k) => ({ id: k.id, time: k.finished ? k.finishTime : null, falls: k.falls, overtakes: k.overtakes })) });
+    this.onDone();
+  }
+  drop(client) {
+    const seat = this.seats.find((s) => s.client === client && !s.gone);
+    if (!seat) return;
+    seat.gone = true; seat.queue.length = 0;
+    if (this.seats.every((s) => s.gone)) { this.stop(); this.onDone(); }
+  }
+  stop() { this.done = true; clearInterval(this.timer); this.timer = null; }
+}

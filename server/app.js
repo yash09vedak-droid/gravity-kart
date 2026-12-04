@@ -1,0 +1,113 @@
+import http from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { WebSocketServer } from 'ws';
+import { Room } from './room.js';
+import { delayLine } from './lag.js';
+import { COLORS, CODE_LETTERS, C2S, S2C, msg, parse, cleanName, cleanCode, clockNow } from '../shared/protocol.js';
+
+const DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist');
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
+
+async function serveFile(req, res) {
+  try {
+    const url = decodeURIComponent(req.url.split('?')[0]);
+    const file = path.join(DIST, url === '/' ? 'index.html' : url);
+    if (!file.startsWith(DIST + path.sep)) throw new Error('outside dist');
+    const body = await readFile(file);
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' }).end(body);
+  } catch {
+    res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not found. If this is the front page, run: npm run build');
+  }
+}
+
+export function startServer({ port = 8787, emptyRoomMs = 60000, heartbeatMs = 10000, lagMs = 0, jitterMs = 0, now = clockNow } = {}) {
+  const rooms = new Map(); // code -> Room
+  let nextId = 1;
+  const server = http.createServer(serveFile);
+  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
+
+  const newCode = () => {
+    let code;
+    do code = Array.from({ length: 4 }, () => CODE_LETTERS[Math.random() * CODE_LETTERS.length | 0]).join(''); while (rooms.has(code));
+    return code;
+  };
+  // An empty room is kept for a while, so a host whose phone dropped the connection can get back in
+  const leave = (c) => {
+    const room = c.room; if (!room) return;
+    c.room = null; room.remove(c);
+    if (!room.players.length) room.expiry = setTimeout(() => rooms.delete(room.code), emptyRoomMs);
+  };
+  const enter = (c, room) => {
+    if (c.room === room) return null;
+    const old = c.room, wanted = c.color;
+    if (old) leave(c);
+    c.color = wanted;
+    const err = room.add(c);
+    if (!err) { c.room = room; clearTimeout(room.expiry); }
+    return err;
+  };
+
+  function handle(c, m) {
+    if (m.t === C2S.PING) return c.send(msg(S2C.PONG, { ping: m.ping, server: now() }));
+    if (m.t === C2S.HELLO) {
+      const name = cleanName(m.name), color = Number.isInteger(m.color) && COLORS[m.color] ? m.color : 0;
+      if (c.room) return c.room.setProfile(c, name, color);
+      Object.assign(c, { name, color, device: m.device === 'phone' ? 'phone' : 'pc', hello: true });
+      c.token = typeof m.token === 'string' && m.token.length <= 64 && m.token ? m.token : c.token || randomUUID();
+      return c.send(msg(S2C.WELCOME, { you: c.id, token: c.token }));
+    }
+    if (!c.hello) return 'Say hello first.';
+    if (m.t === C2S.CREATE) {
+      const room = new Room(newCode(), { now }); rooms.set(room.code, room);
+      return enter(c, room);
+    }
+    if (m.t === C2S.JOIN) {
+      const code = cleanCode(m.code), room = rooms.get(code);
+      return room ? enter(c, room) : `No room with code ${code || '????'}.`;
+    }
+    if (m.t === C2S.LEAVE) return leave(c);
+    if (!c.room) return 'You are not in a room.';
+    if (m.t === C2S.READY) return c.room.setReady(c, m.on);
+    if (m.t === C2S.SETTINGS) return c.room.setSettings(c, m);
+    if (m.t === C2S.START) return c.room.start(c, m);
+    if (m.t === C2S.INPUT) return c.room.input(c, m);
+  }
+
+  wss.on('connection', (ws) => {
+    // delayLine does nothing unless the lag simulator is on
+    const out = delayLine((text) => { if (ws.readyState === ws.OPEN) ws.send(text); }, lagMs, jitterMs);
+    const c = { id: nextId++, room: null, hello: false, send: out };
+    const receive = delayLine((raw) => {
+      const m = parse(raw);
+      if (!m) return;
+      const err = handle(c, m);
+      if (err) c.send(msg(S2C.ERR, { msg: err }));
+    }, lagMs, jitterMs);
+    ws.alive = true;
+    ws.on('pong', () => { ws.alive = true; });
+    ws.on('message', (raw) => receive(raw.toString()));
+    ws.on('close', () => { receive.stop(); out.stop(); leave(c); });
+    ws.on('error', () => ws.terminate());
+  });
+
+  // Drop connections that stopped answering (phone locked, network gone)
+  const beat = setInterval(() => {
+    for (const ws of wss.clients) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; ws.ping(); }
+  }, heartbeatMs);
+
+  const close = () => new Promise((done) => {
+    clearInterval(beat);
+    for (const ws of wss.clients) ws.terminate();
+    for (const r of rooms.values()) { clearTimeout(r.expiry); r.stop(); }
+    rooms.clear(); wss.close(); server.close(() => done()); server.closeAllConnections();
+  });
+
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    wss.on('error', () => {}); // ws repeats the http server's errors; the line above reports them
+    server.listen(port, () => resolve({ port: server.address().port, rooms, close }));
+  });
+}

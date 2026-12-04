@@ -1,0 +1,319 @@
+import * as THREE from 'three';
+
+export const G = 9.81;
+export const HALF_W = 4.2;
+export const DS = 1;
+export const FINISH_PAD = 45;
+export const ROLL = 0.008;
+export const STEER_OVER = 1.08;
+export const STEER_MAX = 1.8;   // holding steer past 1 forces the kart into a drift
+export const TIP_G = 1.35;      // lateral g (plus banking) the rider can hold before tipping
+export const FALL_TIME = 1.6, GHOST_TIME = 5;
+export const TUNE_DEFAULT = { slope: 1.3, grip: 1.0, drag: 1.0, brake: 1.0, bots: 5, skill: 0.92 };
+
+const CTRL = [[0,0],[0,-60],[5,-130],[30,-190],[75,-220],[120,-215],[150,-190],[155,-155],[135,-130],[95,-125],[55,-110],[30,-80],[35,-45],[65,-30],[110,-35],[160,-40],[200,-20],[215,20],[195,55],[150,60],[100,70],[60,100],[55,150],[75,190],[120,205],[180,200],[230,190]];
+
+function smooth(arr, w) {
+  const n = arr.length, out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let sum = 0, c = 0;
+    for (let j = Math.max(0, i - w); j <= Math.min(n - 1, i + w); j++) { sum += arr[j]; c++; }
+    out[i] = sum / c;
+  }
+  return out;
+}
+
+export function buildTrack() {
+  const pts = CTRL.map(([x, z]) => new THREE.Vector3(x, 0, z));
+  const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+  const len0 = curve.getLength();
+  const N = Math.floor(len0 / DS);
+  const sp = curve.getSpacedPoints(N);
+  const n = sp.length;
+  const px = new Float32Array(n), py = new Float32Array(n), pz = new Float32Array(n);
+  const tx = new Float32Array(n), tz = new Float32Array(n);
+  let kap = new Float32Array(n), grade = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = sp[Math.max(i - 1, 0)], b = sp[Math.min(i + 1, n - 1)];
+    let dx = b.x - a.x, dz = b.z - a.z; const l = Math.hypot(dx, dz) || 1;
+    tx[i] = dx / l; tz[i] = dz / l; px[i] = sp[i].x; pz[i] = sp[i].z;
+  }
+  for (let i = 1; i < n - 1; i++) {
+    const cr = tx[i - 1] * tz[i + 1] - tz[i - 1] * tx[i + 1];
+    const dt = tx[i - 1] * tx[i + 1] + tz[i - 1] * tz[i + 1];
+    kap[i] = Math.atan2(cr, dt) / (2 * DS);
+  }
+  kap = smooth(kap, 5);
+  const bankRaw = new Float32Array(n);
+  for (let i = 0; i < n; i++) bankRaw[i] = Math.max(-0.3, Math.min(0.3, kap[i] * 7));
+  const bank = smooth(bankRaw, 10);
+  for (let i = 0; i < n; i++) {
+    const s = i * DS;
+    let gr = 0.075 + 0.035 * Math.sin(s / 110) + 0.02 * Math.sin(s / 37);
+    if (s < 40) gr = 0.05;
+    grade[i] = Math.max(0.03, gr);
+  }
+  grade = smooth(grade, 8);
+  py[0] = 60;
+  for (let i = 1; i < n; i++) py[i] = py[i - 1] - grade[i - 1] * DS;
+  return { n, len: (n - 1) * DS, px, py, pz, tx, tz, kap, grade, bank };
+}
+
+export function sample(tr, s, o) {
+  if (s < 0) s = 0; if (s > tr.len) s = tr.len;
+  const f = s / DS; const i = Math.min(Math.floor(f), tr.n - 1); const i1 = Math.min(i + 1, tr.n - 1); const t = f - i;
+  const L = (a) => a[i] + (a[i1] - a[i]) * t;
+  o.x = L(tr.px); o.y = L(tr.py); o.z = L(tr.pz);
+  let ax = L(tr.tx), az = L(tr.tz); const l = Math.hypot(ax, az) || 1;
+  o.tx = ax / l; o.tz = az / l; o.kap = L(tr.kap); o.grade = L(tr.grade); o.bank = L(tr.bank);
+  return o;
+}
+
+export function worldPos(o, d, out) {
+  const cb = Math.cos(o.bank), sb = Math.sin(o.bank);
+  out.x = o.x - o.tz * d * cb; out.y = o.y - d * sb; out.z = o.z + o.tx * d * cb;
+  return out;
+}
+
+// Small seeded random generator (mulberry32), so a race can be replayed exactly
+export function makeRng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function makeKart(id, s, d, isBot, skill, rng = Math.random) {
+  return { id, s, d, psi: 0, v: 0, steer: 0, brake: 0, tuck: 0, isBot, skill, assist: false, rng, overtakes: 0, ahead: new Map(),
+    offset: (rng() - 0.5) * 1.4, slip: 0, sliding: 0, wallHit: 0, bump: 0, tip: 0, fallen: 0, fallSide: 1, ghost: 0, falls: 0, latG: 0,
+    finished: false, finishTime: 0, yaw: 0, maxV: 0 };
+}
+
+function aLatMax(o, tune, dir) {
+  return G * Math.max(0.35, 0.95 * tune.grip + Math.tan(dir * o.bank) * 0.9);
+}
+
+export function stepKart(k, tr, tune, dt, o) {
+  sample(tr, k.s, o);
+  const cp = Math.cos(k.psi);
+  const aG = G * o.grade * tune.slope * cp;
+  const roll = k.v > 0.05 ? ROLL * G : 0;
+  const dragK = 0.0011 * tune.drag * (1 - 0.35 * k.tuck) * (1 - k.slip);
+  const a = aG - roll - dragK * k.v * k.v - k.brake * 7 * tune.brake;
+  k.v = Math.max(0, k.v + a * dt);
+  // Steering asks for a share of the available grip. |steer| <= 1 stays near the limit;
+  // holding past 1 (up to STEER_MAX) forces a drift: more turn, heavy speed scrub, rider load builds.
+  const tuckF = k.tuck ? 0.6 : 1;
+  const lim = aLatMax(o, tune, Math.sign(k.steer) || 1);
+  const sc = Math.max(-1, Math.min(1, k.steer));
+  const yawGeo = k.v * Math.tan(sc * 0.5) / 1.15 * tuckF;
+  const yawGrip = k.steer * lim * STEER_OVER / Math.max(k.v, 1) * tuckF;
+  let yaw = Math.abs(yawGeo) < Math.abs(yawGrip) ? yawGeo : yawGrip;
+  k.sliding = 0;
+  if (k.v > 0.5 && Math.abs(yaw) * k.v > lim) {
+    const yl = lim / k.v; const over = Math.abs(yaw) - yl; const ex = over / Math.abs(yaw);
+    yaw = Math.sign(yaw) * (yl + over * 0.5);
+    k.v -= (0.25 * ex + 1.5 * ex * ex) * k.v * dt;
+    k.sliding = Math.min(1, ex * 4);
+  }
+  // Rider balance: lateral load above the tipping limit builds up (inertia) until the kart rolls over
+  const latA = Math.abs(yaw) * k.v;
+  const tipLim = G * (TIP_G + Math.max(-0.3, Math.tan(Math.sign(yaw) * o.bank)));
+  k.latG = latA / G;
+  if (latA > tipLim) k.tip += (latA / tipLim - 1) * 25 * dt; else k.tip = Math.max(0, k.tip - 1.5 * dt);
+  if (k.tip >= 1) { k.fallen = FALL_TIME; k.fallSide = -Math.sign(yaw) || 1; k.falls++; k.tip = 0; }
+  const fac = Math.max(0.3, 1 - k.d * o.kap);
+  const sdot = k.v * cp / fac;
+  k.psi += (yaw - o.kap * sdot) * dt;
+  if (k.assist && Math.abs(k.steer) < 0.05) k.psi -= k.psi * Math.min(1, 2.2 * dt);
+  k.psi = Math.max(-1.2, Math.min(1.2, k.psi));
+  k.s += sdot * dt;
+  k.d += k.v * Math.sin(k.psi) * dt;
+  k.yaw = yaw;
+  const wl = HALF_W - 0.55;
+  if (Math.abs(k.d) > wl) {
+    const side = Math.sign(k.d); k.d = side * wl;
+    const sp = Math.sin(k.psi);
+    if (sp * side > 0) {
+      const imp = Math.abs(sp);
+      k.wallHit = Math.max(k.wallHit, imp * k.v);
+      k.v *= 1 - Math.min(0.6, imp * 0.9) - 0.01;
+      k.psi = -k.psi * 0.35;
+    }
+  }
+  if (k.s > tr.len - 1) { k.s = tr.len - 1; k.v = 0; }
+  if (k.v > k.maxV) k.maxV = k.v;
+}
+
+export function botControl(k, tr, tune, o, o2, dt = 0) {
+  if (k.hot > 0) k.hot -= dt;
+  else if (dt && !k.noMistake && k.rng() < dt * (1.05 - k.skill) * 0.6) k.hot = 3;
+  const skill = k.hot > 0 ? k.skill * 1.22 : k.skill;
+  sample(tr, k.s, o);
+  const look = 8 + k.v * 0.6;
+  sample(tr, k.s + look, o2);
+  let target = (k.line ?? 1) * Math.max(-2.6, Math.min(2.6, o2.kap * 55)) + k.offset;
+  target = Math.max(-3, Math.min(3, target));
+  const psiDes = Math.atan2(target - k.d, look);
+  const yawDes = o.kap * k.v + (psiDes - k.psi) * 2.5;
+  const v = Math.max(k.v, 1);
+  const lim = aLatMax(o, tune, Math.sign(yawDes) || 1);
+  const sGeo = Math.atan(yawDes * 1.15 / v) / 0.5, sGrip = yawDes * v / (lim * STEER_OVER);
+  const smax = k.hot > 0 ? STEER_MAX : k.tip > 0.4 ? 1 : 1 + (1.05 - k.skill) * 3;
+  k.steer = Math.max(-smax, Math.min(smax, Math.abs(sGeo) > Math.abs(sGrip) ? sGeo : sGrip));
+  // a bot that went in too hot sometimes panics and yanks full lock for a moment
+  if (k.panic > 0) { k.panic -= dt; k.steer = k.panicDir * STEER_MAX; }
+  else if (k.hot > 0 && Math.abs(o.kap) > 0.025 && Math.abs(k.steer) > 0.9 && k.v > 12) { k.hot = 0; if (k.rng() < 0.2) { k.panic = 1.3; k.panicDir = Math.sign(k.steer); } }
+  let brake = 0, minV = 99;
+  for (let j = 5; j <= 75; j += 5) {
+    sample(tr, k.s + j, o2);
+    const ak = Math.max(Math.abs(o2.kap), 0.002);
+    const vmax = Math.sqrt(aLatMax(o2, tune, Math.sign(o2.kap) || 1) * skill / ak);
+    if (vmax < minV) minV = vmax;
+    if (k.v * k.v > vmax * vmax + 2 * 7 * tune.brake * 0.8 * j) brake = 1;
+  }
+  const ak0 = Math.max(Math.abs(o.kap), 0.002);
+  const vNow = Math.sqrt(aLatMax(o, tune, Math.sign(o.kap) || 1) * skill / ak0);
+  if (k.v > vNow * 1.02) brake = 1;
+  k.brake = brake;
+  sample(tr, k.s + 25, o2);
+  k.tuck = !k.noTuck && !brake && Math.abs(o.kap) < 0.015 && Math.abs(o2.kap) < 0.015 ? 1 : 0;
+}
+
+// Steering rate limiter and pedals for a human kart. The server and client prediction must both use this.
+export function applyInput(k, input, dt) {
+  const tgt = Math.abs(input.steer) > 0.95 ? Math.sign(input.steer) * STEER_MAX : input.steer;
+  const ds = tgt - k.steer; let rate;
+  if (Math.abs(tgt) < Math.abs(k.steer) || tgt * k.steer < 0) rate = 8; else rate = Math.abs(k.steer) < 1 ? 3.5 : 1.2;
+  k.steer += Math.sign(ds) * Math.min(Math.abs(ds), rate * dt);
+  k.brake = input.brake; k.tuck = input.brake > 0.1 ? 0 : input.tuck; k.assist = input.assist;
+}
+
+// Bots take the first ids (front of the grid), humans the last ones (back of the grid)
+export function createRace(tr, tune, botCount, { humans = 1, seed = (Math.random() * 4294967296) >>> 0 } = {}) {
+  const rng = makeRng(seed);
+  const total = humans + botCount; const karts = [];
+  for (let i = 0; i < total; i++) {
+    const row = Math.floor(i / 2), col = i % 2;
+    const isBot = i < botCount;
+    const k = makeKart(i, 32 - row * 4.5, col ? 1.7 : -1.7, isBot, isBot ? tune.skill * (0.92 + rng() * 0.1) : 1, rng);
+    karts.push(k);
+  }
+  return { karts, seed, tick: 0, time: -3, started: false, order: [] };
+}
+
+// Ghost and fall timers for one tick. Returns true if the kart was down on this tick.
+function tickStatus(k, dt) {
+  if (k.ghost > 0) k.ghost = Math.max(0, k.ghost - dt);
+  if (!(k.fallen > 0)) return false;
+  k.fallen -= dt; k.v *= Math.exp(-dt * 3); k.steer = 0; k.brake = 0; k.tuck = 0;
+  if (k.fallen <= 0) { k.fallen = 0; k.psi = 0; k.v = 2; k.ghost = GHOST_TIME; k.d = Math.max(-2.8, Math.min(2.8, k.d)); }
+  return true;
+}
+// After the line a kart brakes to a stop by itself
+function coast(k) { k.brake = 1; k.tuck = 0; k.steer *= 0.9; }
+
+// One tick of one kart alone, for client prediction. Slipstream stays as the server last sent it,
+// bumps are left to the server, and only the server may start a fall or declare a finish.
+// input null: somebody else's kart, whose controls we cannot see: it keeps the steer, brake and tuck it has.
+export function predictKart(k, tr, tune, dt, input, o) {
+  k.wallHit *= Math.exp(-dt * 6);
+  const over = k.finished || k.s >= tr.len - FINISH_PAD;
+  if (!over && input) applyInput(k, input, dt);
+  if (!tickStatus(k, dt) && over) coast(k);
+  if (k.fallen > 0) { k.s += k.v * dt; return; }
+  const falls = k.falls;
+  stepKart(k, tr, tune, dt, o);
+  if (k.fallen > 0) { k.fallen = 0; k.tip = 0.99; k.falls = falls; } // hold the balance meter at the edge
+}
+
+const SO = {}, SO2 = {}; // scratch track samples for stepRace
+
+// inputs: Map of kart id -> { steer, brake, tuck, assist }. A human kart with no entry keeps its last controls.
+export function stepRace(race, tr, tune, dt, inputs) {
+  race.tick++;
+  race.time += dt;
+  const K = race.karts;
+  for (const k of K) { k.wallHit *= Math.exp(-dt * 6); k.bump *= Math.exp(-dt * 6); }
+  if (race.time < 0) return;
+  if (!race.started) { race.started = true; for (const k of K) k.v = 3.5; }
+  for (const k of K) {
+    if (k.isBot || k.finished) continue;
+    const input = inputs && inputs.get(k.id);
+    if (input) applyInput(k, input, dt);
+  }
+  for (const k of K) {
+    if (tickStatus(k, dt)) continue;
+    if (k.finished) { coast(k); continue; }
+    if (k.isBot) botControl(k, tr, tune, SO, SO2, dt);
+  }
+  for (const k of K) {
+    k.slip = 0;
+    for (const q of K) {
+      if (q === k || q.ghost > 0 || q.fallen > 0 || k.ghost > 0) continue;
+      const gap = q.s - k.s;
+      if (gap > 1.5 && gap < 14 && Math.abs(q.d - k.d) < 1.5) k.slip = Math.max(k.slip, 0.45 * (1 - gap / 14));
+    }
+  }
+  for (const k of K) {
+    if (k.fallen > 0) { k.s += k.v * dt; continue; }
+    stepKart(k, tr, tune, dt, SO);
+  }
+  for (let i = 0; i < K.length; i++) for (let j = i + 1; j < K.length; j++) {
+    const a = K[i], b = K[j]; if (a.ghost > 0 || b.ghost > 0 || a.fallen > 0 || b.fallen > 0) continue;
+    const ds = b.s - a.s, dd = b.d - a.d;
+    if (Math.abs(ds) < 1.7 && Math.abs(dd) < 1.0) {
+      const penS = 1.7 - Math.abs(ds), penD = 1.0 - Math.abs(dd);
+      if (penD < penS * 0.6) {
+        const sg = dd >= 0 ? 1 : -1; const push = penD / 2;
+        a.d -= push * sg; b.d += push * sg; a.psi -= 0.06 * sg; b.psi += 0.06 * sg;
+        const m = penD * 4 + Math.abs(a.v - b.v) * 0.1; a.bump = Math.max(a.bump, m); b.bump = Math.max(b.bump, m);
+      } else {
+        const front = ds > 0 ? b : a, rear = ds > 0 ? a : b; const sep = penS / 2;
+        front.s += sep; rear.s -= sep;
+        if (rear.v > front.v) {
+          const dv = rear.v - front.v; rear.v -= dv * 0.6; front.v += dv * 0.5;
+          const m = dv * 0.5; a.bump = Math.max(a.bump, m); b.bump = Math.max(b.bump, m);
+        }
+      }
+    }
+  }
+  for (const p of K) {
+    if (p.isBot || p.finished) continue;
+    for (const q of K) {
+      if (q === p) continue; const gap = p.s - q.s; const prev = p.ahead.get(q.id);
+      if (gap > 1 && prev === false && !q.finished) p.overtakes++;
+      if (gap > 1) p.ahead.set(q.id, true); else if (gap < -1) p.ahead.set(q.id, false);
+    }
+  }
+  for (const k of K) {
+    if (!k.finished && k.s >= tr.len - FINISH_PAD) { k.finished = true; k.finishTime = race.time; race.order.push(k); }
+  }
+}
+
+export function standings(race) {
+  return race.karts.slice().sort((a, b) => {
+    if (a.finished && b.finished) return a.finishTime - b.finishTime;
+    if (a.finished) return -1; if (b.finished) return 1;
+    return b.s - a.s;
+  });
+}
+
+// Compact kart state for network snapshots. unpackKart writes into an existing kart.
+const r2 = (x) => Math.round(x * 100) / 100, r3 = (x) => Math.round(x * 1000) / 1000;
+
+export function packKart(k) {
+  const flags = (k.tuck ? 1 : 0) | (k.finished ? 2 : 0) | (k.fallSide > 0 ? 4 : 0) | (k.assist ? 8 : 0);
+  return [k.id, r2(k.s), r2(k.d), r3(k.psi), r2(k.v), r3(k.steer), r2(k.brake), r3(k.tip), r3(k.fallen), r2(k.ghost), r3(k.slip), r3(k.yaw), flags];
+}
+
+export function unpackKart(a, k) {
+  const [id, s, d, psi, v, steer, brake, tip, fallen, ghost, slip, yaw, flags] = a;
+  Object.assign(k, { id, s, d, psi, v, steer, brake, tip, fallen, ghost, slip, yaw,
+    tuck: flags & 1 ? 1 : 0, finished: !!(flags & 2), fallSide: flags & 4 ? 1 : -1, assist: !!(flags & 8) });
+  return k;
+}

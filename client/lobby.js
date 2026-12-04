@@ -1,0 +1,144 @@
+import { connect, OnlineRace } from './net.js';
+import { COLORS, C2S, S2C, cleanName, cleanCode } from '../shared/protocol.js';
+
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
+};
+
+export function initLobby({ getTune, onOpen, onRace }) {
+  const device = matchMedia('(pointer: coarse)').matches ? 'phone' : 'pc';
+  let profile = { name: '', color: Math.random() * COLORS.length | 0 };
+  try { profile = { ...profile, ...JSON.parse(store.get('gk-profile') || '{}') }; } catch { /* keep default */ }
+
+  let net = null, me = null, room = null, busy = false, isOpen = false;
+  let online = null; // the race in progress; the lobby panel is hidden while it runs
+
+  const say = (text = '', bad = true) => { const el = $('lMsg'); el.textContent = text; el.className = bad ? 'bad' : 'good'; };
+  const saveProfile = () => store.set('gk-profile', JSON.stringify(profile));
+  const hello = () => net.send(C2S.HELLO, { name: cleanName(profile.name), color: profile.color, device, token: store.get('gk-token') || '' });
+  const setHash = (code) => history.replaceState(null, '', location.pathname + location.search + (code ? '#' + code : ''));
+
+  function onMessage(m) {
+    if (m.t === S2C.WELCOME) { me = m.you; store.set('gk-token', m.token); }
+    else if (m.t === S2C.LOBBY) { if (!room || room.code !== m.code) say(); room = m; setHash(m.code); render(); }
+    else if (m.t === S2C.ERR) { say(m.msg); render(); }
+    else if (m.t === S2C.NOTICE) say(m.msg, false);
+    else if (m.t === S2C.START) startRace(m);
+    else online?.onMessage(m); // snapshots, events, results
+  }
+  function startRace(m) {
+    online = new OnlineRace(m, me, net);
+    say(); document.activeElement?.blur(); // so Space and Enter don't press a hidden button
+    $('lobby').style.display = 'none';
+    onRace(online);
+  }
+  // Back to the room after the results (or after losing the connection)
+  function showRoom() {
+    online = null; onOpen();
+    $('menu').style.display = 'none'; $('lobby').style.display = 'flex'; render();
+  }
+  function onClose() {
+    if (online) showRoom();
+    if (room) $('lCode').value = room.code;
+    net = null; room = null; render(); say('Lost the connection to the server. Press Join to get back in.');
+  }
+
+  // Connect if needed, introduce ourselves, then send the request
+  async function request(type, data) {
+    if (busy) return;
+    busy = true; say('Connecting…', false);
+    try {
+      if (!net) { const n = await connect(onMessage, onClose); if (!isOpen) { n.close(); return; } net = n; }
+      say(); hello(); net.send(type, data);
+    } catch { say('Can\'t reach the game server. Is "npm run server" running?'); }
+    finally { busy = false; }
+  }
+
+  function leaveRoom() {
+    if (net && room) net.send(C2S.LEAVE);
+    online = null; room = null; setHash(''); say(); render();
+  }
+  function open(code = '') {
+    onOpen(); // stops a single-player race if a room link is opened during one
+    isOpen = true; $('menu').style.display = 'none'; $('lobby').style.display = 'flex';
+    if (code) $('lCode').value = code;
+    say(); render();
+  }
+  function back() {
+    leaveRoom(); net?.close(); net = null; isOpen = false;
+    $('lobby').style.display = 'none'; $('menu').style.display = 'flex';
+  }
+
+  function render() {
+    const mine = room?.players.find((p) => p.id === me);
+    const host = !!room && room.host === me;
+    $('lEntry').hidden = !!room; $('lRoom').hidden = !room;
+    const color = mine ? mine.color : profile.color;
+    [...$('lColors').children].forEach((b, i) => {
+      b.setAttribute('aria-pressed', String(i === color));
+      b.disabled = !!room && room.players.some((p) => p.color === i && p.id !== me);
+    });
+    if (!room) return;
+    $('lRoomCode').textContent = room.code;
+    $('lCount').textContent = `Racers ${room.players.length}/8 · bots ${room.settings.bots}`;
+    $('lList').replaceChildren(...room.players.map((p) => {
+      const li = document.createElement('li');
+      const dot = document.createElement('i'); dot.style.background = COLORS[p.color];
+      const name = document.createElement('b'); name.textContent = p.name + (p.id === me ? ' (you)' : '');
+      const dev = document.createElement('span'); dev.textContent = p.device === 'phone' ? '📱' : '💻'; dev.title = p.device === 'phone' ? 'Phone' : 'PC';
+      const state = document.createElement('em'); state.textContent = p.id === room.host ? 'Host' : p.ready ? 'Ready ✓' : 'Not ready'; state.className = p.ready || p.id === room.host ? 'on' : '';
+      li.append(dot, dev, name, state); return li;
+    }));
+    $('lBots').max = 8 - room.players.length; $('lBots').value = room.settings.bots; $('lBotN').textContent = room.settings.bots;
+    $('lBots').disabled = !host;
+    [...$('lRule').children].forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.rule === room.settings.deviceRule)); b.disabled = !host; });
+    $('lHostNote').hidden = host;
+    $('lStart').hidden = !host; $('lReady').hidden = host;
+    $('lReady').textContent = mine?.ready ? 'Not ready' : "I'm ready";
+    $('lStart').disabled = room.players.some((p) => p.id !== room.host && !p.ready);
+  }
+
+  // ---------- wiring ----------
+  $('lColors').replaceChildren(...COLORS.map((c, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.style.background = c; b.setAttribute('aria-label', `Kart colour ${i + 1}`);
+    b.addEventListener('click', () => { profile.color = i; saveProfile(); say(); if (room) hello(); else render(); });
+    return b;
+  }));
+  $('lName').value = profile.name;
+  $('lName').addEventListener('input', (e) => { profile.name = e.target.value; saveProfile(); });
+  $('lName').addEventListener('change', () => {
+    if (!room) return;
+    const mine = room.players.find((p) => p.id === me); // keep the colour the room gave us
+    net.send(C2S.HELLO, { name: cleanName(profile.name), color: mine.color, device });
+  });
+  $('lCode').addEventListener('input', (e) => { e.target.value = cleanCode(e.target.value); });
+  const join = () => { const code = cleanCode($('lCode').value); if (code.length !== 4) return say('Type the 4-letter room code.'); request(C2S.JOIN, { code }); };
+  $('lJoin').addEventListener('click', join);
+  $('lCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
+  $('lCreate').addEventListener('click', () => request(C2S.CREATE));
+  $('lBack').addEventListener('click', back);
+  $('lLeave').addEventListener('click', leaveRoom);
+  $('lReady').addEventListener('click', () => net.send(C2S.READY, { on: !room.players.find((p) => p.id === me).ready }));
+  $('lStart').addEventListener('click', () => { say(); net.send(C2S.START, { tune: getTune() }); });
+  // The host's own tuning sliders travel with every settings change
+  const settings = (data) => net.send(C2S.SETTINGS, { ...data, tune: getTune() });
+  $('lBots').addEventListener('input', (e) => { $('lBotN').textContent = e.target.value; settings({ bots: +e.target.value }); });
+  $('lRule').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { say(); settings({ deviceRule: b.dataset.rule }); } });
+  $('lCopy').addEventListener('click', async () => {
+    const text = `Race me on Gravity Kart! Room ${room.code}: ${location.origin}${location.pathname}#${room.code}`;
+    const box = $('lLink');
+    try { await navigator.clipboard.writeText(text); box.hidden = true; say('Copied. Paste it into WhatsApp.', false); }
+    catch { box.hidden = false; box.value = text; box.focus(); box.select(); say('Copy the text above and paste it into WhatsApp.', false); } // no clipboard on plain http
+  });
+  $('mOnline').addEventListener('click', () => open());
+
+  // A WhatsApp link (…/#ABCD) opens the lobby with the code filled in
+  const fromHash = () => { const code = cleanCode(location.hash); if (/^#[a-z]{4}$/i.test(location.hash) && room?.code !== code) { if (room) leaveRoom(); open(code); setHash(code); } };
+  addEventListener('hashchange', fromHash);
+
+  // Leave the race and the room, back to the main menu
+  const quit = () => { showRoom(); back(); };
+  return { isOpen: () => isOpen && !online, openFromLink: fromHash, showRoom, quit };
+}

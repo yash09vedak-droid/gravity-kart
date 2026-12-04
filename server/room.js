@@ -1,0 +1,100 @@
+import { TUNE_DEFAULT } from '../shared/core.js';
+import { MAX_PLAYERS, COLORS, DEVICE_RULES, S2C, msg, deviceAllowed, clockNow } from '../shared/protocol.js';
+import { RaceRun } from './race.js';
+
+const TUNE_RANGE = { slope: [0.6, 2.2], grip: [0.5, 1.6], drag: [0.3, 2], brake: [0.4, 2], skill: [0.6, 1.1] };
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const RULE_NAME = { phones: 'phones only', pc: 'PC only' };
+
+// One room: lobby, settings and the running race. A client is { id, name, color, device, ready, send(string) }.
+// Methods that can be refused return an error message, or null when they worked.
+export class Room {
+  constructor(code, { now = clockNow } = {}) {
+    this.code = code;
+    this.now = now;
+    this.race = null; // RaceRun while a race is on
+    this.players = []; // join order: the first one is the host
+    this.settings = { bots: 5, deviceRule: 'mixed', tune: { ...TUNE_DEFAULT } };
+  }
+  get host() { return this.players[0] || null; }
+  get botCount() { return Math.min(this.settings.bots, MAX_PLAYERS - this.players.length); }
+
+  freeColor(wanted) {
+    const taken = new Set(this.players.map((p) => p.color));
+    return taken.has(wanted) ? COLORS.findIndex((_, i) => !taken.has(i)) : wanted;
+  }
+  add(client) {
+    if (this.race) return 'That room is mid-race. Try again in a minute.';
+    if (this.players.length >= MAX_PLAYERS) return 'That room is full (8 racers).';
+    const rule = this.settings.deviceRule;
+    if (!deviceAllowed(rule, client.device)) return `That room is ${RULE_NAME[rule]}.`;
+    client.color = this.freeColor(client.color);
+    client.ready = false;
+    this.players.push(client);
+    this.broadcast();
+    return null;
+  }
+  remove(client) {
+    const i = this.players.indexOf(client);
+    if (i < 0) return;
+    this.players.splice(i, 1);
+    this.race?.drop(client);
+    this.broadcast();
+  }
+  setProfile(client, name, color) {
+    client.name = name;
+    let err = null;
+    if (color !== client.color) {
+      if (this.players.some((p) => p !== client && p.color === color)) err = 'Someone already has that colour.';
+      else client.color = color;
+    }
+    this.broadcast();
+    return err;
+  }
+  setReady(client, on) { client.ready = !!on; this.broadcast(); return null; }
+  setSettings(client, m) {
+    if (client !== this.host) return 'Only the host can change settings.';
+    if (this.race) return 'Wait for the race to finish.';
+    if (DEVICE_RULES.includes(m.deviceRule)) {
+      const out = this.players.find((p) => !deviceAllowed(m.deviceRule, p.device));
+      if (out) return `Can't set ${RULE_NAME[m.deviceRule]}: ${out.name} is on a ${out.device === 'pc' ? 'PC' : 'phone'}.`;
+      this.settings.deviceRule = m.deviceRule;
+    }
+    if (Number.isInteger(m.bots)) this.settings.bots = clamp(m.bots, 0, MAX_PLAYERS - 1);
+    this.setTune(m.tune);
+    this.broadcast();
+    return null;
+  }
+  setTune(tune) {
+    if (!tune || typeof tune !== 'object') return;
+    for (const [k, [a, b]] of Object.entries(TUNE_RANGE)) if (Number.isFinite(tune[k])) this.settings.tune[k] = clamp(tune[k], a, b);
+  }
+  start(client, m = {}) {
+    if (client !== this.host) return 'Only the host can start.';
+    if (this.race) return 'A race is already running.';
+    const waiting = this.players.filter((p) => p !== this.host && !p.ready);
+    if (waiting.length) return `Waiting for: ${waiting.map((p) => p.name).join(', ')}`;
+    this.setTune(m.tune); // the host's sliders as they are right now
+    this.broadcast();
+    this.race = new RaceRun({ players: [...this.players], bots: this.botCount, tune: this.settings.tune, now: this.now, onDone: () => this.raceOver() });
+    this.race.begin();
+    return null;
+  }
+  input(client, m) { this.race?.input(client, m); return null; } // late inputs after the finish are ignored
+  raceOver() {
+    this.race = null;
+    for (const p of this.players) p.ready = false;
+    this.broadcast();
+  }
+  stop() { this.race?.stop(); this.race = null; }
+
+  lobby() {
+    return msg(S2C.LOBBY, {
+      code: this.code, host: this.host?.id ?? null,
+      players: this.players.map(({ id, name, color, device, ready }) => ({ id, name, color, device, ready })),
+      settings: { ...this.settings, bots: this.botCount },
+    });
+  }
+  send(text) { for (const p of this.players) p.send(text); }
+  broadcast() { this.send(this.lobby()); }
+}

@@ -1,0 +1,36 @@
+// Messages shared by the server and the client. All are JSON objects with a type field `t`.
+export const MAX_PLAYERS = 8;
+export const NAME_MAX = 12;
+export const COLORS = ['#2bb3c0', '#e8384f', '#ffb000', '#4a7bd8', '#8a5cf0', '#3fbf5a', '#f25fae', '#ff6a1a'];
+export const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O: too easy to misread
+export const DEVICE_RULES = ['mixed', 'phones', 'pc'];
+
+export const TICK_HZ = 120;       // server simulation and input sampling
+export const SNAP_EVERY = 6;      // ticks between snapshots: 20 Hz
+export const COUNTDOWN_MS = 3000; // matches race.time starting at -3 in core.js
+export const START_LEAD_MS = 500; // lets the start message arrive before the countdown begins
+export const INPUT_RESEND = 3;    // each input message carries this many of the latest ticks
+
+// Monotonic milliseconds since 1970, on both sides
+export const clockNow = () => performance.timeOrigin + performance.now();
+// Server time at which a given simulation tick happens (startAt is the moment of GO)
+export const tickTime = (startAt, tick) => startAt - COUNTDOWN_MS + (tick * 1000) / TICK_HZ;
+
+const unit = (x, lo) => Math.max(lo, Math.min(1, x));
+export const packInput = (tick, i) => [tick, Math.round(i.steer * 100) / 100, Math.round(i.brake * 100) / 100, i.tuck ? 1 : 0];
+// Returns { tick, input } or null for anything malformed
+export function unpackInput(a, assist) {
+  if (!Array.isArray(a) || !Number.isInteger(a[0]) || a[0] < 0 || !Number.isFinite(a[1]) || !Number.isFinite(a[2])) return null;
+  return { tick: a[0], input: { steer: unit(a[1], -1), brake: unit(a[2], 0), tuck: a[3] ? 1 : 0, assist: !!assist } };
+}
+
+export const C2S = { HELLO: 'hello', CREATE: 'create', JOIN: 'join', LEAVE: 'leave', READY: 'ready', SETTINGS: 'settings', START: 'start', INPUT: 'input', PING: 'ping' };
+export const S2C = { WELCOME: 'welcome', LOBBY: 'lobby', NOTICE: 'notice', ERR: 'err', PONG: 'pong', START: 'start', SNAP: 'snap', EV: 'ev', RESULTS: 'results' };
+
+export const msg = (t, data = {}) => JSON.stringify({ ...data, t });
+export function parse(raw) {
+  try { const m = JSON.parse(raw); return m && typeof m.t === 'string' ? m : null; } catch { return null; }
+}
+export const cleanName = (n) => (typeof n === 'string' ? n.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, NAME_MAX).trim() : '') || 'Racer';
+export const cleanCode = (c) => (typeof c === 'string' ? c.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4) : '');
+export const deviceAllowed = (rule, device) => rule === 'mixed' || (rule === 'phones') === (device === 'phone');

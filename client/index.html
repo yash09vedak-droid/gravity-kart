@@ -88,6 +88,16 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
 #tools .btn{min-height:38px;padding:0 10px;background:var(--glass);font-size:14px}
 #tune{right:12px;top:60px;width:min(300px,calc(100% - 24px));display:none;gap:10px;flex-direction:column;max-height:calc(100% - 80px);overflow:auto}
 #res{left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,calc(100% - 32px));display:none;flex-direction:column;gap:12px}
+#podium{display:none;align-items:flex-end;justify-content:center;gap:6px;height:128px}
+.pod{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;flex:1;max-width:110px;font-weight:700;font-size:14px}
+.pod span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pod i{width:22px;height:22px;border-radius:50%;border:2px solid #fff;margin-bottom:2px}
+.pod b{display:block;width:100%;background:rgba(255,255,255,.18);border-radius:8px 8px 0 0;font:400 22px Bungee,sans-serif;text-align:center;color:#fff}
+.pod.p1 b{height:62px;background:var(--y);color:#111}.pod.p2 b{height:44px}.pod.p3 b{height:30px}
+.pod.me span{color:var(--y)}
+#confetti{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:6}
+#confetti i{position:absolute;top:-14px;width:9px;height:14px;animation:cf linear forwards}
+@keyframes cf{to{transform:translate(var(--dx),105vh) rotate(720deg)}}
 #res table{width:100%;border-collapse:collapse;font-size:16px}
 #res td{padding:7px 4px;border-bottom:1px solid rgba(255,255,255,.12)}
 #res td:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -217,10 +227,13 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
   <div class="tb" id="tBk" aria-label="Look back (hold)">⮌</div>
 </div>
 
+<div id="confetti"></div>
 <div id="res" class="panel">
   <h1 style="font-size:30px">Results</h1>
   <div class="kerb"></div>
   <p id="resOT" class="sub" style="font-weight:700;color:#7CFC5A"></p>
+  <p id="photo" class="sub" style="font:400 17px Bungee,sans-serif;color:var(--y);text-align:center;margin:0"></p>
+  <div id="podium"></div>
   <table id="resT"></table>
   <div class="seg"><button class="btn go" id="again" style="flex:1">Race again</button><button class="btn" id="toMenu">Menu</button></div>
 </div>

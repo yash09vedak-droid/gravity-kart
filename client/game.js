@@ -32,7 +32,7 @@ scene.add(new THREE.HemisphereLight('#cfe4ff', '#6d7a44', 1.05));
 const sun = new THREE.DirectionalLight('#ffe2b4', 1.75); // warmer, low-ish sun
 sun.position.set(60, 120, 40);
 sun.shadow.mapSize.set(2048, 2048);
-const sc = sun.shadow.camera; sc.left = -45; sc.right = 45; sc.top = 45; sc.bottom = -45; sc.near = 1; sc.far = 300;
+const sc = sun.shadow.camera; sc.left = -60; sc.right = 60; sc.top = 60; sc.bottom = -60; sc.near = 1; sc.far = 320; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.06; // wider box, so its edge is out in the fog
 scene.add(sun); scene.add(sun.target);
 
 function tex(w, h, draw, rep) {
@@ -615,14 +615,42 @@ function fillResults(rows, overtakes, unfinished) {
     return row;
   }));
   $('resOT').textContent = `Overtakes: ${overtakes}`;
+  podium(rows);
   $('res').style.display = 'flex';
 }
+// podium (2nd, 1st, 3rd), a photo-finish line when the top two are close, confetti for the winner
+let podiumKey = '';
+function podium(rows) {
+  const done = rows.filter((r) => r.time !== null), el = $('podium'), pf = $('photo');
+  const key = done.slice(0, 3).map((r) => r.name + r.time).join('|'); if (key === podiumKey) return; podiumKey = key; // the solo screen refreshes twice a second
+  el.replaceChildren(); pf.textContent = '';
+  if (!done.length) { el.style.display = 'none'; return; }
+  el.style.display = 'flex';
+  for (const i of [1, 0, 2]) {
+    const r = done[i]; if (!r) continue;
+    const b = document.createElement('div'); b.className = 'pod p' + (i + 1) + (r.me ? ' me' : '');
+    const dot = document.createElement('i'); dot.style.background = r.col;
+    const nm = document.createElement('span'); nm.textContent = r.name;
+    const blk = document.createElement('b'); blk.textContent = i + 1;
+    b.append(dot, nm, blk); el.appendChild(b);
+  }
+  if (done[1]) { const m = done[1].time - done[0].time; if (m < 0.3) pf.textContent = `PHOTO FINISH: won by ${m.toFixed(2)} s`; }
+  if (done[0].me) confetti();
+}
+function confetti() {
+  const box = $('confetti'); box.replaceChildren();
+  for (let i = 0; i < 46; i++) {
+    const c = document.createElement('i'); c.style.left = Math.random() * 100 + '%'; c.style.background = COLORS[i % COLORS.length];
+    c.style.animationDelay = Math.random() * 0.8 + 's'; c.style.animationDuration = 1.8 + Math.random() * 1.4 + 's'; c.style.setProperty('--dx', (Math.random() * 120 - 60) + 'px'); box.appendChild(c);
+  }
+  setTimeout(() => box.replaceChildren(), 4200);
+}
 function showResults() {
-  const rows = standings(race).map((k) => ({ me: k === player, name: k === player ? 'You' : `Bot ${k.id + 1}`, falls: k.falls, time: k.finished ? k.finishTime : null }));
+  const rows = standings(race).map((k) => ({ me: k === player, name: k === player ? 'You' : `Bot ${k.id + 1}`, col: kartColor(k, k.id, k === player), falls: k.falls, time: k.finished ? k.finishTime : null }));
   fillResults(rows, player.overtakes, 'racing…');
 }
 function showOnlineResults() {
-  const rows = online.results.map((r) => ({ me: r.id === online.myId, name: race.karts[r.id].name + (r.id === online.myId ? ' (you)' : ''), falls: r.falls, time: r.time }));
+  const rows = online.results.map((r) => ({ me: r.id === online.myId, name: race.karts[r.id].name + (r.id === online.myId ? ' (you)' : ''), col: kartColor(race.karts[r.id], r.id, r.id === online.myId), falls: r.falls, time: r.time }));
   fillResults(rows, online.results.find((r) => r.id === online.myId).overtakes, 'did not finish');
 }
 
@@ -663,7 +691,8 @@ function updCamera(dt, t) {
   camera.up.copy(camUp); camera.lookAt(camLook);
   const fov = (pov ? 78 : 70) + Math.min(22, p.v * 3.6 * 0.17) + p.slip * 6 + boostFx * 12;
   if (Math.abs(camera.fov - fov) > 0.2) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
-  sun.position.set(vP.x + 60, vP.y + 120, vP.z + 40); sun.target.position.copy(vP);
+  const sx = Math.round(vP.x / 0.5) * 0.5, sy = Math.round(vP.y / 0.5) * 0.5, sz = Math.round(vP.z / 0.5) * 0.5; // snapped so shadows do not crawl
+  sun.position.set(sx + 60, sy + 120, sz + 40); sun.target.position.set(sx, sy, sz);
 }
 
 // ---------- network overlay ----------

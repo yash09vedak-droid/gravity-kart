@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { TRACKS } from './tracks.js';
 
 export const G = 9.81;
 export const HALF_W = 4.2;
@@ -13,7 +14,6 @@ export const BOOST_TIME = 1.4, BOOST_ACCEL = 5; // a short push: about +7 m/s on
 export const DAZE_TIME = 2.5; // seconds of wobbly steering after a water balloon hit
 export const TUNE_DEFAULT = { slope: 1.3, grip: 1.0, drag: 1.0, brake: 1.0, bots: 5, skill: 0.92 };
 
-const CTRL = [[0,0],[0,-60],[5,-130],[30,-190],[75,-220],[120,-215],[150,-190],[155,-155],[135,-130],[95,-125],[55,-110],[30,-80],[35,-45],[65,-30],[110,-35],[160,-40],[200,-20],[215,20],[195,55],[150,60],[100,70],[60,100],[55,150],[75,190],[120,205],[180,200],[230,190]];
 
 function smooth(arr, w) {
   const n = arr.length, out = new Float32Array(n);
@@ -25,8 +25,17 @@ function smooth(arr, w) {
   return out;
 }
 
-export function buildTrack() {
-  const pts = CTRL.map(([x, z]) => new THREE.Vector3(x, 0, z));
+const cache = new Map();
+// Tracks are built once per id and shared (they are never changed after they are built)
+export function trackFor(id = 0) {
+  const i = Number.isInteger(id) && id >= 0 && id < TRACKS.length ? id : 0;
+  if (!cache.has(i)) cache.set(i, buildTrack(i));
+  return cache.get(i);
+}
+
+export function buildTrack(id = 0) {
+  const def = TRACKS[id] || TRACKS[0];
+  const pts = def.ctrl.map(([x, z]) => new THREE.Vector3(x, 0, z));
   const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
   const len0 = curve.getLength();
   const N = Math.floor(len0 / DS);
@@ -51,14 +60,12 @@ export function buildTrack() {
   const bank = smooth(bankRaw, 10);
   for (let i = 0; i < n; i++) {
     const s = i * DS;
-    let gr = 0.075 + 0.035 * Math.sin(s / 110) + 0.02 * Math.sin(s / 37);
-    if (s < 40) gr = 0.05;
-    grade[i] = Math.max(0.03, gr);
+    grade[i] = Math.max(def.minGrade, def.grade(s));
   }
-  grade = smooth(grade, 8);
+  grade = smooth(grade, def.smooth);
   py[0] = 60;
   for (let i = 1; i < n; i++) py[i] = py[i - 1] - grade[i - 1] * DS;
-  return { n, len: (n - 1) * DS, px, py, pz, tx, tz, kap, grade, bank };
+  return { id, n, len: (n - 1) * DS, px, py, pz, tx, tz, kap, grade, bank };
 }
 
 export function sample(tr, s, o) {

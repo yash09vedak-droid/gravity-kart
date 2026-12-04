@@ -1,5 +1,6 @@
 import { connect, OnlineRace } from './net.js';
 import { COLORS, C2S, S2C, cleanName, cleanCode } from '../shared/protocol.js';
+import { TRACKS } from '../shared/tracks.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -82,7 +83,7 @@ export function initLobby({ getTune, onOpen, onRace }) {
     });
     if (!room) return;
     $('lRoomCode').textContent = room.code;
-    $('lCount').textContent = `Racers ${room.players.length}/8 · bots ${room.settings.bots}${room.settings.mode === 'balloon' ? ' · water balloons' : ''}${room.settings.boosts ? ` · ${room.settings.boosts} boosts` : ''}`;
+    $('lCount').textContent = `Racers ${room.players.length}/8 · bots ${room.settings.bots} · ${TRACKS[room.settings.track || 0].name}${room.settings.mode === 'balloon' ? ' · water balloons' : ''}${room.settings.boosts ? ` · ${room.settings.boosts} boosts` : ''}`;
     $('lList').replaceChildren(...room.players.map((p) => {
       const li = document.createElement('li');
       const dot = document.createElement('i'); dot.style.background = COLORS[p.color];
@@ -95,6 +96,7 @@ export function initLobby({ getTune, onOpen, onRace }) {
     $('lBots').disabled = !host;
     [...$('lRule').children].forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.rule === room.settings.deviceRule)); b.disabled = !host; });
     $('lBoost').value = room.settings.boosts || 0; $('lBoostN').textContent = room.settings.boosts || 0; $('lBoost').disabled = !host;
+    [...$('lTrack').children].forEach((b) => { b.setAttribute('aria-pressed', String(+b.dataset.track === (room.settings.track || 0))); b.disabled = !host; });
     [...$('lMode').children].forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.mode === (room.settings.mode || 'basic'))); b.disabled = !host; });
     $('lHostNote').hidden = host;
     $('lStart').hidden = !host; $('lReady').hidden = host;
@@ -129,6 +131,7 @@ export function initLobby({ getTune, onOpen, onRace }) {
   $('lBots').addEventListener('input', (e) => { $('lBotN').textContent = e.target.value; settings({ bots: +e.target.value }); });
   $('lRule').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { say(); settings({ deviceRule: b.dataset.rule }); } });
   $('lBoost').addEventListener('input', (e) => { $('lBoostN').textContent = e.target.value; settings({ boosts: +e.target.value }); });
+  $('lTrack').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { say(); settings({ track: +b.dataset.track }); } });
   $('lMode').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { say(); settings({ mode: b.dataset.mode }); } });
   $('lCopy').addEventListener('click', async () => {
     const text = `Race me on Gravity Kart! Room ${room.code}: ${location.origin}${location.pathname}#${room.code}`;

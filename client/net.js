@@ -1,5 +1,5 @@
 // Connection to the game server: time sync, prediction and interpolation. No DOM here, so tests run it in Node.
-import { buildTrack, createRace, makeKart, unpackKart, predictKart } from '../shared/core.js';
+import { trackFor, createRace, makeKart, unpackKart, predictKart } from '../shared/core.js';
 import { C2S, S2C, TICK_HZ, SNAP_EVERY, COUNTDOWN_MS, INPUT_RESEND, msg, parse, clockNow, tickTime, packInput, unpackInput } from '../shared/protocol.js';
 
 const PING_MS = 2000, PING_SAMPLES = 5, FIRST_PING_GAP = 150;
@@ -92,14 +92,13 @@ export const GO_TICK = (() => { let n = 0; for (let t = -COUNTDOWN_MS / 1000; t 
 const HISTORY_MAX = 180;     // 1.5 s without an answer: stop running ahead and wait
 const SMOOTH_TAU = 0.045;    // seconds; a correction is 96% gone after 150 ms
 export const SNAP_OVER = 3;  // metres; a bigger error jumps straight to the server's answer
-const TRACK = buildTrack();
 const DRAWN = ['v', 'steer', 'brake', 'tuck', 'assist', 'tip', 'fallen', 'fallSide', 'ghost', 'slip', 'yaw', 'sliding', 'wallHit', 'balloon', 'daze', 'boosts', 'boostT']; // what gets copied onto the drawn kart
 
 // Runs your kart from your own inputs at once. Each snapshot restarts it from the server's version
 // and replays the inputs the server has not used yet.
 export class Predictor {
-  constructor(kart, tune) {
-    this.tune = tune; this.kart = { ...kart }; this.o = {};
+  constructor(kart, tune, track = trackFor(0)) {
+    this.tune = tune; this.track = track; this.kart = { ...kart }; this.o = {};
     this.history = []; this.tick = 0; this.ready = false;
     this.off = { s: 0, d: 0, psi: 0 };     // what is still being smoothed away
     this.last = 0; this.worst = 0; this.jumps = 0; // for the debug overlay
@@ -107,7 +106,7 @@ export class Predictor {
   step(k, input) {
     if (++this.tick < GO_TICK) return;
     if (this.tick === GO_TICK) k.v = 3.5;
-    predictKart(k, TRACK, this.tune, H, input, this.o);
+    predictKart(k, this.track, this.tune, H, input, this.o);
   }
   // A new local input tick
   push(tick, input) {
@@ -154,8 +153,8 @@ const SEEN_JUMP = 0.05;      // metres; a smaller jump is not worth counting
 
 export class Extrapolator {
   // race: where the kart objects are, for the starting grid. brain: optional (kart, entry) called before each step.
-  constructor(race, myId, tune, { brain = null } = {}) {
-    this.tune = tune; this.brain = brain; this.myId = myId;
+  constructor(race, myId, tune, { brain = null, track = trackFor(0) } = {}) {
+    this.tune = tune; this.track = track; this.brain = brain; this.myId = myId;
     this.list = new Map(); // kart id -> { kart (at this.tick), off (still being smoothed away), o (scratch) }
     for (const k of race.karts) if (k.id !== myId) this.list.set(k.id, { kart: { ...k }, off: { s: 0, d: 0, psi: 0 }, o: {} });
     this.tick = 0; this.snapTick = 0; this.ready = false;
@@ -166,7 +165,7 @@ export class Extrapolator {
       if (t < GO_TICK) continue;
       if (t === GO_TICK) k.v = 3.5;
       this.brain?.(k, e);
-      predictKart(k, TRACK, this.tune, H, null, e.o);
+      predictKart(k, this.track, this.tune, H, null, e.o);
     }
   }
   // Run every kart on to `target` (your kart's tick), but never far past the newest snapshot
@@ -224,8 +223,9 @@ export class OnlineRace {
     for (const r of start.karts) Object.assign(this.race.karts[r.id], { name: r.name, color: r.color });
     this.myId = start.karts.find((r) => r.pid === me).id;
     this.interp = new Interpolator();
-    this.own = new Predictor(makeKart(this.myId, this.race.karts[this.myId].s, this.race.karts[this.myId].d, false, 1), this.tune);
-    this.ex = new Extrapolator(this.race, this.myId, this.tune);
+    this.trackId = Number.isInteger(start.track) ? start.track : 0; this.tr = trackFor(this.trackId);
+    this.own = new Predictor(makeKart(this.myId, this.race.karts[this.myId].s, this.race.karts[this.myId].d, false, 1), this.tune, this.tr);
+    this.ex = new Extrapolator(this.race, this.myId, this.tune, { track: this.tr });
     this.others = 'ahead'; // 'ahead': other karts carried on to your kart's moment; 'behind': drawn from old snapshots (v1.6)
     this.pendingSnap = null;
     this.mode = start.mode === 'balloon' ? 'balloon' : 'basic';

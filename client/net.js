@@ -92,7 +92,7 @@ export const GO_TICK = (() => { let n = 0; for (let t = -COUNTDOWN_MS / 1000; t 
 const HISTORY_MAX = 180;     // 1.5 s without an answer: stop running ahead and wait
 const SMOOTH_TAU = 0.045;    // seconds; a correction is 96% gone after 150 ms
 export const SNAP_OVER = 3;  // metres; a bigger error jumps straight to the server's answer
-const DRAWN = ['v', 'steer', 'brake', 'tuck', 'assist', 'tip', 'fallen', 'fallSide', 'ghost', 'slip', 'yaw', 'sliding', 'wallHit', 'balloon', 'daze', 'boosts', 'boostT']; // what gets copied onto the drawn kart
+const DRAWN = ['v', 'steer', 'brake', 'tuck', 'assist', 'tip', 'fallen', 'fallSide', 'ghost', 'slip', 'yaw', 'sliding', 'wallHit', 'balloon', 'daze', 'boosts', 'boostT', 'oil', 'oils', 'h', 'vy']; // what gets copied onto the drawn kart
 
 // Runs your kart from your own inputs at once. Each snapshot restarts it from the server's version
 // and replays the inputs the server has not used yet.
@@ -228,7 +228,8 @@ export class OnlineRace {
     this.ex = new Extrapolator(this.race, this.myId, this.tune, { track: this.tr });
     this.others = 'ahead'; // 'ahead': other karts carried on to your kart's moment; 'behind': drawn from old snapshots (v1.6)
     this.pendingSnap = null;
-    this.mode = start.mode === 'balloon' ? 'balloon' : 'basic';
+    this.mode = start.mode === 'balloon' || start.mode === 'oil' ? start.mode : 'basic';
+    this.oilMax = start.oils | 0; this.slicks = []; // oil mode: pouches each racer started with; slicks on the road
     this.boostMax = start.boosts | 0; this.bst = 0; // boosts each racer started with; ticks left of a boost press
     this.balloons = []; this.events = []; this.thr = 0; // balloons in the air, throw and hit events for the screen, ticks left of a throw press
     this.lead = 0; this.arrivals = [];
@@ -240,12 +241,13 @@ export class OnlineRace {
       const now = this.link.clock.now();
       this.ack = m.ack; this.interp.push(tickTime(this.startAt, m.tick), m.k, now);
       this.own.reconcile(m.k[this.myId], m.tick, m.ack);
-      this.balloons = (m.b || []).map((a) => ({ id: a[0], s: a[1], d: a[2], vs: a[3], owner: a[4] }));
+      this.balloons = (m.b || []).map((a) => ({ id: a[0], s: a[1], d: a[2], vs: a[3], owner: a[4], vd: a[5] || 0 }));
+      if (m.o) this.slicks = m.o.map((a) => ({ id: a[0], s: a[1], d: a[2], owner: a[3] }));
       this.pendingSnap = m; // the others are repositioned once per frame, from the newest snapshot
       this.arrivals.push(now); while (this.arrivals[0] < now - 1000) this.arrivals.shift();
     }
     else if (m.t === S2C.EV && m.type === 'finish') this.finishTimes.set(m.id, m.time);
-    else if (m.t === S2C.EV && (m.type === 'throw' || m.type === 'hit')) { this.events.push(m); if (this.events.length > 20) this.events.shift(); }
+    else if (m.t === S2C.EV && (m.type === 'throw' || m.type === 'hit' || m.type === 'drop' || m.type === 'oiled')) { this.events.push(m); if (this.events.length > 20) this.events.shift(); }
     else if (m.t === S2C.RESULTS) this.results = m.rows;
   }
   // One input per 120 Hz tick, sent every second tick together with the one before
@@ -290,7 +292,7 @@ export class OnlineRace {
   update(dt, input) {
     if (this.pendingSnap) { this.ex.reconcile(this.pendingSnap.k, this.pendingSnap.tick, this.own.tick); this.pendingSnap = null; }
     if (!this.results) this.sendInputs(dt, input);
-    for (const b of this.balloons) b.s += b.vs * dt; // between snapshots a balloon keeps flying
+    for (const b of this.balloons) { b.s += b.vs * dt; b.d += b.vd * dt; } // between snapshots a balloon keeps flying
     const view = this.interp.sample(this.link.clock.now()); // keeps running in both modes, so the switch is instant
     if (this.others === 'ahead' && this.ex.ready) { this.ex.advance(this.own.tick); this.ex.draw(dt, this.race.karts); }
     else if (view) for (const a of view.k) if (a[0] !== this.myId) unpackKart(a, this.race.karts[a[0]]);

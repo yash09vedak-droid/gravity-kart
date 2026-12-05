@@ -186,7 +186,8 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
       <div class="seg" id="lTrack"><button data-track="0">Hillside</button><button data-track="1">Long Haul</button><button data-track="2">Razor</button><button data-track="3">Straight Drop</button><button data-track="4">Slalom</button><button data-track="5">Hillside 3x</button></div></div>
     <canvas id="pvLobby" class="pv" width="360" height="190"></canvas><div id="pvLobbyInfo" class="pvinfo"></div>
     <div class="row"><span class="lbl">Race mode</span>
-      <div class="seg" id="lMode"><button data-mode="basic">Basic</button><button data-mode="balloon">Water balloons 💦</button></div></div>
+      <div class="seg" id="lMode"><button data-mode="basic">Basic</button><button data-mode="balloon">Water balloons 💦</button><button data-mode="oil">Oil slicks 🛢</button></div></div>
+    <div class="row" id="lOilRow"><label class="lbl" for="lOil">Oil pouches per racer: <b id="lOilN">3</b></label><input id="lOil" type="range" min="1" max="10" step="1"></div>
     <p class="note" id="lHostNote">Only the host can change bots, devices, boosts, track and mode.</p>
     <button class="btn go" id="lStart">Start race</button>
     <button class="btn go" id="lReady">I'm ready</button>

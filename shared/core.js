@@ -13,6 +13,7 @@ export const FALL_TIME = 1.6, GHOST_TIME = 5;
 export const BOOST_TIME = 1.4, BOOST_ACCEL = 5; // a short push: about +7 m/s on top of what gravity gives
 export const DAZE_TIME = 2.5; // seconds of wobbly steering after a water balloon hit
 export const AIR_H = 0.05;     // metres above the road at which a kart counts as airborne (no grip, no brake)
+export const OIL_GRIP = 0.15;   // fraction of grip left while a kart is on an oil slick (oil mode)
 export const LAND_HARD = 3;    // m/s of downward impact on landing before it costs speed
 export const TUNE_DEFAULT = { slope: 1.3, grip: 1.0, drag: 1.0, brake: 1.0, bots: 5, skill: 0.92 };
 
@@ -101,7 +102,7 @@ export function makeRng(seed) {
 export function makeKart(id, s, d, isBot, skill, rng = Math.random) {
   return { id, s, d, psi: 0, v: 0, steer: 0, brake: 0, tuck: 0, isBot, skill, assist: false, rng, overtakes: 0, ahead: new Map(),
     offset: (rng() - 0.5) * 1.4, slip: 0, sliding: 0, wallHit: 0, bump: 0, tip: 0, fallen: 0, fallSide: 1, ghost: 0, falls: 0, latG: 0,
-    finished: false, finishTime: 0, yaw: 0, maxV: 0, balloon: 0, reload: 0, daze: 0, boosts: 0, boostT: 0, boostHeld: 0, h: 0, vy: 0 };
+    finished: false, finishTime: 0, yaw: 0, maxV: 0, balloon: 0, reload: 0, daze: 0, boosts: 0, boostT: 0, boostHeld: 0, h: 0, vy: 0, oil: 0, oils: 0 };
 }
 
 // How fast the grade changes along the road (per metre). Positive on a crest, where the road bends downward.
@@ -123,12 +124,12 @@ export function stepKart(k, tr, tune, dt, o) {
   const aG = air ? 0 : G * o.grade * tune.slope * cp;
   const roll = !air && k.v > 0.05 ? ROLL * G : 0;
   const dragK = 0.0011 * tune.drag * (1 - 0.35 * k.tuck) * (1 - k.slip);
-  const a = aG - roll - dragK * k.v * k.v - (air ? 0 : k.brake * 7 * tune.brake) + (k.boostT > 0 && !air ? BOOST_ACCEL : 0);
+  const a = aG - roll - dragK * k.v * k.v - (air ? 0 : k.brake * 7 * tune.brake * (k.oil > 0 ? 0.3 : 1)) + (k.boostT > 0 && !air ? BOOST_ACCEL : 0);
   k.v = Math.max(0, k.v + a * dt);
   // Steering asks for a share of the available grip. |steer| <= 1 stays near the limit;
   // holding past 1 (up to STEER_MAX) forces a drift: more turn, heavy speed scrub, rider load builds.
   const tuckF = k.tuck ? 0.6 : 1;
-  const lim = aLatMax(o, tune, Math.sign(k.steer) || 1) * Math.min(1, load / 0.8); // only a really light kart (near take-off) loses grip; in the air, none
+  const lim = aLatMax(o, tune, Math.sign(k.steer) || 1) * Math.min(1, load / 0.8) * (k.oil > 0 ? OIL_GRIP : 1); // on oil: almost no grip, so it slides out wide on a bend; only a really light kart (near take-off) loses grip; in the air, none
   const sc = Math.max(-1, Math.min(1, k.steer));
   const yawGeo = k.v * Math.tan(sc * 0.5) / 1.15 * tuckF;
   const yawGrip = k.steer * lim * STEER_OVER / Math.max(k.v, 1) * tuckF;
@@ -250,6 +251,7 @@ function tickStatus(k, dt) {
   if (k.ghost > 0) k.ghost = Math.max(0, k.ghost - dt);
   if (k.daze > 0) k.daze = Math.max(0, k.daze - dt);
   if (k.boostT > 0) k.boostT = Math.max(0, k.boostT - dt);
+  if (k.oil > 0) k.oil = Math.max(0, k.oil - dt);
   if (!(k.fallen > 0)) return false;
   k.fallen -= dt; k.v *= Math.exp(-dt * 3); k.steer = 0; k.brake = 0; k.tuck = 0; k.h = 0; k.vy = 0;
   if (k.fallen <= 0) { k.fallen = 0; k.psi = 0; k.v = 2; k.ghost = GHOST_TIME; k.d = Math.max(-2.8, Math.min(2.8, k.d)); }
@@ -349,12 +351,12 @@ const r2 = (x) => Math.round(x * 100) / 100, r3 = (x) => Math.round(x * 1000) / 
 
 export function packKart(k) {
   const flags = (k.tuck ? 1 : 0) | (k.finished ? 2 : 0) | (k.fallSide > 0 ? 4 : 0) | (k.assist ? 8 : 0) | (k.balloon ? 16 : 0) | (k.boostHeld ? 32 : 0);
-  return [k.id, r2(k.s), r2(k.d), r3(k.psi), r2(k.v), r3(k.steer), r2(k.brake), r3(k.tip), r3(k.fallen), r2(k.ghost), r3(k.slip), r3(k.yaw), flags, r2(k.daze), k.boosts, r2(k.boostT), r2(k.h), r2(k.vy)];
+  return [k.id, r2(k.s), r2(k.d), r3(k.psi), r2(k.v), r3(k.steer), r2(k.brake), r3(k.tip), r3(k.fallen), r2(k.ghost), r3(k.slip), r3(k.yaw), flags, r2(k.daze), k.boosts, r2(k.boostT), r2(k.h), r2(k.vy), r2(k.oil), k.oils];
 }
 
 export function unpackKart(a, k) {
-  const [id, s, d, psi, v, steer, brake, tip, fallen, ghost, slip, yaw, flags, daze = 0, boosts = 0, boostT = 0, h = 0, vy = 0] = a;
-  Object.assign(k, { id, s, d, psi, v, steer, brake, tip, fallen, ghost, slip, yaw, daze, boosts, boostT, h, vy, boostHeld: flags & 32 ? 1 : 0,
+  const [id, s, d, psi, v, steer, brake, tip, fallen, ghost, slip, yaw, flags, daze = 0, boosts = 0, boostT = 0, h = 0, vy = 0, oil = 0, oils = 0] = a;
+  Object.assign(k, { id, s, d, psi, v, steer, brake, tip, fallen, ghost, slip, yaw, daze, boosts, boostT, h, vy, oil, oils, boostHeld: flags & 32 ? 1 : 0,
     tuck: flags & 1 ? 1 : 0, finished: !!(flags & 2), fallSide: flags & 4 ? 1 : -1, assist: !!(flags & 8), balloon: flags & 16 ? 1 : 0 });
   return k;
 }

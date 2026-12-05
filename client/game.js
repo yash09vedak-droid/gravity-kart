@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { HALF_W, FINISH_PAD, FALL_TIME, TUNE_DEFAULT, trackFor, sample, worldPos, createRace, stepRace, standings } from '../shared/core.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { COLORS } from '../shared/protocol.js';
+import { COLORS, AIM_MAX } from '../shared/protocol.js';
+import { BALLOON_SPEED } from '../shared/balloons.js';
 import { TRACKS } from '../shared/tracks.js';
 import { initLobby } from './lobby.js';
 import { drawPreview, trackFacts } from './preview.js';
@@ -377,7 +378,9 @@ function showRace(mode) {
   meshes = race.karts.map((k, i) => kartMesh(k, i, k === player));
   state = mode; camInit = false; resTimer = 0; shownOT = -1;
   for (const m of balloonMeshes.values()) { scene.remove(m); m.material.dispose(); } balloonMeshes.clear();
-  const balloons = mode === 'online' && online.mode === 'balloon';
+  for (const m of slickMeshes.values()) scene.remove(m); slickMeshes.clear();
+  const balloons = mode === 'online' && online.mode !== 'basic'; // balloon and oil modes share the throw button and HUD box
+  $('tH').textContent = mode === 'online' && online.mode === 'oil' ? '🛢' : '💦';
   const boosts = mode === 'online' && online.boostMax > 0;
   $('tH').style.display = balloons ? 'flex' : 'none'; $('bln').style.display = balloons ? 'block' : 'none';
   $('tBo').style.display = boosts ? 'flex' : 'none'; $('bst').style.display = boosts ? 'block' : 'none';
@@ -438,7 +441,15 @@ for (const id of Object.keys(tb)) {
   const off = (e) => { e.preventDefault(); tb[id] = false; el.classList.remove('on'); };
   el.addEventListener('pointerdown', on); el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('pointerleave', off);
 }
-const input = { steer: 0, brake: 0, tuck: 0, assist: false, throw: 0, boost: 0 };
+// Mouse aim (balloon mode, PC): the pointer's left-right position aims the throw, a left click throws.
+let aimX = 0, mouseAim = false;
+addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse') return; aimX = Math.max(-1, Math.min(1, (e.clientX / innerWidth - 0.5) * 2.2)); mouseAim = true; });
+addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'mouse' || e.button !== 0 || state !== 'online' || online.mode === 'basic') return;
+  if (e.target.closest('button, input, a, .panel, #tools, #touch')) return;
+  thrLatch = true;
+});
+const input = { steer: 0, brake: 0, tuck: 0, assist: false, throw: 0, boost: 0, aim: 0 };
 const inputs = new Map(); // kart id -> input, as stepRace expects
 function readInput() {
   let st = 0, br = 0, tk = 0, bo = 0;
@@ -457,6 +468,7 @@ function readInput() {
   }
   input.steer = st; input.brake = br; input.tuck = tk; input.assist = S.assist === 'on';
   input.throw = keys.KeyE || keys.KeyF || thrLatch ? 1 : 0; thrLatch = false;
+  input.aim = online && online.mode === 'balloon' && mouseAim ? aimX * AIM_MAX : 0; // touch and keyboard-only: straight ahead
   input.boost = keys.KeyQ || keys.KeyX || bstLatch || bo ? 1 : 0; bstLatch = false;
 }
 
@@ -470,16 +482,35 @@ const AU = {
       const buf = C.createBuffer(1, C.sampleRate * 2, C.sampleRate); const d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       this.master = C.createGain(); this.master.gain.value = 0.7; this.master.connect(C.destination);
       const chain = (type, f, q) => { const s = C.createBufferSource(); s.buffer = buf; s.loop = true; const fl = C.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = C.createGain(); g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(this.master); s.start(); return { fl, g }; };
-      this.wind = chain('bandpass', 400, 0.6); this.roll = chain('lowpass', 160, 1); this.skid = chain('bandpass', 2400, 4);
-      this.buf = buf;
+      this.wind = chain('bandpass', 400, 0.6); this.skid = chain('bandpass', 2400, 4);
+      // Rolling: hard plastic wheels on concrete. A low rumble with a grainy texture, a hiss that rises with speed,
+      // and a clack-clack as the front and back wheels cross each joint between the concrete slabs.
+      this.roll = chain('lowpass', 220, 0.9); this.hiss = chain('bandpass', 1400, 1.4);
+      this.tex = C.createGain(); this.tex.gain.value = 1; this.roll.g.disconnect(); this.roll.g.connect(this.tex); this.tex.connect(this.master);
+      this.lfo = C.createOscillator(); this.lfo.type = 'triangle'; this.lfo.frequency.value = 8; this.lfoG = C.createGain(); this.lfoG.gain.value = 0;
+      this.lfo.connect(this.lfoG); this.lfoG.connect(this.tex.gain); this.lfo.start();
+      this.buf = buf; this.lastS = null;
     } catch (e) { this.ctx = null; }
   },
   toggle() { this.muted = !this.muted; if (this.master) this.master.gain.value = this.muted ? 0 : 0.7; },
   update(k) {
     if (!this.ctx) return; const t = this.ctx.currentTime, v = k ? k.v : 0;
-    this.wind.g.gain.setTargetAtTime(Math.min(0.5, v * v * 0.0006), t, 0.1); this.wind.fl.frequency.setTargetAtTime(300 + v * 45, t, 0.1);
-    this.roll.g.gain.setTargetAtTime(Math.min(0.6, v * 0.03), t, 0.1); this.roll.fl.frequency.setTargetAtTime(90 + v * 6, t, 0.1);
+    this.wind.g.gain.setTargetAtTime(Math.min(0.35, v * v * 0.00045), t, 0.1); this.wind.fl.frequency.setTargetAtTime(300 + v * 45, t, 0.1);
+    const ground = k && !(k.h > 0.05) && !(k.fallen > 0); // silent wheels in the air
+    this.roll.g.gain.setTargetAtTime(ground ? Math.min(0.55, v * 0.028) : 0, t, ground ? 0.08 : 0.03); this.roll.fl.frequency.setTargetAtTime(140 + v * 9, t, 0.1);
+    this.hiss.g.gain.setTargetAtTime(ground ? Math.min(0.16, v * v * 0.00018) : 0, t, 0.1); this.hiss.fl.frequency.setTargetAtTime(900 + v * 38, t, 0.1);
+    this.lfo.frequency.setTargetAtTime(4 + v * 0.9, t, 0.2); this.lfoG.gain.setTargetAtTime(ground ? Math.min(0.45, v * 0.02) : 0, t, 0.1); // the grain of the surface
+    if (ground && this.lastS !== null && v > 2) { // slab joints every 4.5 m
+      const J = 4.5; if (Math.floor(k.s / J) !== Math.floor(this.lastS / J)) { this.clack(0.35 + Math.min(0.4, v * 0.012), 0); this.clack(0.28 + Math.min(0.35, v * 0.01), Math.min(0.12, 1.05 / v)); }
+    }
+    this.lastS = k ? k.s : null;
     this.skid.g.gain.setTargetAtTime(k && (k.sliding > 0.15 || k.brake > 0.5) && v > 3 ? 0.18 + k.sliding * 0.2 : 0, t, 0.05);
+  },
+  clack(vol, delay) { // one wheel over a joint: a short knock
+    const C = this.ctx, t = C.currentTime + delay;
+    const s = C.createBufferSource(); s.buffer = this.buf; const f = C.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 320 + Math.random() * 80; f.Q.value = 2.5; const g = C.createGain();
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+    s.connect(f); f.connect(g); g.connect(this.master); s.start(t, Math.random() * 1.5); s.stop(t + 0.07);
   },
   thump(mag) {
     if (!this.ctx || mag < 0.5) return; const C = this.ctx, t = C.currentTime;
@@ -809,8 +840,44 @@ function drawMirror() {
 }
 const lookingBack = () => !!(keys.KeyB || tb.tBk);
 
-// ---------- water balloons ----------
+// ---------- water balloons and oil ----------
 const balloonMeshes = new Map(), balloonGeo = new THREE.SphereGeometry(0.2, 10, 8), vB = new THREE.Vector3();
+// aim dots: where a balloon thrown now would fly (balloon mode, mouse)
+const AIM_N = 14, aimDots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.14, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, depthTest: false }), AIM_N);
+aimDots.frustumCulled = false; aimDots.renderOrder = 5; aimDots.visible = false; scene.add(aimDots);
+const aimLine = aimDots, mAim = new THREE.Matrix4();
+function updAim() {
+  const p = player;
+  aimDots.visible = state === 'online' && online.mode === 'balloon' && mouseAim && !!p.balloon && !p.finished && !(p.fallen > 0);
+  if (!aimDots.visible) return;
+  const dir = p.psi + input.aim, v = Math.max(0, p.v), vs = v * Math.cos(p.psi) + BALLOON_SPEED * Math.cos(dir), vd = v * Math.sin(p.psi) + BALLOON_SPEED * Math.sin(dir);
+  for (let i = 0; i < AIM_N; i++) {
+    const t = 0.1 + i * 0.09; // each dot is where the balloon will be a little later; the karts ahead move too, so lead them
+    sample(tr, p.s + 1.2 + vs * t, O); worldPos(O, p.d + vd * t, vB);
+    const sc = 1 - i * 0.03; mAim.makeScale(sc, sc, sc).setPosition(vB.x, vB.y + 0.9, vB.z); aimDots.setMatrixAt(i, mAim);
+  }
+  aimDots.instanceMatrix.needsUpdate = true;
+}
+// coloured water burst on the racer who was hit
+function splash(k, color) {
+  kartFrame(k); vE.copy(vP).addScaledVector(vN, 0.9);
+  const r = () => Math.random() - 0.5, n = Math.round(60 * Math.max(0.4, fxRate()));
+  for (let i = 0; i < n; i++) spawnPuff(vE, { x: r() * 7 + vF.x * k.v * 0.6, y: 1.5 + Math.random() * 4, z: r() * 7 + vF.z * k.v * 0.6 }, 0.7 + Math.random() * 0.4, 0.22, 0.9, i % 4 ? color : '#e8f6ff', 0.95, false);
+}
+// oil slicks: dark glossy puddles on the road
+const slickMeshes = new Map(), slickGeo = new THREE.CircleGeometry(1, 22), mSlick = new THREE.Matrix4();
+const slickMat = new THREE.MeshStandardMaterial({ color: '#0a0a12', roughness: 0.12, metalness: 0.7, transparent: true, opacity: 0.9, polygonOffset: true, polygonOffsetFactor: -2 });
+const frameAt = { s: 0, d: 0, psi: 0, h: 0, v: 1, vy: 0 };
+function updSlicks() {
+  const live = new Set();
+  for (const sl of online.slicks) {
+    live.add(sl.id); if (slickMeshes.has(sl.id)) continue;
+    const m = new THREE.Mesh(slickGeo, slickMat); frameAt.s = sl.s; frameAt.d = sl.d; kartFrame(frameAt);
+    mSlick.makeBasis(vR, vT, vN); m.quaternion.setFromRotationMatrix(mSlick); m.scale.set(1.4, 1.8, 1); m.position.copy(vP).addScaledVector(vN, 0.05);
+    scene.add(m); slickMeshes.set(sl.id, m);
+  }
+  for (const [id, m] of slickMeshes) if (!live.has(id)) { scene.remove(m); slickMeshes.delete(id); }
+}
 function updBalloons() {
   const live = new Set();
   for (const b of online.balloons) {
@@ -820,16 +887,27 @@ function updBalloons() {
     sample(tr, b.s, O); worldPos(O, b.d, vB); m.position.set(vB.x, vB.y + 0.9, vB.z);
   }
   for (const [id, m] of balloonMeshes) if (!live.has(id)) { scene.remove(m); m.material.dispose(); balloonMeshes.delete(id); }
+  updAim(); if (online.mode === 'oil') updSlicks();
   const who = (id) => (id === online.myId ? 'You' : race.karts[id].name || `Bot ${id + 1}`);
   for (const e of online.events.splice(0)) {
-    if (e.type !== 'hit') continue;
-    if (e.id === online.myId) { toast(`💦 ${who(e.by)} splashed you!`, true); shake = Math.max(shake, 0.3); }
-    else if (e.by === online.myId) toast(`💦 You hit ${who(e.id)}!`, false);
-    else toast(`${who(e.by)} hit ${who(e.id)}`, false);
+    if (e.type === 'hit') {
+      splash(race.karts[e.id], kartColor(race.karts[e.by], e.by, false));
+      if (e.id === online.myId) { toast(`💦 ${who(e.by)} splashed you!`, true); shake = Math.max(shake, 0.35); }
+      else if (e.by === online.myId) toast(`💦 You hit ${who(e.id)}!`, false);
+      else toast(`${who(e.by)} hit ${who(e.id)}`, false);
+    } else if (e.type === 'oiled') {
+      if (e.id === online.myId) { toast(`🛢 Oil! ${e.by === online.myId ? 'Your own slick' : `${who(e.by)}'s slick`}`, true); shake = Math.max(shake, 0.2); }
+      else if (e.by === online.myId) toast(`🛢 ${who(e.id)} hit your oil!`, false);
+    }
   }
   const p = player, el = $('bln');
+  if (online.mode === 'oil') {
+    el.classList.toggle('dazed', p.oil > 0);
+    el.textContent = p.oil > 0 ? '🛢 On oil! No grip' : p.oils > 0 ? `🛢 Oil ×${p.oils} (E / button drops it behind you)` : '🛢 Out of oil';
+    return;
+  }
   el.classList.toggle('dazed', p.daze > 0);
-  el.textContent = p.daze > 0 ? '💦 Splashed! Steering wobbly' : p.balloon ? '💦 Balloon ready (E / button)' : '💦 Reloading…';
+  el.textContent = p.daze > 0 ? '💦 Splashed! Steering wobbly' : p.balloon ? (mouseAim ? '💦 Ready: aim with the mouse, click or E' : '💦 Balloon ready (E / button)') : '💦 Reloading…';
 }
 
 // ---------- loop ----------
@@ -853,7 +931,7 @@ function frame(now) {
   if (race && state === 'online') {
     readInput(); online.update(real, input); // our kart is predicted, the server has the final word
     drawRace(dt, t); updNet(dt);
-    if (online.mode === 'balloon') updBalloons();
+    if (online.mode !== 'basic') updBalloons(); else aimLine.visible = false;
     if (online.results && $('res').style.display !== 'flex') showOnlineResults();
   } else if (race && state === 'race') {
     readInput(); acc += dt; const h = 1 / 120;

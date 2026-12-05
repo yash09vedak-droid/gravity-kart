@@ -85,7 +85,7 @@ export function initLobby({ getTune, onOpen, onRace }) {
     });
     if (!room) return;
     $('lRoomCode').textContent = room.code;
-    $('lCount').textContent = `Racers ${room.players.length}/8 · bots ${room.settings.bots} · ${TRACKS[room.settings.track || 0].name}${room.settings.lanes ? ' (lanes)' : room.settings.narrow ? ' (narrow)' : ''}${room.settings.ghost && !room.settings.lanes ? ' · ghost karts' : ''}${room.settings.mode === 'balloon' ? ' · water balloons' : room.settings.mode === 'oil' ? ` · oil ×${room.settings.oils || 3}` : ''}${room.settings.boosts ? ` · ${room.settings.boosts} boosts` : ''}`;
+    $('lCount').textContent = `Racers ${room.players.length}/8 · bots ${room.settings.bots} · ${TRACKS[room.settings.track || 0].name}${room.settings.lanes ? ' (lanes)' : room.settings.narrow ? ' (narrow)' : ''}${room.settings.ghost && !room.settings.lanes ? ' · ghost karts' : ''}${(room.settings.length || 1) > 1 ? ` · ${room.settings.length}× long` : ''}${room.settings.mode === 'balloon' ? ' · water balloons' : room.settings.mode === 'oil' ? ` · oil ×${room.settings.oils || 3}` : ''}${room.settings.boosts ? ` · ${room.settings.boosts} boosts` : ''}`;
     $('lList').replaceChildren(...room.players.map((p) => {
       const li = document.createElement('li');
       const dot = document.createElement('i'); dot.style.background = COLORS[p.color];
@@ -101,6 +101,7 @@ export function initLobby({ getTune, onOpen, onRace }) {
     const tid = room.settings.track || 0; if (lobbyTrack !== tid) { lobbyTrack = tid; drawPreview($('pvLobby'), tid); $('pvLobbyInfo').textContent = trackFacts(tid); }
     [...$('lTrack').children].forEach((b) => { b.setAttribute('aria-pressed', String(+b.dataset.track === (room.settings.track || 0))); b.disabled = !host; });
     $('lOilRow').hidden = room.settings.mode !== 'oil' || room.settings.lanes; $('lOil').value = room.settings.oils || 3; $('lOilN').textContent = room.settings.oils || 3; $('lOil').disabled = !host;
+    [...$('lLen').children].forEach((b) => { b.setAttribute('aria-pressed', String(+b.dataset.len === (room.settings.length || 1))); b.disabled = !host; });
     [...$('lGhost').children].forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.ghost === (room.settings.ghost ? '1' : '0'))); b.disabled = !host || room.settings.lanes; }); // lanes have no contact anyway
     const road = room.settings.lanes ? 'lanes' : room.settings.narrow ? 'narrow' : 'normal';
     [...$('lRoad').children].forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.road === road)); b.disabled = !host; });
@@ -137,6 +138,7 @@ export function initLobby({ getTune, onOpen, onRace }) {
   const settings = (data) => net.send(C2S.SETTINGS, { ...data, tune: getTune() });
   $('lBots').addEventListener('input', (e) => { $('lBotN').textContent = e.target.value; settings({ bots: +e.target.value }); });
   $('lRule').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { say(); settings({ deviceRule: b.dataset.rule }); } });
+  $('lLen').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) settings({ length: +b.dataset.len }); });
   $('lGhost').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) settings({ ghost: b.dataset.ghost === '1' }); });
   $('lRoad').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) settings({ narrow: b.dataset.road === 'narrow', lanes: b.dataset.road === 'lanes' }); });
   $('lOil').addEventListener('input', (e) => { $('lOilN').textContent = e.target.value; settings({ oils: +e.target.value }); });

@@ -22,13 +22,57 @@ function turtle(cmds, step = 5) {
 const rep = (n, seq) => Array.from({ length: n }, () => seq).flat();
 // Chain copies of a layout end to end; each copy is turned to carry on in the direction the last one finished
 const heading = (a, b) => Math.atan2(b[0] - a[0], -(b[1] - a[1])); // 0 = down the hill (-z)
-function chain(pts, times) {
-  const out = pts.slice(), h0 = heading(pts[0], pts[1]);
+// mirrorOdd: every second copy is flipped left-right, so a layout that turns overall (say 80 degrees left) zig-zags instead of curling up
+function chain(pts, times, mirrorOdd = false) {
+  const out = pts.slice();
   for (let c = 1; c < times; c++) {
+    const base = mirrorOdd && c % 2 ? pts.map(([x, z]) => [2 * pts[0][0] - x, z]) : pts, h0 = heading(base[0], base[1]);
     const r = heading(out[out.length - 2], out[out.length - 1]) - h0, [ex, ez] = out[out.length - 1], cr = Math.cos(r), sr = Math.sin(r);
-    for (let i = 1; i < pts.length; i++) { const u = pts[i][0] - pts[0][0], w = pts[0][1] - pts[i][1]; out.push([ex + u * cr + w * sr, ez - (w * cr - u * sr)]); }
+    for (let i = 1; i < base.length; i++) { const u = base[i][0] - base[0][0], w = base[0][1] - base[i][1]; out.push([ex + u * cr + w * sr, ez - (w * cr - u * sr)]); }
   }
   return out;
+}
+// Closest the road comes to itself (ignoring stretches less than 150 m apart along it), from the control polygon
+export function minSeparation(pts, step = 4, cell = 30) {
+  const d = []; let along = 0;
+  for (let i = 0; i < pts.length - 1; i++) { const [a, b] = [pts[i], pts[i + 1]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / step)); for (let k = 0; k < n; k++) d.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n, along + L * k / n]); along += L; }
+  const grid = new Map(), key = (x, z) => `${Math.floor(x / cell)},${Math.floor(z / cell)}`;
+  for (let i = 0; i < d.length; i++) { const k = key(d[i][0], d[i][1]); (grid.get(k) || grid.set(k, []).get(k)).push(i); }
+  let best = Infinity;
+  for (let i = 0; i < d.length; i++) {
+    const cx = Math.floor(d[i][0] / cell), cz = Math.floor(d[i][1] / cell);
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (const j of grid.get(`${cx + dx},${cz + dz}`) || []) {
+      if (Math.abs(d[j][2] - d[i][2]) < 150) continue;
+      best = Math.min(best, Math.hypot(d[i][0] - d[j][0], d[i][1] - d[j][1]));
+    }
+  }
+  return best;
+}
+// A layout made `times` as long. Each new copy is placed one at a time, turned to carry on from where the last one ended,
+// either as is or flipped, with a short straight in between if needed: whichever keeps the road furthest from itself.
+export const LENGTHS = [1, 5, 10];
+const longCache = new Map();
+function addCopy(out, pts, mirror, gap) {
+  const base = mirror ? pts.map(([x, z]) => [2 * pts[0][0] - x, z]) : pts, h0 = heading(base[0], base[1]), res = out.slice();
+  const he = heading(res[res.length - 2], res[res.length - 1]);
+  if (gap) { const [ex, ez] = res[res.length - 1]; res.push([ex + Math.sin(he) * gap, ez - Math.cos(he) * gap]); }
+  const r = he - h0, [ex, ez] = res[res.length - 1], cr = Math.cos(r), sr = Math.sin(r);
+  for (let i = 1; i < base.length; i++) { const u = base[i][0] - base[0][0], w = base[0][1] - base[i][1]; res.push([ex + u * cr + w * sr, ez - (w * cr - u * sr)]); }
+  return res;
+}
+export function longer(ctrl, times) {
+  if (times <= 1) return ctrl;
+  const key = ctrl.length + ':' + ctrl[1] + ':' + times; if (longCache.has(key)) return longCache.get(key);
+  let out = ctrl.slice();
+  for (let c = 1; c < times; c++) {
+    let best = null, bestSep = -1;
+    for (const gap of [0, 120, 260]) {
+      for (const mirror of [false, true]) { const cand = addCopy(out, ctrl, mirror, gap), sep = minSeparation(cand); if (sep > bestSep) { best = cand; bestSep = sep; } }
+      if (bestSep >= 26) break;
+    }
+    out = best;
+  }
+  longCache.set(key, out); return out;
 }
 
 // Track 1 (the original): hand-placed points
@@ -78,6 +122,6 @@ export const TRACKS = [
   { name: 'Razor', blurb: 'hairpins and tight chicanes', ctrl: RAZOR, grade: (s) => (s < 60 ? 0.05 : 0.085 + 0.015 * Math.sin(s / 70)), minGrade: 0.04, smooth: 8 },
   { name: 'Straight Drop', blurb: 'dead straight, with sudden drops and flats', ctrl: STRAIGHT, grade: drop, minGrade: 0.005, smooth: 5, abreast: 4 },
   { name: 'Slalom', blurb: 'fast esses that tighten', ctrl: SLALOM, grade: (s) => (s < 60 ? 0.05 : 0.09 + 0.012 * Math.sin(s / 90)), minGrade: 0.04, smooth: 8 },
-  { name: 'Hillside 3x', blurb: 'the first track, three times over', ctrl: chain(HILLSIDE, 3), grade: hill, minGrade: 0.03, smooth: 8 },
+  { name: 'Hillside 3x', blurb: 'the first track, three times over', ctrl: chain(HILLSIDE, 3), grade: hill, minGrade: 0.03, smooth: 8, noLength: true },
 ];
 export const TRACK_COUNT = TRACKS.length;

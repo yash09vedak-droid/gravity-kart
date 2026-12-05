@@ -11,7 +11,7 @@ import { drawPreview, trackFacts } from './preview.js';
 try { await Promise.race([Promise.all([document.fonts.load('400 56px Bungee'), document.fonts.load('700 36px Barlow')]), new Promise((r) => setTimeout(r, 2500))]); } catch (e) {}
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-const DEF = { track: 0, road: 'normal', ghost: 'off', view: 'chase', quality: isTouch ? 'low' : 'high', assist: isTouch ? 'on' : 'off', others: 'ahead', tune: { ...TUNE_DEFAULT } };
+const DEF = { track: 0, road: 'normal', ghost: 'off', length: '1', view: 'chase', quality: isTouch ? 'low' : 'high', assist: isTouch ? 'on' : 'off', others: 'ahead', tune: { ...TUNE_DEFAULT } };
 let S = DEF;
 try { const j = JSON.parse(localStorage.getItem('gk-settings') || 'null'); if (j) S = { ...DEF, ...j, tune: { ...TUNE_DEFAULT, ...(j.tune || {}) } }; } catch (e) {}
 const save = () => { try { localStorage.setItem('gk-settings', JSON.stringify(S)); } catch (e) {} };
@@ -214,25 +214,46 @@ function buildWorld() {
   minX = 1e9; maxX = -1e9; minZ = 1e9; maxZ = -1e9;
   for (let i = 0; i < tr.n; i++) { minX = Math.min(minX, tr.px[i]); maxX = Math.max(maxX, tr.px[i]); minZ = Math.min(minZ, tr.pz[i]); maxZ = Math.max(maxZ, tr.pz[i]); }
   minX -= 140; maxX += 140; minZ -= 140; maxZ += 140;
+  // nearest track point, through a coarse grid of track samples (fast enough for 30 km tracks)
+  const GC = 40, gridT = new Map(), gk = (cx, cz) => cx * 100003 + cz;
+  for (let i = 0; i < tr.n; i += 3) { const k = gk(Math.floor(tr.px[i] / GC), Math.floor(tr.pz[i] / GC)); let a = gridT.get(k); if (!a) gridT.set(k, a = []); a.push(i); }
+  function nearest(x, z) {
+    const cx = Math.floor(x / GC), cz = Math.floor(z / GC); let bd = Infinity, bi = -1;
+    for (let ring = 0; ring <= 8; ring++) {
+      for (let dx = -ring; dx <= ring; dx++) for (let dz = -ring; dz <= ring; dz++) {
+        if (Math.max(Math.abs(dx), Math.abs(dz)) !== ring) continue;
+        const a = gridT.get(gk(cx + dx, cz + dz)); if (!a) continue;
+        for (const i of a) { const ex = tr.px[i] - x, ez = tr.pz[i] - z, d = ex * ex + ez * ez; if (d < bd) { bd = d; bi = i; } }
+      }
+      if (bi >= 0 && Math.sqrt(bd) < ring * GC) break; // nothing closer can be further out
+    }
+    if (bi < 0) { for (let i = 0; i < tr.n; i += 9) { const ex = tr.px[i] - x, ez = tr.pz[i] - z, d = ex * ex + ez * ez; if (d < bd) { bd = d; bi = i; } } }
+    return { d: Math.sqrt(bd), i: bi };
+  }
   function groundAt(x, z) {
-    let bd = 1e9, by = 0;
-    let bi = 0; for (let i = 0; i < tr.n; i += 3) { const dx = tr.px[i] - x, dz = tr.pz[i] - z, d = dx * dx + dz * dz; if (d < bd) { bd = d; by = tr.py[i]; bi = i; } }
-    const d = Math.sqrt(bd);
+    const { d, i: bi } = nearest(x, z), by = tr.py[bi];
     if (tr.ramps.length && bi * DSTEP > FIN && d < LAND_W + 4) return { d: 0, y: by - 0.4 }; // under the landing area
     const rise = Math.max(0, d - tr.halfW - 4) * 0.22;
     return { d, y: by - 2 + Math.min(rise, 30) + Math.sin(x * 0.05) * Math.cos(z * 0.04) * Math.min(1, rise / 4) * 3 };
   }
+  // terrain: 400 m tiles, only where the track passes (a long track gets more tiles, not coarser ones)
   {
-    const g = new THREE.PlaneGeometry(maxX - minX, maxZ - minZ, Math.min(170, Math.ceil((maxX - minX) / 8)), Math.min(170, Math.ceil((maxZ - minZ) / 8))); g.rotateX(-Math.PI / 2);
-    const pa = g.attributes.position; const cols = new Float32Array(pa.count * 3); const c1 = new THREE.Color('#5d8a37'), c2 = new THREE.Color('#9b8f57'), c3 = new THREE.Color('#3f6f2c'), c = new THREE.Color(); // meadow, dry grass, dark patches
-    for (let i = 0; i < pa.count; i++) {
-      const x = pa.getX(i) + (minX + maxX) / 2, z = pa.getZ(i) + (minZ + maxZ) / 2; const r = groundAt(x, z);
-      const patch = Math.sin(x * 0.013 + z * 0.007) * Math.cos(z * 0.011 - x * 0.004); // big soft patches, so the hills are not one flat colour
-      pa.setXYZ(i, x, r.y, z); c.copy(c1).lerp(c2, Math.min(1, Math.max(0, (r.d - 8) / 40)) * 0.45 + Math.max(0, patch) * 0.35 + Math.random() * 0.1).lerp(c3, Math.max(0, -patch) * 0.5);
-      cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
+    const TILE = 400, SEG = 50, tiles = new Set();
+    for (let i = 0; i < tr.n; i += 20) for (const ox of [-180, 0, 180]) for (const oz of [-180, 0, 180]) tiles.add(`${Math.floor((tr.px[i] + ox) / TILE)},${Math.floor((tr.pz[i] + oz) / TILE)}`);
+    const c1 = new THREE.Color('#5d8a37'), c2 = new THREE.Color('#9b8f57'), c3 = new THREE.Color('#3f6f2c'), c = new THREE.Color(); // meadow, dry grass, dark patches
+    const mat = wlam({ vertexColors: true });
+    for (const t of tiles) {
+      const [tx, tz] = t.split(',').map(Number), g = new THREE.PlaneGeometry(TILE, TILE, SEG, SEG); g.rotateX(-Math.PI / 2);
+      const pa = g.attributes.position; const cols = new Float32Array(pa.count * 3);
+      for (let i = 0; i < pa.count; i++) {
+        const x = pa.getX(i) + (tx + 0.5) * TILE, z = pa.getZ(i) + (tz + 0.5) * TILE; const r = groundAt(x, z);
+        const patch = Math.sin(x * 0.013 + z * 0.007) * Math.cos(z * 0.011 - x * 0.004); // big soft patches, so the hills are not one flat colour
+        pa.setXYZ(i, x, r.y, z); c.copy(c1).lerp(c2, Math.min(1, Math.max(0, (r.d - 8) / 40)) * 0.45 + Math.max(0, patch) * 0.35 + Math.random() * 0.1).lerp(c3, Math.max(0, -patch) * 0.5);
+        cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(cols, 3)); g.computeVertexNormals(); g.computeBoundingSphere();
+      const m = new THREE.Mesh(g, mat); m.receiveShadow = true; world.add(m); // each tile is culled on its own when out of view
     }
-    g.setAttribute('color', new THREE.BufferAttribute(cols, 3)); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, wlam({ vertexColors: true })); m.receiveShadow = true; world.add(m);
   }
   // trees
   {
@@ -327,7 +348,7 @@ const flat = (g) => { g.rotateX(-Math.PI / 2); return g; }; // extruded shapes s
 const geo = {
   hull: flat(soft(sledShape(), 0.1, 0.05)), lip: flat(soft(roundRect(0.7, 1.15, 0.18), 0.05, 0.03)),
   back: soft(roundRect(0.62, 0.4, 0.12), 0.05, 0.04), seat: flat(soft(roundRect(0.56, 0.5, 0.14), 0.05, 0.04)),
-  wheel: new THREE.CylinderGeometry(0.15, 0.15, 0.11, 14), hub: new THREE.CylinderGeometry(0.07, 0.07, 0.125, 10),
+  wheel: new THREE.CylinderGeometry(0.16, 0.16, 0.15, 18), hub: new THREE.CylinderGeometry(0.085, 0.085, 0.16, 14), band: new THREE.CapsuleGeometry(0.172, 0.05, 4, 12), ring: new THREE.TorusGeometry(0.2, 0.022, 6, 20, Math.PI),
   bumper: new THREE.CapsuleGeometry(0.06, 0.62, 4, 8), plate: new THREE.PlaneGeometry(0.34, 0.2),
   torso: new THREE.CapsuleGeometry(0.17, 0.26, 4, 10), pelvis: new THREE.BoxGeometry(0.4, 0.16, 0.3), neck: new THREE.CylinderGeometry(0.06, 0.07, 0.08, 8),
   helmet: new THREE.SphereGeometry(0.2, 18, 14), visor: new THREE.CylinderGeometry(0.205, 0.205, 0.11, 14, 1, true, -0.95, 1.9), chin: new THREE.BoxGeometry(0.17, 0.07, 0.08), stripe: new THREE.BoxGeometry(0.05, 0.02, 0.4),
@@ -344,6 +365,11 @@ const _Y = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3();
 function setLimb(m, a, b) { _d.subVectors(b, a); const len = _d.length() || 1e-3; m.position.addVectors(a, b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(_Y, _d.divideScalar(len)); m.scale.set(1, len, 1); }
 function numberPlate(n) { const t = tex(64, 40, (g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 40); g.fillStyle = '#111'; g.font = '700 30px Barlow, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(n), 32, 22); }); return new THREE.MeshLambertMaterial({ map: t }); }
 // Static pieces are baked into one geometry per part group (colours stored per vertex), so a kart costs about 8 draw calls instead of 37.
+// Graphics build 3: clear-coated plastic for the sled body and helmet, metal rims, a glossy dark visor.
+// Low quality keeps the cheap matte material (phones).
+const glossHi = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.18 }), metalHi = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.85, roughness: 0.3 });
+const visorHi = new THREE.MeshPhysicalMaterial({ color: '#0e1620', metalness: 0.6, roughness: 0.06, clearcoat: 1 });
+const shiny = () => S.quality !== 'low';
 const kartMat = lam({ vertexColors: true }), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _m = new THREE.Matrix4(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
 function bake(parts) {
   const list = parts.map(([geom, color, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1]) => {
@@ -364,17 +390,23 @@ function kartMesh(k, i, player) {
     setLimb(t, hip, knee); setLimb(u, knee, foot); const eul = (m) => new THREE.Euler().setFromQuaternion(m.quaternion);
     return [[geo.thigh, '#23272c', t.position.x, t.position.y, t.position.z, eul(t).x, eul(t).y, eul(t).z, 1, t.scale.y, 1], [geo.limb, '#23272c', u.position.x, u.position.y, u.position.z, eul(u).x, eul(u).y, eul(u).z, 1, u.scale.y, 1], [geo.shoe, '#f2f2f2', sx * 0.13, 0.43, -0.66]];
   });
-  const wheels = [[-0.54, -0.62], [0.54, -0.62], [-0.54, 0.64], [0.54, 0.64]].flatMap(([x, z]) => [[geo.wheel, '#1b1b1b', x, 0.15, z, 0, 0, R], [geo.hub, '#d9d9d9', x, 0.15, z, 0, 0, R]]);
-  mesh(bake([[geo.hull, col, 0, 0.12, 0], [geo.lip, '#1b1b1b', 0, 0.2, 0.1], [geo.seat, '#202428', 0, 0.27, 0.4], [geo.back, col, 0, 0.55, 0.78, 0.28],
-    [geo.bumper, '#1b1b1b', 0, 0.24, -0.97, 0, 0, R], [geo.pelvis, '#23272c', 0, 0.4, 0.42], ...wheels, ...legs]));
+  const WP = [[-0.56, -0.62], [0.56, -0.62], [-0.56, 0.64], [0.56, 0.64]], hi = shiny();
+  const tyres = WP.map(([x, z]) => [geo.wheel, '#191919', x, 0.16, z, 0, 0, R]), hubs = WP.map(([x, z]) => [geo.hub, '#cfd3d8', x, 0.16, z, 0, 0, R]);
+  const bodyParts = [[geo.hull, col, 0, 0.12, 0], [geo.back, col, 0, 0.55, 0.78, 0.28]];
+  const matteParts = [[geo.lip, '#1b1b1b', 0, 0.2, 0.1], [geo.seat, '#202428', 0, 0.27, 0.4], [geo.bumper, '#1b1b1b', 0, 0.24, -0.97, 0, 0, R], [geo.pelvis, '#23272c', 0, 0.4, 0.42], ...tyres, ...legs];
+  if (hi) { mesh(bake(bodyParts), glossHi); mesh(bake(matteParts)); mesh(bake(hubs), metalHi); } // glossy body, matte rubber and seat, metal rims
+  else mesh(bake([...bodyParts, ...matteParts, ...hubs]));
   const plate = new THREE.Mesh(geo.plate, numberPlate(i + 1)); plate.position.set(0, 0.36, -0.94); plate.rotation.set(-0.5, Math.PI, 0); g.add(plate);
   // rider: hip is the pivot of `upper`, so the body leans and tucks as one
   const upper = new THREE.Group(); upper.position.set(0, 0.46, 0.44); g.add(upper);
-  mesh(bake([[geo.torso, col, 0, 0.26, 0.02, -0.25, 0, 0, 1.15, 1, 0.8], [geo.neck, '#c99a78', 0, 0.56, -0.05], [geo.helmet, '#f4f4f4', 0, 0.7, -0.07, 0, 0, 0, 0.95, 0.92, 1.08],
-    [geo.visor, '#0e1a24', 0, 0.72, -0.07, 0, Math.PI, 0, 0.95, 1, 1.05], [geo.chin, '#f4f4f4', 0, 0.59, -0.24], [geo.stripe, col, 0, 0.89, -0.07]]), kartMat, upper);
+  const jacket = [[geo.torso, col, 0, 0.26, 0.02, -0.25, 0, 0, 1.15, 1, 0.8], [geo.band, '#ffffff', 0, 0.3, 0.0, -0.25, 0, 0, 1.17, 1, 0.82], [geo.neck, '#c99a78', 0, 0.56, -0.05]]; // jacket with a white chest stripe
+  const lid = [[geo.helmet, '#f4f4f4', 0, 0.7, -0.07, 0, 0, 0, 0.95, 0.92, 1.08], [geo.chin, '#f4f4f4', 0, 0.59, -0.24], [geo.stripe, col, 0, 0.89, -0.07], [geo.ring, col, 0, 0.72, -0.07, 0, R, 0, 0.97, 0.95, 1.1]]; // helmet with stripes in the kart colour
+  const visor = [[geo.visor, '#0e1a24', 0, 0.72, -0.07, 0, Math.PI, 0, 0.95, 1, 1.05]];
+  if (hi) { mesh(bake(jacket), kartMat, upper); mesh(bake(lid), glossHi, upper); const v = mesh(bake(visor), visorHi, upper); v.geometry.deleteAttribute('color'); }
+  else mesh(bake([...jacket, ...lid, ...visor]), kartMat, upper);
   // steering bar and arms: the arms stretch between the shoulders and the gloves every frame
   const bar = new THREE.Group(); bar.position.set(0, 0.62, -0.08); g.add(bar);
-  mesh(bake([[geo.tbar, '#1b1b1b', 0, 0, 0, 0, 0, R], [geo.stem, '#1b1b1b', 0, -0.13, 0], ...[-1, 1].flatMap((sx) => [[geo.grip, '#1b1b1b', sx * 0.36, 0, 0, 0, 0, R], [geo.glove, '#15181b', sx * 0.36, 0.03, 0.02]])]), kartMat, bar);
+  mesh(bake([[geo.tbar, '#c9ccd1', 0, 0, 0, 0, 0, R], [geo.stem, '#c9ccd1', 0, -0.13, 0], ...[-1, 1].flatMap((sx) => [[geo.grip, '#1b1b1b', sx * 0.36, 0, 0, 0, 0, R], [geo.glove, '#15181b', sx * 0.36, 0.03, 0.02]])]), kartMat, bar);
   const armGeo = bake([[geo.limb, col, 0, 0, 0]]);
   const arms = [-1, 1].map((sx) => ({ arm: mesh(armGeo), shoulder: new THREE.Vector3(sx * 0.21, 0.4, -0.05), glove: { position: new THREE.Vector3(sx * 0.36, 0.03, 0.02) } }));
   const lever = new THREE.Mesh(geo.lever, lam({ color: '#888' })); lever.position.set(0.3, 0.02, -0.07); lever.rotation.y = 0.25; bar.add(lever);
@@ -465,7 +497,7 @@ function newRace() {
   showRace('race');
 }
 function onlineRace(o) {
-  online = o; splits = new Map(); setTrack(o.trackId || 0, { narrow: o.narrow, lanes: o.lanes }); race = o.race; player = race.karts[o.myId]; o.others = S.others === 'behind' ? 'behind' : 'ahead';
+  online = o; splits = new Map(); setTrack(o.trackId || 0, { narrow: o.narrow, lanes: o.lanes, length: o.length }); race = o.race; player = race.karts[o.myId]; o.others = S.others === 'behind' ? 'behind' : 'ahead';
   for (const k in keys) keys[k] = false;
   showRace('online');
 }
@@ -592,7 +624,7 @@ function syncSeg() {
   $('botR').value = S.tune.bots; $('botN').textContent = S.tune.bots;
 }
 document.querySelectorAll('.seg[data-k]').forEach((seg) => seg.addEventListener('click', (e) => {
-  const b = e.target.closest('button'); if (!b) return; S[seg.dataset.k] = seg.dataset.k === 'track' ? +b.dataset.v : b.dataset.v; save(); if (seg.dataset.k === 'track' || seg.dataset.k === 'road') { setTrack(S.track); trackText(); } syncSeg(); if (seg.dataset.k === 'quality') applyQuality();
+  const b = e.target.closest('button'); if (!b) return; S[seg.dataset.k] = seg.dataset.k === 'track' ? +b.dataset.v : b.dataset.v; save(); if (['track', 'road', 'length'].includes(seg.dataset.k)) { setTrack(S.track); trackText(); } syncSeg(); if (seg.dataset.k === 'quality') applyQuality();
 }));
 $('botR').addEventListener('input', (e) => { S.tune.bots = +e.target.value; $('botN').textContent = S.tune.bots; save(); buildTune(); });
 $('start').addEventListener('click', newRace);
@@ -648,7 +680,7 @@ let mmPts = []; function buildMini() { mmPts = []; const sx = maxX - minX - 280,
   const ox = (minX + 140), oz = (minZ + 140);
   for (let i = 0; i < tr.n; i += 6) mmPts.push([20 + (tr.px[i] - ox) * sc, 20 + (tr.pz[i] - oz) * sc]);
   mini.mm = { sc, ox, oz }; }
-const roadOpt = () => (S.road === 'lanes' ? { lanes: S.tune.bots + 1 } : { narrow: S.road === 'narrow' }); // solo: one lane per racer
+const roadOpt = () => ({ ...(S.road === 'lanes' ? { lanes: S.tune.bots + 1 } : { narrow: S.road === 'narrow' }), length: +S.length || 1 }); // solo: one lane per racer
 function setTrack(id, opt = roadOpt()) {
   const t = trackFor(id, opt); if (t === tr) return;
   tr = t; buildWorld(); buildMini();
@@ -695,6 +727,7 @@ function updHud() {
   $('htime').textContent = fmt(p.finished ? p.finishTime : race.time);
   if (p.overtakes !== shownOT) { shownOT = p.overtakes; const el = $('hot'); el.querySelector('b').textContent = shownOT; el.classList.remove('pop'); void el.offsetWidth; if (shownOT) el.classList.add('pop'); }
   $('hv').textContent = Math.round(p.v * 3.6);
+  $('hArc').setAttribute('stroke-dashoffset', String(100 - Math.min(100, p.v * 3.6 / 1.3))); // dial: full at 130 km/h
   $('momF').style.width = Math.min(100, p.v / 30 * 100) + '%';
   $('slip').style.opacity = p.slip > 0.05 ? 1 : 0;
   const bal = $('bal'); const showBal = p.tip > 0.02 || Math.abs(p.steer) > 1.02;
@@ -1011,7 +1044,7 @@ const REC_F = ['s', 'd', 'psi', 'h', 'vy', 'v', 'steer', 'tuck', 'tip', 'fallen'
 let rec = null;
 function recStart() { rec = { frames: [], times: [], next: -0.5, stopAt: Infinity, n: race.karts.length }; }
 function recStep() {
-  if (!rec || race.time < rec.next || race.time > rec.stopAt || rec.frames.length > REC_HZ * 900) return;
+  if (!rec || race.time < rec.next || race.time > rec.stopAt || rec.frames.length > REC_HZ * 2700) return;
   rec.next = race.time + 1 / REC_HZ;
   const f = new Float32Array(rec.n * NF);
   race.karts.forEach((k, i) => { for (let j = 0; j < NF; j++) f[i * NF + j] = +k[REC_F[j]] || 0; });

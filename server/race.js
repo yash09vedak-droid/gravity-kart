@@ -12,11 +12,11 @@ const CATCH_UP = 240;               // most ticks run in one wake-up
 const LEFT = { steer: 0, brake: 0, tuck: 0, assist: true }; // a player who left coasts (a bot takes over in chunk 5)
 
 export class RaceRun {
-  constructor({ players, bots, tune, now = clockNow, onDone = () => {}, seed, mode = 'basic', boosts = 0, track = 0, oils = 3, narrow = false, shuffle = true, lanes = false, ghost = false }) {
+  constructor({ players, bots, tune, now = clockNow, onDone = () => {}, seed, mode = 'basic', boosts = 0, track = 0, oils = 3, narrow = false, shuffle = true, lanes = false, ghost = false, length = 1 }) {
     this.now = now; this.onDone = onDone; this.tune = { ...tune };
     this.lanes = lanes ? players.length + bots : 0; // lanes mode: one lane per racer, no contact, so no balloons or oil either
     this.mode = !this.lanes && (mode === 'balloon' || mode === 'oil') ? mode : 'basic';
-    this.track = trackFor(track, { narrow: !!narrow, lanes: this.lanes }); this.trackId = this.track.id; this.narrow = !!narrow;
+    this.track = trackFor(track, { narrow: !!narrow, lanes: this.lanes, length }); this.length = this.track.length || 1; this.trackId = this.track.id; this.narrow = !!narrow;
     this.race = createRace(this.track, this.tune, bots, { humans: players.length, seed, shuffle, lanes: !!this.lanes, ghost: !!ghost }); this.ghost = !!ghost; // random grid; Straight Drop starts 4 abreast
     if (this.mode === 'balloon') startBalloons(this.race);
     this.oils = Math.max(1, Math.min(10, oils | 0));
@@ -36,7 +36,7 @@ export class RaceRun {
   }
   send(t, data) { const text = msg(t, data); for (const s of this.seats) if (!s.gone) s.client.send(text); }
   begin() {
-    this.send(S2C.START, { karts: this.roster, tune: this.tune, startAt: this.startAt, mode: this.mode, boosts: this.boosts, oils: this.mode === 'oil' ? this.oils : 0, track: this.trackId, narrow: this.narrow, lanes: this.lanes, ghost: this.ghost });
+    this.send(S2C.START, { karts: this.roster, tune: this.tune, startAt: this.startAt, mode: this.mode, boosts: this.boosts, oils: this.mode === 'oil' ? this.oils : 0, track: this.trackId, narrow: this.narrow, lanes: this.lanes, ghost: this.ghost, length: this.length });
     this.timer = setInterval(() => this.advance(), 4);
   }
   // Run every tick that is due by now
@@ -70,8 +70,9 @@ export class RaceRun {
       this.send(S2C.EV, { type: 'finish', id: k.id, time: k.finishTime });
     }
     const here = this.seats.filter((s) => !s.gone);
-    const over = here.every((s) => race.karts[s.kart].finished) || race.time >= RACE_LIMIT
-      || (this.firstHuman !== null && race.time - this.firstHuman >= RESULTS_AFTER);
+    const tl = this.track.length || 1, limit = Math.max(RACE_LIMIT, this.track.len / 12); // long tracks (5x, 10x) get longer
+    const over = here.every((s) => race.karts[s.kart].finished) || race.time >= limit
+      || (this.firstHuman !== null && race.time - this.firstHuman >= RESULTS_AFTER * tl);
     if (over || race.tick % SNAP_EVERY === 0) this.snapshot();
     if (over) this.finish();
   }

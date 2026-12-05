@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TRACKS } from './tracks.js';
+import { TRACKS, longer } from './tracks.js';
 
 export const G = 9.81;
 export const HALF_W = 4.2;
@@ -36,10 +36,10 @@ const cache = new Map();
 // opt: true / false for a narrow road (older callers), or { narrow, lanes } where lanes is the number of racers in lanes mode.
 export function trackFor(id = 0, opt = false) {
   const i = Number.isInteger(id) && id >= 0 && id < TRACKS.length ? id : 0;
-  const { narrow = false, lanes = 0 } = typeof opt === 'object' && opt ? opt : { narrow: !!opt };
-  const nl = lanes ? Math.max(2, Math.min(8, lanes | 0)) : 0;
-  const halfW = nl ? (nl * LANE_W) / 2 : narrow ? NARROW_W : HALF_W, key = `${i}|${halfW}|${nl}`;
-  if (!cache.has(key)) cache.set(key, buildTrack(i, { jumps: true, halfW, lanes: nl }));
+  const { narrow = false, lanes = 0, length = 1 } = typeof opt === 'object' && opt ? opt : { narrow: !!opt };
+  const nl = lanes ? Math.max(2, Math.min(8, lanes | 0)) : 0, len = TRACKS[i].noLength ? 1 : [1, 5, 10].includes(length) ? length : 1; // 1x, 5x or 10x as long
+  const halfW = nl ? (nl * LANE_W) / 2 : narrow ? NARROW_W : HALF_W, key = `${i}|${halfW}|${nl}|${len}`;
+  if (!cache.has(key)) cache.set(key, buildTrack(i, { jumps: true, halfW, lanes: nl, length: len }));
   return cache.get(key);
 }
 // Where the finish line is (race tracks carry a longer run-off after it)
@@ -56,10 +56,10 @@ function makeRamps(fin, halfW) {
 // Jumps: a short ramp that rises (KICK_UP), a sharp lip, then a steeper drop (KICK_DROP) before the normal slope returns.
 // Only on long straights, so nobody lands into a wall. Up to three per track, spread out.
 const KICK_UP = -0.09, KICK_DROP = 0.21, KICK_RAMP = 6, KICK_FALL = 10, LIP_ROUND = 1;
-function addJumps(kap, grade, n, finI) {
+function addJumps(kap, grade, n, finI, parts = 3) {
   const straight = (i) => { for (let j = i - 12; j <= i + 40; j++) if (j < 0 || j >= n || Math.abs(kap[j]) > 0.012) return false; return true; };
-  const jumps = [], from = 170, to = finI - 90, third = (to - from) / 3;
-  for (let part = 0; part < 3; part++) {
+  const jumps = [], from = 170, to = finI - 90, third = (to - from) / parts;
+  for (let part = 0; part < parts; part++) {
     for (let i = Math.round(from + part * third); i < from + (part + 1) * third; i += 2) {
       if (!straight(i) || (jumps.length && i - jumps[jumps.length - 1] < 150)) continue;
       for (let j = 0; j < KICK_RAMP; j++) grade[i - KICK_RAMP + j] = KICK_UP;
@@ -74,9 +74,9 @@ function addJumps(kap, grade, n, finI) {
   return jumps.map((i) => i * DS);
 }
 
-export function buildTrack(id = 0, { jumps = false, halfW = HALF_W, lanes = 0 } = {}) {
+export function buildTrack(id = 0, { jumps = false, halfW = HALF_W, lanes = 0, length = 1 } = {}) {
   const def = TRACKS[id] || TRACKS[0];
-  const pts = def.ctrl.map(([x, z]) => new THREE.Vector3(x, 0, z));
+  const pts = longer(def.ctrl, length).map(([x, z]) => new THREE.Vector3(x, 0, z));
   const lenBase = new THREE.CatmullRomCurve3(pts.slice(), false, 'centripetal').getLength(); // the track as drawn on the map
   if (jumps) { // race tracks: a long straight run-off after the old end, for the finish ramps and landing
     const a = pts[pts.length - 2], b = pts[pts.length - 1], dir = b.clone().sub(a).normalize();
@@ -111,11 +111,11 @@ export function buildTrack(id = 0, { jumps = false, halfW = HALF_W, lanes = 0 } 
   grade = smooth(grade, def.smooth);
   if (jumps) grade = smooth(grade, 4); // race tracks: no sudden changes of slope (jumps are added after, on purpose)
   const fin = jumps ? Math.floor(lenBase) - FINISH_PAD : (n - 1) * DS - FINISH_PAD;
-  const jumpAt = jumps ? addJumps(kap, grade, n, Math.round(fin / DS)) : [];
+  const jumpAt = jumps ? addJumps(kap, grade, n, Math.round(fin / DS), 3 * length) : [];
   py[0] = 60;
   for (let i = 1; i < n; i++) py[i] = py[i - 1] - grade[i - 1] * DS;
   return { id, n, len: (n - 1) * DS, px, py, pz, tx, tz, kap, grade, bank, halfW, jumps: jumpAt, narrow: halfW < HALF_W, abreast: def.abreast || 2,
-    fin, ramps: jumps ? makeRamps(fin, halfW) : [], lanes };
+    fin, ramps: jumps ? makeRamps(fin, halfW) : [], lanes, length };
 }
 
 export function sample(tr, s, o) {

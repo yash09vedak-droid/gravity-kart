@@ -3,6 +3,7 @@ import { TRACKS } from './tracks.js';
 
 export const G = 9.81;
 export const HALF_W = 4.2;
+export const LANE_W = 2.4;     // width of one lane in lanes mode (the road widens to fit every racer)
 export const NARROW_W = 2.5;  // half-width of a narrow road (5 m wide: two karts side by side)
 export const DS = 1;
 export const FINISH_PAD = 45;
@@ -32,18 +33,32 @@ function smooth(arr, w) {
 const cache = new Map();
 // Tracks are built once per id (and road width) and shared (they are never changed after they are built).
 // Race tracks have jumps; buildTrack() on its own gives the plain v1.2 profile that the parity tests compare against.
-export function trackFor(id = 0, narrow = false) {
-  const i = Number.isInteger(id) && id >= 0 && id < TRACKS.length ? id : 0, key = i * 2 + (narrow ? 1 : 0);
-  if (!cache.has(key)) cache.set(key, buildTrack(i, { jumps: true, halfW: narrow ? NARROW_W : HALF_W }));
+// opt: true / false for a narrow road (older callers), or { narrow, lanes } where lanes is the number of racers in lanes mode.
+export function trackFor(id = 0, opt = false) {
+  const i = Number.isInteger(id) && id >= 0 && id < TRACKS.length ? id : 0;
+  const { narrow = false, lanes = 0 } = typeof opt === 'object' && opt ? opt : { narrow: !!opt };
+  const nl = lanes ? Math.max(2, Math.min(8, lanes | 0)) : 0;
+  const halfW = nl ? (nl * LANE_W) / 2 : narrow ? NARROW_W : HALF_W, key = `${i}|${halfW}|${nl}`;
+  if (!cache.has(key)) cache.set(key, buildTrack(i, { jumps: true, halfW, lanes: nl }));
   return cache.get(key);
+}
+// Where the finish line is (race tracks carry a longer run-off after it)
+export const finishS = (tr) => tr.fin ?? tr.len - FINISH_PAD;
+
+// Finish ramps: four kickers just after the line, angled outwards on the sides. Where you cross the line picks your ramp.
+export const RAMP_AT = 6, RAMP_L = 3, RAMP_H = 0.7, RUNOUT = 90, LAND_W = 40;
+const RAMP_POS = [-0.75, -0.25, 0.25, 0.75], RAMP_YAW = [-0.55, -0.18, 0.18, 0.55];
+function makeRamps(fin, halfW) {
+  const w = Math.max(0.6, halfW * 0.21);
+  return RAMP_POS.map((f, i) => ({ s0: fin + RAMP_AT, s1: fin + RAMP_AT + RAMP_L, d: f * halfW, w, yaw: RAMP_YAW[i] }));
 }
 
 // Jumps: a short ramp that rises (KICK_UP), a sharp lip, then a steeper drop (KICK_DROP) before the normal slope returns.
 // Only on long straights, so nobody lands into a wall. Up to three per track, spread out.
 const KICK_UP = -0.07, KICK_DROP = 0.18, KICK_RAMP = 6, KICK_FALL = 10;
-function addJumps(kap, grade, n) {
+function addJumps(kap, grade, n, finI) {
   const straight = (i) => { for (let j = i - 12; j <= i + 40; j++) if (j < 0 || j >= n || Math.abs(kap[j]) > 0.012) return false; return true; };
-  const jumps = [], from = 170, to = n - 1 - FINISH_PAD - 90, third = (to - from) / 3;
+  const jumps = [], from = 170, to = finI - 90, third = (to - from) / 3;
   for (let part = 0; part < 3; part++) {
     for (let i = Math.round(from + part * third); i < from + (part + 1) * third; i += 2) {
       if (!straight(i) || (jumps.length && i - jumps[jumps.length - 1] < 150)) continue;
@@ -56,9 +71,14 @@ function addJumps(kap, grade, n) {
   return jumps.map((i) => i * DS);
 }
 
-export function buildTrack(id = 0, { jumps = false, halfW = HALF_W } = {}) {
+export function buildTrack(id = 0, { jumps = false, halfW = HALF_W, lanes = 0 } = {}) {
   const def = TRACKS[id] || TRACKS[0];
   const pts = def.ctrl.map(([x, z]) => new THREE.Vector3(x, 0, z));
+  const lenBase = new THREE.CatmullRomCurve3(pts.slice(), false, 'centripetal').getLength(); // the track as drawn on the map
+  if (jumps) { // race tracks: a long straight run-off after the old end, for the finish ramps and landing
+    const a = pts[pts.length - 2], b = pts[pts.length - 1], dir = b.clone().sub(a).normalize();
+    pts.push(b.clone().addScaledVector(dir, RUNOUT));
+  }
   const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
   const len0 = curve.getLength();
   const N = Math.floor(len0 / DS);
@@ -83,13 +103,15 @@ export function buildTrack(id = 0, { jumps = false, halfW = HALF_W } = {}) {
   const bank = smooth(bankRaw, 10);
   for (let i = 0; i < n; i++) {
     const s = i * DS;
-    grade[i] = Math.max(def.minGrade, def.grade(s));
+    grade[i] = s > lenBase ? 0.03 : Math.max(def.minGrade, def.grade(s)); // run-off: nearly flat
   }
   grade = smooth(grade, def.smooth);
-  const jumpAt = jumps ? addJumps(kap, grade, n) : [];
+  const fin = jumps ? Math.floor(lenBase) - FINISH_PAD : (n - 1) * DS - FINISH_PAD;
+  const jumpAt = jumps ? addJumps(kap, grade, n, Math.round(fin / DS)) : [];
   py[0] = 60;
   for (let i = 1; i < n; i++) py[i] = py[i - 1] - grade[i - 1] * DS;
-  return { id, n, len: (n - 1) * DS, px, py, pz, tx, tz, kap, grade, bank, halfW, jumps: jumpAt, narrow: halfW < HALF_W, abreast: def.abreast || 2 };
+  return { id, n, len: (n - 1) * DS, px, py, pz, tx, tz, kap, grade, bank, halfW, jumps: jumpAt, narrow: halfW < HALF_W, abreast: def.abreast || 2,
+    fin, ramps: jumps ? makeRamps(fin, halfW) : [], lanes };
 }
 
 export function sample(tr, s, o) {
@@ -190,19 +212,45 @@ export function stepKart(k, tr, tune, dt, o) {
     }
     k.h = 0; k.vy = vRoad;
   }
-  const wl = (tr.halfW || HALF_W) - 0.55;
-  if (Math.abs(k.d) > wl) {
-    const side = Math.sign(k.d); k.d = side * wl;
-    const sp = Math.sin(k.psi);
-    if (sp * side > 0) {
-      const imp = Math.abs(sp);
-      k.wallHit = Math.max(k.wallHit, imp * k.v);
-      k.v *= 1 - Math.min(0.6, imp * 0.9) - 0.01;
-      k.psi = -k.psi * 0.35;
-    }
+  if (tr.ramps && tr.ramps.length) rideRamps(k, tr, sdot, vRoad);
+  const fin = finishS(tr);
+  if (tr.ramps?.length && k.s > fin + 3) { // past the line the barriers stop: the landing area is open
+    if (Math.abs(k.d) > LAND_W) { k.d = Math.sign(k.d) * LAND_W; k.v *= 0.5; k.psi = 0; }
+  } else {
+    // lanes mode: each kart has its own lane walls; otherwise the road's
+    const lane = k.laneC != null && k.s < fin, c = lane ? k.laneC : 0, wl = (lane ? k.laneW / 2 : tr.halfW || HALF_W) - 0.55;
+    if (Math.abs(k.d - c) > wl) wallHit(k, c, wl);
   }
   if (k.s > tr.len - 1) { k.s = tr.len - 1; k.v = 0; }
   if (k.v > k.maxV) k.maxV = k.v;
+}
+// Riding up a finish ramp lifts the kart; at its lip the kart is launched in the ramp's direction
+function rideRamps(k, tr, sdot, vRoad) {
+  const r0 = tr.ramps[0];
+  if (k.s < r0.s0 || k.s > r0.s1 + 2) { k.ramp = -1; return; }
+  if (k.ramp >= 0 && k.s >= r0.s1) { // over the lip
+    const r = tr.ramps[k.ramp]; k.ramp = -1;
+    k.psi = r.yaw + k.psi * 0.3; k.vy = vRoad + Math.min(0.32 * k.v, 7.5); k.h = Math.max(k.h, RAMP_H);
+    return;
+  }
+  if (k.s >= r0.s1) return;
+  for (let i = 0; i < tr.ramps.length; i++) {
+    const r = tr.ramps[i]; if (Math.abs(k.d - r.d) > r.w) continue;
+    const hr = RAMP_H * (k.s - r.s0) / RAMP_L;
+    if (k.h <= hr + 0.05) { k.h = hr; k.vy = vRoad + (RAMP_H / RAMP_L) * sdot; k.ramp = i; }
+    return;
+  }
+}
+// Against a wall (road edge or lane divider) at centre c, half-width wl: scrape, lose speed, bounce off
+function wallHit(k, c, wl) {
+  const side = Math.sign(k.d - c); k.d = c + side * wl;
+  const sp = Math.sin(k.psi);
+  if (sp * side > 0) {
+    const imp = Math.abs(sp);
+    k.wallHit = Math.max(k.wallHit, imp * k.v);
+    k.v *= 1 - Math.min(0.6, imp * 0.9) - 0.01;
+    k.psi = -k.psi * 0.35;
+  }
 }
 
 export function botControl(k, tr, tune, o, o2, dt = 0) {
@@ -212,12 +260,20 @@ export function botControl(k, tr, tune, o, o2, dt = 0) {
   sample(tr, k.s, o);
   const look = 8 + k.v * 0.6;
   sample(tr, k.s + look, o2);
-  const room = (tr.halfW || HALF_W) - 1.2; // 3 m on a normal road
-  const amp = Math.min(2.6, room - 0.4);
-  let target = (k.line ?? 1) * Math.max(-amp, Math.min(amp, o2.kap * 55)) + k.offset * Math.min(1, room / 3);
-  target = Math.max(-room, Math.min(room, target));
+  let target;
+  if (k.laneC != null && k.s < finishS(tr)) { // lanes mode: the racing line inside its own lane
+    const room = k.laneW / 2 - 0.6;
+    target = k.laneC + Math.max(-room, Math.min(room, (k.line ?? 1) * o2.kap * 55));
+  } else {
+    const room = (tr.halfW || HALF_W) - 1.2; // 3 m on a normal road
+    const amp = Math.min(2.6, room - 0.4);
+    target = (k.line ?? 1) * Math.max(-amp, Math.min(amp, o2.kap * 55)) + k.offset * Math.min(1, room / 3);
+    target = Math.max(-room, Math.min(room, target));
+  }
+  // in a lane off the centre line a bend is tighter (inside) or wider (outside) than the centre line
+  const inLane = k.laneC != null && k.s < finishS(tr), bend = (kap) => (inLane ? kap / Math.max(0.3, 1 - kap * k.laneC) : kap);
   const psiDes = Math.atan2(target - k.d, look);
-  const yawDes = o.kap * k.v + (psiDes - k.psi) * 2.5;
+  const yawDes = bend(o.kap) * k.v + (psiDes - k.psi) * 2.5;
   const v = Math.max(k.v, 1);
   const lim = aLatMax(o, tune, Math.sign(yawDes) || 1);
   const sGeo = Math.atan(yawDes * 1.15 / v) / 0.5, sGrip = yawDes * v / (lim * STEER_OVER);
@@ -229,12 +285,12 @@ export function botControl(k, tr, tune, o, o2, dt = 0) {
   let brake = 0, minV = 99;
   for (let j = 5; j <= 75; j += 5) {
     sample(tr, k.s + j, o2);
-    const ak = Math.max(Math.abs(o2.kap), 0.002);
+    const ak = Math.max(Math.abs(bend(o2.kap)), 0.002);
     const vmax = Math.sqrt(aLatMax(o2, tune, Math.sign(o2.kap) || 1) * skill / ak);
     if (vmax < minV) minV = vmax;
     if (k.v * k.v > vmax * vmax + 2 * 7 * tune.brake * 0.8 * j) brake = 1;
   }
-  const ak0 = Math.max(Math.abs(o.kap), 0.002);
+  const ak0 = Math.max(Math.abs(bend(o.kap)), 0.002);
   const vNow = Math.sqrt(aLatMax(o, tune, Math.sign(o.kap) || 1) * skill / ak0);
   if (k.v > vNow * 1.02) brake = 1;
   k.brake = brake;
@@ -258,7 +314,17 @@ export function applyInput(k, input, dt) {
 
 // Bots take the first ids (front of the grid), humans the last ones (back of the grid)
 // shuffle: random grid order (players and bots mixed). abreast: karts per row (2 normally; 4 for a drag-race start).
-export function createRace(tr, tune, botCount, { humans = 1, seed = (Math.random() * 4294967296) >>> 0, shuffle = false, abreast = tr?.abreast || 2 } = {}) {
+// Lanes mode: every kart gets its own lane (the track must be built for that many lanes), staggered like athletics
+// so that every lane is the same length from its start to the finish line.
+export function laneStarts(tr, n, front = 32) {
+  const fin = finishS(tr), iF = Math.round(fin / DS), hw = tr.halfW, out = [];
+  const centres = Array.from({ length: n }, (_, i) => -hw + LANE_W * (i + 0.5));
+  const lenFrom = (c) => { const a = new Float64Array(iF + 1); for (let i = iF - 1; i >= 0; i--) a[i] = a[i + 1] + (1 - tr.kap[i] * c) * DS; return a; };
+  const tables = centres.map(lenFrom), i0 = Math.round(front / DS), target = Math.min(...tables.map((t) => t[i0]));
+  for (let l = 0; l < n; l++) { let i = i0; while (i < iF && tables[l][i] > target) i++; out.push({ c: centres[l], s: i * DS }); }
+  return out;
+}
+export function createRace(tr, tune, botCount, { humans = 1, seed = (Math.random() * 4294967296) >>> 0, shuffle = false, abreast = tr?.abreast || 2, lanes = false } = {}) {
   const rng = makeRng(seed);
   const total = humans + botCount; const karts = [];
   const hw = tr?.halfW || HALF_W, cols = Math.max(1, Math.min(abreast, Math.floor((2 * hw - 0.5) / 1.9)));
@@ -272,7 +338,8 @@ export function createRace(tr, tune, botCount, { humans = 1, seed = (Math.random
     const k = makeKart(i, 32 - row * (cols > 2 ? 6 : 4.5), d, isBot, isBot ? tune.skill * (0.92 + rng() * 0.1) : 1, rng);
     karts.push(k);
   }
-  return { karts, seed, tick: 0, time: -3, started: false, order: [] };
+  if (lanes) { const L = laneStarts(tr, total); karts.forEach((k, i) => { const l = L[slot[i]]; Object.assign(k, { s: l.s, d: l.c, laneC: l.c, laneW: LANE_W, offset: 0 }); }); }
+  return { karts, seed, tick: 0, time: -3, started: false, order: [], lanes: !!lanes };
 }
 
 // Ghost and fall timers for one tick. Returns true if the kart was down on this tick.
@@ -283,7 +350,7 @@ function tickStatus(k, dt, tr) {
   if (k.oil > 0) k.oil = Math.max(0, k.oil - dt);
   if (!(k.fallen > 0)) return false;
   k.fallen -= dt; k.v *= Math.exp(-dt * 3); k.steer = 0; k.brake = 0; k.tuck = 0; k.h = 0; k.vy = 0;
-  if (k.fallen <= 0) { k.fallen = 0; k.psi = 0; k.v = 2; k.ghost = GHOST_TIME; const m = Math.min(2.8, (tr?.halfW || HALF_W) - 0.9); k.d = Math.max(-m, Math.min(m, k.d)); }
+  if (k.fallen <= 0) { k.fallen = 0; k.psi = 0; k.v = 2; k.ghost = GHOST_TIME; const c = k.laneC ?? 0, m = k.laneC != null ? k.laneW / 2 - 0.6 : Math.min(2.8, (tr?.halfW || HALF_W) - 0.9); k.d = Math.max(c - m, Math.min(c + m, k.d)); }
   return true;
 }
 // After the line a kart brakes to a stop by itself
@@ -294,7 +361,7 @@ function coast(k) { k.brake = 1; k.tuck = 0; k.steer *= 0.9; }
 // input null: somebody else's kart, whose controls we cannot see: it keeps the steer, brake and tuck it has.
 export function predictKart(k, tr, tune, dt, input, o) {
   k.wallHit *= Math.exp(-dt * 6);
-  const over = k.finished || k.s >= tr.len - FINISH_PAD;
+  const over = k.finished || k.s >= finishS(tr);
   if (!over && input) applyInput(k, input, dt);
   if (!tickStatus(k, dt, tr) && over) coast(k);
   if (k.fallen > 0) { k.s += k.v * dt; return; }
@@ -324,7 +391,7 @@ export function stepRace(race, tr, tune, dt, inputs) {
     if (k.isBot) botControl(k, tr, tune, SO, SO2, dt);
   }
   for (const k of K) {
-    k.slip = 0;
+    k.slip = 0; if (race.lanes) continue; // lanes mode: no slipstream
     for (const q of K) {
       if (q === k || q.ghost > 0 || q.fallen > 0 || k.ghost > 0) continue;
       const gap = q.s - k.s;
@@ -335,7 +402,7 @@ export function stepRace(race, tr, tune, dt, inputs) {
     if (k.fallen > 0) { k.s += k.v * dt; continue; }
     stepKart(k, tr, tune, dt, SO);
   }
-  for (let i = 0; i < K.length; i++) for (let j = i + 1; j < K.length; j++) {
+  for (let i = 0; i < (race.lanes ? 0 : K.length); i++) for (let j = i + 1; j < K.length; j++) {
     const a = K[i], b = K[j]; if (a.ghost > 0 || b.ghost > 0 || a.fallen > 0 || b.fallen > 0 || Math.abs(a.h - b.h) > 0.6) continue; // one flying over the other: no bump
     const ds = b.s - a.s, dd = b.d - a.d;
     if (Math.abs(ds) < 1.7 && Math.abs(dd) < 1.0) {
@@ -363,7 +430,7 @@ export function stepRace(race, tr, tune, dt, inputs) {
     }
   }
   for (const k of K) {
-    if (!k.finished && k.s >= tr.len - FINISH_PAD) { k.finished = true; k.finishTime = race.time; race.order.push(k); }
+    if (!k.finished && k.s >= finishS(tr)) { k.finished = true; k.finishTime = race.time; race.order.push(k); }
   }
 }
 

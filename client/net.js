@@ -1,5 +1,5 @@
 // Connection to the game server: time sync, prediction and interpolation. No DOM here, so tests run it in Node.
-import { trackFor, createRace, makeKart, unpackKart, predictKart } from '../shared/core.js';
+import { trackFor, createRace, makeKart, unpackKart, predictKart, LANE_W } from '../shared/core.js';
 import { C2S, S2C, TICK_HZ, SNAP_EVERY, COUNTDOWN_MS, INPUT_RESEND, msg, parse, clockNow, tickTime, packInput, unpackInput } from '../shared/protocol.js';
 
 const PING_MS = 2000, PING_SAMPLES = 5, FIRST_PING_GAP = 150;
@@ -220,11 +220,13 @@ export class OnlineRace {
     this.link = link; this.startAt = start.startAt; this.tune = start.tune; this.results = null;
     const bots = start.karts.filter((r) => r.bot).length;
     this.race = createRace(null, start.tune, bots, { humans: start.karts.length - bots, seed: 1 }); // same grid as the server
-    for (const r of start.karts) Object.assign(this.race.karts[r.id], { name: r.name, color: r.color }, Number.isFinite(r.s) ? { s: r.s, d: r.d } : {}); // the server's grid
+    for (const r of start.karts) Object.assign(this.race.karts[r.id], { name: r.name, color: r.color }, Number.isFinite(r.s) ? { s: r.s, d: r.d } : {}, r.lane != null ? { laneC: r.lane, laneW: LANE_W } : {}); // the server's grid (and lanes)
     this.myId = start.karts.find((r) => r.pid === me).id;
     this.interp = new Interpolator();
-    this.trackId = Number.isInteger(start.track) ? start.track : 0; this.narrow = !!start.narrow; this.tr = trackFor(this.trackId, this.narrow);
-    this.own = new Predictor(makeKart(this.myId, this.race.karts[this.myId].s, this.race.karts[this.myId].d, false, 1), this.tune, this.tr);
+    this.trackId = Number.isInteger(start.track) ? start.track : 0; this.narrow = !!start.narrow; this.lanes = start.lanes | 0; this.tr = trackFor(this.trackId, { narrow: this.narrow, lanes: this.lanes });
+    const mine = this.race.karts[this.myId], pk = makeKart(this.myId, mine.s, mine.d, false, 1);
+    if (mine.laneC != null) Object.assign(pk, { laneC: mine.laneC, laneW: mine.laneW }); // our own lane walls, as the server has them
+    this.own = new Predictor(pk, this.tune, this.tr);
     this.ex = new Extrapolator(this.race, this.myId, this.tune, { track: this.tr });
     this.others = 'ahead'; // 'ahead': other karts carried on to your kart's moment; 'behind': drawn from old snapshots (v1.6)
     this.pendingSnap = null;

@@ -85,7 +85,7 @@ export function initLobby({ getTune, onOpen, onRace }) {
     });
     if (!room) return;
     $('lRoomCode').textContent = room.code;
-    $('lCount').textContent = `Racers ${room.players.length}/8 · bots ${room.settings.bots} · ${TRACKS[room.settings.track || 0].name}${room.settings.narrow ? ' (narrow)' : ''}${room.settings.mode === 'balloon' ? ' · water balloons' : room.settings.mode === 'oil' ? ` · oil ×${room.settings.oils || 3}` : ''}${room.settings.boosts ? ` · ${room.settings.boosts} boosts` : ''}`;
+    $('lCount').textContent = `Racers ${room.players.length}/8 · bots ${room.settings.bots} · ${TRACKS[room.settings.track || 0].name}${room.settings.lanes ? ' (lanes)' : room.settings.narrow ? ' (narrow)' : ''}${room.settings.mode === 'balloon' ? ' · water balloons' : room.settings.mode === 'oil' ? ` · oil ×${room.settings.oils || 3}` : ''}${room.settings.boosts ? ` · ${room.settings.boosts} boosts` : ''}`;
     $('lList').replaceChildren(...room.players.map((p) => {
       const li = document.createElement('li');
       const dot = document.createElement('i'); dot.style.background = COLORS[p.color];
@@ -100,9 +100,10 @@ export function initLobby({ getTune, onOpen, onRace }) {
     $('lBoost').value = room.settings.boosts || 0; $('lBoostN').textContent = room.settings.boosts || 0; $('lBoost').disabled = !host;
     const tid = room.settings.track || 0; if (lobbyTrack !== tid) { lobbyTrack = tid; drawPreview($('pvLobby'), tid); $('pvLobbyInfo').textContent = trackFacts(tid); }
     [...$('lTrack').children].forEach((b) => { b.setAttribute('aria-pressed', String(+b.dataset.track === (room.settings.track || 0))); b.disabled = !host; });
-    $('lOilRow').hidden = room.settings.mode !== 'oil'; $('lOil').value = room.settings.oils || 3; $('lOilN').textContent = room.settings.oils || 3; $('lOil').disabled = !host;
-    [...$('lRoad').children].forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.narrow === (room.settings.narrow ? '1' : '0'))); b.disabled = !host; });
-    [...$('lMode').children].forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.mode === (room.settings.mode || 'basic'))); b.disabled = !host; });
+    $('lOilRow').hidden = room.settings.mode !== 'oil' || room.settings.lanes; $('lOil').value = room.settings.oils || 3; $('lOilN').textContent = room.settings.oils || 3; $('lOil').disabled = !host;
+    const road = room.settings.lanes ? 'lanes' : room.settings.narrow ? 'narrow' : 'normal';
+    [...$('lRoad').children].forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.road === road)); b.disabled = !host; });
+    [...$('lMode').children].forEach((b) => { b.setAttribute('aria-pressed', String(room.settings.lanes ? b.dataset.mode === 'basic' : b.dataset.mode === (room.settings.mode || 'basic'))); b.disabled = !host || room.settings.lanes; }); // lanes: no contact, so basic only
     $('lHostNote').hidden = host;
     $('lStart').hidden = !host; $('lReady').hidden = host;
     $('lReady').textContent = mine?.ready ? 'Not ready' : "I'm ready";
@@ -135,7 +136,7 @@ export function initLobby({ getTune, onOpen, onRace }) {
   const settings = (data) => net.send(C2S.SETTINGS, { ...data, tune: getTune() });
   $('lBots').addEventListener('input', (e) => { $('lBotN').textContent = e.target.value; settings({ bots: +e.target.value }); });
   $('lRule').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { say(); settings({ deviceRule: b.dataset.rule }); } });
-  $('lRoad').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) settings({ narrow: b.dataset.narrow === '1' }); });
+  $('lRoad').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) settings({ narrow: b.dataset.road === 'narrow', lanes: b.dataset.road === 'lanes' }); });
   $('lOil').addEventListener('input', (e) => { $('lOilN').textContent = e.target.value; settings({ oils: +e.target.value }); });
   $('lBoost').addEventListener('input', (e) => { $('lBoostN').textContent = e.target.value; settings({ boosts: +e.target.value }); });
   $('lTrack').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { say(); settings({ track: +b.dataset.track }); } });

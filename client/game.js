@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { HALF_W, FINISH_PAD, FALL_TIME, TUNE_DEFAULT, trackFor, sample, worldPos, createRace, stepRace, standings } from '../shared/core.js';
+import { HALF_W, FINISH_PAD, FALL_TIME, TUNE_DEFAULT, LANE_W, LAND_W, RAMP_L, RAMP_H, finishS, laneStarts, trackFor, sample, worldPos, createRace, stepRace, standings } from '../shared/core.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { COLORS, AIM_MAX } from '../shared/protocol.js';
 import { BALLOON_SPEED } from '../shared/balloons.js';
@@ -115,20 +115,53 @@ function clearWorld() {
   for (const t of worldTex) t.dispose();
   worldMats = []; worldTex = [];
 }
+const DSTEP = 1; // track sample spacing (core DS)
+// a low concrete divider between two lanes, from the start to s1
+function divider(d, s1, mat) {
+  const pos = [], idx = []; const p = new THREE.Vector3(); let row = 0;
+  for (let s = 0; ; s += 2) {
+    const ss = Math.min(s, s1); sample(tr, ss, O); worldPos(O, d, p); pos.push(p.x, p.y - 0.05, p.z, p.x, p.y + 0.4, p.z);
+    if (row > 0) { const a = (row - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } row++; if (ss >= s1) break;
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, wlam({ color: mat.color, side: THREE.DoubleSide })); m.castShadow = true; world.add(m);
+}
+// a finish ramp: a yellow wedge, turned the way it throws you
+const rampM = new THREE.Matrix4(), rX = new THREE.Vector3(), rY = new THREE.Vector3(), rZ = new THREE.Vector3();
+function ramp(r) {
+  const shape = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(RAMP_L, 0), new THREE.Vector2(RAMP_L, RAMP_H)]);
+  const g = new THREE.ExtrudeGeometry(shape, { depth: r.w * 2, bevelEnabled: false });
+  g.rotateY(Math.PI / 2); g.translate(-r.w, 0, RAMP_L / 2); // forward is -z, centred
+  const m = new THREE.Mesh(g, [wlam({ color: '#f2c200' }), wlam({ color: '#1d1d1d' })]); m.castShadow = true; m.receiveShadow = true;
+  sample(tr, (r.s0 + r.s1) / 2, O); worldPos(O, r.d, m.position);
+  const cb = Math.cos(O.bank), sb = Math.sin(O.bank);
+  vT.set(O.tx, -O.grade, O.tz).normalize(); vR.set(-O.tz * cb, -sb, O.tx * cb).normalize(); vN.crossVectors(vR, vT).normalize();
+  rZ.copy(vT).multiplyScalar(-Math.cos(r.yaw)).addScaledVector(vR, -Math.sin(r.yaw)); rY.copy(vN); rX.crossVectors(rY, rZ).normalize();
+  rampM.makeBasis(rX, rY, rZ); m.quaternion.setFromRotationMatrix(rampM); world.add(m);
+}
 function buildWorld() {
   clearWorld();
-  L = tr.len; FIN = L - FINISH_PAD;
+  L = tr.len; FIN = finishS(tr); const OPEN = tr.ramps.length ? FIN + 3 : L; // past the line the barriers stop over the landing area
   strip(0, L, -tr.halfW, tr.halfW, 0, 1 / 8, wlam({ map: roadTex }));
-  strip(0, L, -tr.halfW, -tr.halfW + 0.6, 0.015, 1 / 1.2, wlam({ map: kerbTex }));
-  strip(0, L, tr.halfW - 0.6, tr.halfW, 0.015, 1 / 1.2, wlam({ map: kerbTex }));
-  strip(36, 37.2, -tr.halfW, tr.halfW, 0.02, 1, wlam({ color: '#ffffff' }), 1);
+  strip(0, OPEN, -tr.halfW, -tr.halfW + 0.6, 0.015, 1 / 1.2, wlam({ map: kerbTex }));
+  strip(0, OPEN, tr.halfW - 0.6, tr.halfW, 0.015, 1 / 1.2, wlam({ map: kerbTex }));
+  if (tr.lanes) { // lanes: a start mark in every lane (staggered), and a low divider between lanes up to the finish
+    const lineM = wlam({ color: '#ffffff' }), divM = wlam({ color: '#d8d4cc' });
+    for (const l of laneStarts(tr, tr.lanes)) strip(l.s + 1.2, l.s + 2.2, l.c - LANE_W / 2 + 0.1, l.c + LANE_W / 2 - 0.1, 0.02, 1, lineM, 1);
+    const capM = wlam({ map: kerbTex });
+    for (let i = 1; i < tr.lanes; i++) { const d = -tr.halfW + LANE_W * i; divider(d - 0.12, FIN, divM); divider(d + 0.12, FIN, divM); strip(0, FIN, d - 0.12, d + 0.12, 0.4, 1 / 1.2, capM, 2); } // striped top, easy to see
+  } else strip(36, 37.2, -tr.halfW, tr.halfW, 0.02, 1, wlam({ color: '#ffffff' }), 1);
+  if (tr.ramps.length) { // the landing area, level with the run-off, and the finish ramps
+    strip(OPEN, L, -LAND_W - 2, -tr.halfW, -0.02, 1 / 8, wlam({ color: '#9a8a62' }), 3); strip(OPEN, L, tr.halfW, LAND_W + 2, -0.02, 1 / 8, wlam({ color: '#9a8a62' }), 3);
+    for (const r of tr.ramps) ramp(r);
+  }
   const finM = wlam({ map: checkTex }); checkTex.repeat.set(1, 1);
   strip(FIN, FIN + 2, -tr.halfW, tr.halfW, 0.02, 0.5, finM, 2);
   for (const j of tr.jumps) strip(j - 1.2, j, -tr.halfW, tr.halfW, 0.03, 1 / 1.2, wlam({ map: kerbTex }), 0.6); // striped lip on each jump
   
   function wall(side) {
     const pos = [], uv = [], idx = []; const p = new THREE.Vector3(); let row = 0;
-    for (let s = 0; s <= L; s += 2) {
+    for (let s = 0; s <= OPEN; s += 2) {
       sample(tr, s, O); worldPos(O, side * (tr.halfW + 0.05), p);
       const u = -side * s / 10;
       pos.push(p.x, p.y - 1.5, p.z, p.x, p.y + 0.9, p.z); uv.push(u, 0, u, 1);
@@ -164,8 +197,9 @@ function buildWorld() {
   minX -= 140; maxX += 140; minZ -= 140; maxZ += 140;
   function groundAt(x, z) {
     let bd = 1e9, by = 0;
-    for (let i = 0; i < tr.n; i += 3) { const dx = tr.px[i] - x, dz = tr.pz[i] - z, d = dx * dx + dz * dz; if (d < bd) { bd = d; by = tr.py[i]; } }
+    let bi = 0; for (let i = 0; i < tr.n; i += 3) { const dx = tr.px[i] - x, dz = tr.pz[i] - z, d = dx * dx + dz * dz; if (d < bd) { bd = d; by = tr.py[i]; bi = i; } }
     const d = Math.sqrt(bd);
+    if (tr.ramps.length && bi * DSTEP > FIN && d < LAND_W + 4) return { d: 0, y: by - 0.4 }; // under the landing area
     const rise = Math.max(0, d - tr.halfW - 4) * 0.22;
     return { d, y: by - 2 + Math.min(rise, 30) + Math.sin(x * 0.05) * Math.cos(z * 0.04) * Math.min(1, rise / 4) * 3 };
   }
@@ -205,7 +239,7 @@ function buildTrackside(groundAt) {
   const quality = S.quality === 'low' ? 0.4 : S.quality === 'medium' ? 0.7 : 1;
   // 1. padding on the outside of every sharp corner, in red, white and blue
   const bags = instanced(SIDE.bag, '#ffffff', 420); const pal = ['#d8342b', '#f2f2f2', '#2f64b8']; let nb = 0;
-  for (let s = 60; s < tr.len - 70 && nb < 420; s += 1.8) {
+  for (let s = 60; s < FIN - 20 && nb < 420; s += 1.8) {
     sample(tr, s, o); if (Math.abs(o.kap) < 0.03) continue;
     const side = -Math.sign(o.kap); worldPos(o, side * (tr.halfW - 0.2), p); p.y += 0.4;
     sc.set(1, 1, 1); m.compose(p, yaw(o.tx, o.tz), sc); bags.setMatrixAt(nb, m); bags.setColorAt(nb, col.set(pal[Math.floor(s / 1.8) % 3])); nb++;
@@ -213,7 +247,7 @@ function buildTrackside(groundAt) {
   bags.count = nb; bags.instanceMatrix.needsUpdate = true; if (bags.instanceColor) bags.instanceColor.needsUpdate = true;
   // 2. a yellow arrow board before each run of corners, on the outside of the bend
   let lastWarn = -999, inCorner = false;
-  for (let s = 80; s < tr.len - 80; s += 3) {
+  for (let s = 80; s < FIN - 30; s += 3) {
     sample(tr, s, o); const hard = Math.abs(o.kap) > 0.04;
     if (hard && !inCorner && s - lastWarn > 90) {
       const at = Math.max(50, s - 38); sample(tr, at, o); worldPos(o, -Math.sign(trackKapAt(s)) * (tr.halfW + 0.9), p);
@@ -231,7 +265,7 @@ function buildTrackside(groundAt) {
     mk(new THREE.BoxGeometry(w, h, d), hutM, 0, h / 2, 0); mk(new THREE.BoxGeometry(w + 0.6, 0.25, d + 0.6), roofM, 0, h + 0.12, 0);
     const win = mk(new THREE.BoxGeometry(w * 0.6, h * 0.35, 0.05), glassM, 0, h * 0.62, side > 0 ? -d / 2 - 0.03 : d / 2 + 0.03); void win;
   };
-  hut(30, -1, 5, 3, 4); hut(tr.len - FINISH_PAD + 6, 1, 4, 5.5, 4);
+  hut(30, -1, 5, 3, 4); hut(FIN - 16, 1, 4, 5.5, 4);
   // 4. rocks near the track
   const rocks = instanced(SIDE.rock, '#8c8a84', Math.round(150 * quality)); let nr = 0;
   for (let t = 0; t < 1200 && nr < Math.round(150 * quality); t++) {
@@ -251,8 +285,8 @@ function buildTrackside(groundAt) {
       m.compose(p.set(p.x, g + 0.62, p.z), q, sc); heads.setMatrixAt(np, m); np++;
     }
   };
-  crowd(10, 70, Math.round(14 * quality), 2.5, 9); crowd(tr.len - FINISH_PAD - 10, tr.len - FINISH_PAD + 35, Math.round(26 * quality), 2.5, 9);
-  for (let s = 100, left = 6; s < tr.len - 100 && left; s += 6) { sample(tr, s, o); if (Math.abs(o.kap) > 0.05 && Math.random() < 0.3) { crowd(s - 4, s + 4, Math.round(4 * quality), 3, 8); left--; } }
+  crowd(10, 70, Math.round(14 * quality), 2.5, 9); crowd(FIN - 45, FIN - 3, Math.round(26 * quality), 2.5, 9);
+  for (let s = 100, left = 6; s < FIN - 50 && left; s += 6) { sample(tr, s, o); if (Math.abs(o.kap) > 0.05 && Math.random() < 0.3) { crowd(s - 4, s + 4, Math.round(4 * quality), 3, 8); left--; } }
   bodies.count = heads.count = np; for (const mesh of [bodies, heads]) { mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; }
 }
 function trackKapAt(s) { const o = {}; sample(tr, s, o); return o.kap; }
@@ -398,12 +432,12 @@ function showRace(mode) {
 }
 function newRace() {
   online = null; setTrack(Number(S.track) || 0); splits = new Map();
-  race = createRace(tr, S.tune, S.tune.bots, { shuffle: true });
+  race = createRace(tr, S.tune, S.tune.bots, { shuffle: true, lanes: S.road === 'lanes' });
   player = race.karts[race.karts.length - 1]; // the human is the last kart; its grid slot is random
   showRace('race');
 }
 function onlineRace(o) {
-  online = o; splits = new Map(); setTrack(o.trackId || 0, o.narrow); race = o.race; player = race.karts[o.myId]; o.others = S.others === 'behind' ? 'behind' : 'ahead';
+  online = o; splits = new Map(); setTrack(o.trackId || 0, { narrow: o.narrow, lanes: o.lanes }); race = o.race; player = race.karts[o.myId]; o.others = S.others === 'behind' ? 'behind' : 'ahead';
   for (const k in keys) keys[k] = false;
   showRace('online');
 }
@@ -585,8 +619,9 @@ let mmPts = []; function buildMini() { mmPts = []; const sx = maxX - minX - 280,
   const ox = (minX + 140), oz = (minZ + 140);
   for (let i = 0; i < tr.n; i += 6) mmPts.push([20 + (tr.px[i] - ox) * sc, 20 + (tr.pz[i] - oz) * sc]);
   mini.mm = { sc, ox, oz }; }
-function setTrack(id, narrow = S.road === 'narrow') {
-  const t = trackFor(id, narrow); if (t === tr) return;
+const roadOpt = () => (S.road === 'lanes' ? { lanes: S.tune.bots + 1 } : { narrow: S.road === 'narrow' }); // solo: one lane per racer
+function setTrack(id, opt = roadOpt()) {
+  const t = trackFor(id, opt); if (t === tr) return;
   tr = t; buildWorld(); buildMini();
 }
 function trackText() { $('menuTrack').textContent = `Physics test · ${TRACKS[tr.id].name}`; $('menuBlurb').textContent = TRACKS[tr.id].name; $('pvMenuInfo').textContent = trackFacts(tr.id); drawPreview($('pvMenu'), tr.id); }

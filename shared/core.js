@@ -328,7 +328,7 @@ export function laneStarts(tr, n, front = 32) {
   for (let l = 0; l < n; l++) { let i = i0; while (i < iF && tables[l][i] > target) i++; out.push({ c: centres[l], s: i * DS }); }
   return out;
 }
-export function createRace(tr, tune, botCount, { humans = 1, seed = (Math.random() * 4294967296) >>> 0, shuffle = false, abreast = tr?.abreast || 2, lanes = false } = {}) {
+export function createRace(tr, tune, botCount, { humans = 1, seed = (Math.random() * 4294967296) >>> 0, shuffle = false, abreast = tr?.abreast || 2, lanes = false, ghost = false } = {}) {
   const rng = makeRng(seed);
   const total = humans + botCount; const karts = [];
   const hw = tr?.halfW || HALF_W, cols = Math.max(1, Math.min(abreast, Math.floor((2 * hw - 0.5) / 1.9)));
@@ -343,7 +343,7 @@ export function createRace(tr, tune, botCount, { humans = 1, seed = (Math.random
     karts.push(k);
   }
   if (lanes) { const L = laneStarts(tr, total); karts.forEach((k, i) => { const l = L[slot[i]]; Object.assign(k, { s: l.s, d: l.c, laneC: l.c, laneW: LANE_W, offset: 0 }); }); }
-  return { karts, seed, tick: 0, time: -3, started: false, order: [], lanes: !!lanes };
+  return { karts, seed, tick: 0, time: -3, started: false, order: [], lanes: !!lanes, ghost: !!ghost }; // ghost: karts pass through each other
 }
 
 // Ghost and fall timers for one tick. Returns true if the kart was down on this tick.
@@ -406,7 +406,7 @@ export function stepRace(race, tr, tune, dt, inputs) {
     if (k.fallen > 0) { k.s += k.v * dt; continue; }
     stepKart(k, tr, tune, dt, SO);
   }
-  for (let i = 0; i < (race.lanes ? 0 : K.length); i++) for (let j = i + 1; j < K.length; j++) {
+  for (let i = 0; i < (race.lanes || race.ghost ? 0 : K.length); i++) for (let j = i + 1; j < K.length; j++) {
     const a = K[i], b = K[j]; if (a.ghost > 0 || b.ghost > 0 || a.fallen > 0 || b.fallen > 0 || Math.abs(a.h - b.h) > 0.6) continue; // one flying over the other: no bump
     const ds = b.s - a.s, dd = b.d - a.d;
     if (Math.abs(ds) < 1.7 && Math.abs(dd) < 1.0) {

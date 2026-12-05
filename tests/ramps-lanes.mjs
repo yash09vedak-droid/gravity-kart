@@ -83,3 +83,26 @@ test('lanes online: the host turns it on, balloons and oil are off, every client
   for (const r of start.karts) assert.equal(r.lane, run.race.karts[r.id].laneC);
   run.stop();
 });
+
+test('ghost mode: karts drive through each other (no bumps) but still slipstream; off by default', () => {
+  const tr = trackFor(0);
+  const crash = (ghost) => {
+    const race = createRace(tr, T, 0, { humans: 2, seed: 1, ghost }); race.started = true; race.time = 1;
+    Object.assign(race.karts[0], { s: 96, d: 0, v: 20, psi: 0 }); Object.assign(race.karts[1], { s: 100, d: 0.3, v: 12, psi: 0 });
+    let bump = 0, slip = 0; const idle = { steer: 0, brake: 0, tuck: 0, assist: true };
+    for (let n = 0; n < 150; n++) { stepRace(race, tr, T, H, new Map([[0, idle], [1, idle]])); bump += race.karts[0].bump + race.karts[1].bump; slip += race.karts[0].slip; }
+    return { bump, slip, passed: race.karts[0].s > race.karts[1].s };
+  };
+  const solid = crash(false), ghost = crash(true);
+  assert.ok(solid.bump > 0, 'normally they bump');
+  assert.equal(ghost.bump, 0); assert.ok(ghost.passed, 'the faster kart drives straight through');
+  assert.ok(ghost.slip > 0, 'slipstream still works');
+});
+
+test('ghost mode online: host setting reaches the race and the clients', () => {
+  const host = { id: 1, name: 'H', color: 0, device: 'pc', send() {} };
+  const room = new Room('ABCD'); room.add(host); room.setSettings(host, { ghost: true }); assert.equal(room.settings.ghost, true);
+  let start; host.send = (m) => { const e = JSON.parse(m); if (e.t === 'start') start = e; };
+  const run = new RaceRun({ players: [host], bots: 3, tune: T, now: () => 0, seed: 2, ghost: true });
+  run.begin(); assert.equal(start.ghost, true); assert.equal(run.race.ghost, true); run.stop();
+});

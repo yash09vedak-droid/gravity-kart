@@ -223,7 +223,7 @@ export class OnlineRace {
     for (const r of start.karts) Object.assign(this.race.karts[r.id], { name: r.name, color: r.color }, Number.isFinite(r.s) ? { s: r.s, d: r.d } : {}, r.lane != null ? { laneC: r.lane, laneW: LANE_W } : {}); // the server's grid (and lanes)
     this.myId = start.karts.find((r) => r.pid === me).id;
     this.interp = new Interpolator();
-    this.trackId = Number.isInteger(start.track) ? start.track : 0; this.narrow = !!start.narrow; this.lanes = start.lanes | 0; this.tr = trackFor(this.trackId, { narrow: this.narrow, lanes: this.lanes });
+    this.trackId = Number.isInteger(start.track) ? start.track : 0; this.narrow = !!start.narrow; this.lanes = start.lanes | 0; this.race.ghost = !!start.ghost; this.tr = trackFor(this.trackId, { narrow: this.narrow, lanes: this.lanes });
     const mine = this.race.karts[this.myId], pk = makeKart(this.myId, mine.s, mine.d, false, 1);
     if (mine.laneC != null) Object.assign(pk, { laneC: mine.laneC, laneW: mine.laneW }); // our own lane walls, as the server has them
     this.own = new Predictor(pk, this.tune, this.tr);

@@ -88,6 +88,14 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
 #tools .btn{min-height:38px;padding:0 10px;background:var(--glass);font-size:14px}
 #tune{right:12px;top:60px;width:min(300px,calc(100% - 24px));display:none;gap:10px;flex-direction:column;max-height:calc(100% - 80px);overflow:auto}
 #res{left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,calc(100% - 32px));display:none;flex-direction:column;gap:12px}
+#replay{position:fixed;z-index:7;left:50%;bottom:12px;transform:translateX(-50%);width:min(760px,96vw);display:none;flex-direction:column;gap:8px;background:var(--glass);border-radius:14px;padding:12px 14px;backdrop-filter:blur(6px);color:#fff}
+#replay .row2{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#replay .seg button,#replay>.row2>button{min-height:40px}
+#rpBar{width:100%}
+#rpTime{font-weight:700;font-variant-numeric:tabular-nums}
+#rpHint{font-size:13px;opacity:.75}
+#rpTags div{position:fixed;z-index:4;transform:translate(-50%,-100%);background:rgba(0,0,0,.6);color:#fff;font:700 13px Barlow,sans-serif;padding:3px 8px;border-radius:8px;white-space:nowrap;pointer-events:none}
+#rpTags div.me{background:var(--y);color:#111}
 #podium{display:none;align-items:flex-end;justify-content:center;gap:6px;height:128px}
 .pod{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;flex:1;max-width:110px;font-weight:700;font-size:14px}
 .pod span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -140,7 +148,8 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
   <p class="sub">No engine. Only the slope, your brake and your line. Race the bots down a banked concrete track. Only the brake slows you down, and the shortest line is the fastest. Count your overtakes, and don't fall.</p>
   <div class="row"><span class="lbl">Track: <b id="menuBlurb"></b></span>
     <div class="seg" data-k="track"><button data-v="0">Hillside</button><button data-v="1">Long Haul</button><button data-v="2">Razor</button><button data-v="3">Straight Drop</button><button data-v="4">Slalom</button><button data-v="5">Hillside 3x</button></div>
-    <div class="seg" data-k="road" style="margin-top:6px"><button data-v="normal">Normal road</button><button data-v="narrow">Narrow road</button><button data-v="lanes">Lanes</button></div></div>
+    <div class="seg" data-k="road" style="margin-top:6px"><button data-v="normal">Normal road</button><button data-v="narrow">Narrow road</button><button data-v="lanes">Lanes</button></div>
+    <div class="seg" data-k="ghost" style="margin-top:6px"><button data-v="off">Karts collide</button><button data-v="on">Ghost karts (no collisions)</button></div></div>
   <canvas id="pvMenu" class="pv" width="360" height="190"></canvas><div id="pvMenuInfo" class="pvinfo"></div>
   <div class="row"><span class="lbl">Camera</span>
     <div class="seg" data-k="view"><button data-v="chase">Chase</button><button data-v="pov">Rider view</button></div></div>
@@ -185,7 +194,8 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
     <div class="row"><label class="lbl" for="lBoost">Boosts per racer: <b id="lBoostN">0</b> (0 = off)</label><input id="lBoost" type="range" min="0" max="10" step="1"></div>
     <div class="row"><span class="lbl">Track</span>
       <div class="seg" id="lTrack"><button data-track="0">Hillside</button><button data-track="1">Long Haul</button><button data-track="2">Razor</button><button data-track="3">Straight Drop</button><button data-track="4">Slalom</button><button data-track="5">Hillside 3x</button></div>
-      <div class="seg" id="lRoad" style="margin-top:6px"><button data-road="normal">Normal road</button><button data-road="narrow">Narrow road (5 m)</button><button data-road="lanes">Lanes (no contact)</button></div></div>
+      <div class="seg" id="lRoad" style="margin-top:6px"><button data-road="normal">Normal road</button><button data-road="narrow">Narrow road (5 m)</button><button data-road="lanes">Lanes (no contact)</button></div>
+      <div class="seg" id="lGhost" style="margin-top:6px"><button data-ghost="0">Karts collide</button><button data-ghost="1">Ghost karts (no collisions)</button></div></div>
     <canvas id="pvLobby" class="pv" width="360" height="190"></canvas><div id="pvLobbyInfo" class="pvinfo"></div>
     <div class="row"><span class="lbl">Race mode</span>
       <div class="seg" id="lMode"><button data-mode="basic">Basic</button><button data-mode="balloon">Water balloons 💦</button><button data-mode="oil">Oil slicks 🛢</button></div></div>
@@ -231,6 +241,21 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
 </div>
 
 <div id="confetti"></div>
+<div id="rpTags"></div>
+<div id="replay">
+  <div class="row2"><span id="rpTime"></span><span style="flex:1"></span><button class="btn" id="rpExit">Back to results</button></div>
+  <input id="rpBar" type="range" min="0" max="1000" step="1" aria-label="Replay timeline">
+  <div class="row2">
+    <button class="btn go" id="rpPlay" aria-label="Play or pause">⏸</button>
+    <div class="seg" id="rpSpeed"><button data-sp="0.1">0.1×</button><button data-sp="0.25">0.25×</button><button data-sp="0.5">0.5×</button><button data-sp="1">1×</button></div>
+    <div class="seg" id="rpHi"><button data-hi="start">Start</button><button data-hi="air">Big air</button><button data-hi="finish">Finish</button></div>
+  </div>
+  <div class="row2">
+    <div class="seg" id="rpCam"><button data-cam="finish">Finish line</button><button data-cam="follow">Follow</button></div>
+    <button class="btn" id="rpPrev" aria-label="Previous racer">◀</button><b id="rpWho"></b><button class="btn" id="rpNext" aria-label="Next racer">▶</button>
+  </div>
+  <div id="rpHint">Drag to turn the camera, scroll or pinch to zoom. Space pauses, arrows switch racer.</div>
+</div>
 <div id="res" class="panel">
   <h1 style="font-size:30px">Results</h1>
   <div class="kerb"></div>
@@ -238,6 +263,7 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
   <p id="photo" class="sub" style="font:400 17px Bungee,sans-serif;color:var(--y);text-align:center;margin:0"></p>
   <div id="podium"></div>
   <table id="resT"></table>
+  <button class="btn" id="rpOpen" hidden>🎬 Watch the replay</button>
   <div class="seg"><button class="btn go" id="again" style="flex:1">Race again</button><button class="btn" id="toMenu">Menu</button></div>
 </div>
 

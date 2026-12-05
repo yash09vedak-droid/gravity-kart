@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { HALF_W, FINISH_PAD, FALL_TIME, TUNE_DEFAULT, LANE_W, LAND_W, RAMP_L, RAMP_H, finishS, laneStarts, trackFor, sample, worldPos, createRace, stepRace, standings } from '../shared/core.js';
+import { HALF_W, FINISH_PAD, FALL_TIME, TUNE_DEFAULT, LANE_W, LAND_W, RAMP_L, RAMP_H, RAMP_AT, finishS, laneStarts, trackFor, sample, worldPos, createRace, stepRace, standings } from '../shared/core.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { COLORS, AIM_MAX } from '../shared/protocol.js';
 import { BALLOON_SPEED } from '../shared/balloons.js';
 import { TRACKS } from '../shared/tracks.js';
@@ -10,7 +11,7 @@ import { drawPreview, trackFacts } from './preview.js';
 try { await Promise.race([Promise.all([document.fonts.load('400 56px Bungee'), document.fonts.load('700 36px Barlow')]), new Promise((r) => setTimeout(r, 2500))]); } catch (e) {}
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-const DEF = { track: 0, road: 'normal', view: 'chase', quality: isTouch ? 'low' : 'high', assist: isTouch ? 'on' : 'off', others: 'ahead', tune: { ...TUNE_DEFAULT } };
+const DEF = { track: 0, road: 'normal', ghost: 'off', view: 'chase', quality: isTouch ? 'low' : 'high', assist: isTouch ? 'on' : 'off', others: 'ahead', tune: { ...TUNE_DEFAULT } };
 let S = DEF;
 try { const j = JSON.parse(localStorage.getItem('gk-settings') || 'null'); if (j) S = { ...DEF, ...j, tune: { ...TUNE_DEFAULT, ...(j.tune || {}) } }; } catch (e) {}
 const save = () => { try { localStorage.setItem('gk-settings', JSON.stringify(S)); } catch (e) {} };
@@ -24,14 +25,15 @@ const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isTouch, powerPreference: 'high-performance' });
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25; // filmic: richer colour, highlights that roll off instead of clipping
 const scene = new THREE.Scene();
-const SKY = new THREE.Color('#bcd5e2');
+const SKY = new THREE.Color('#cfdde4'); // the haze colour at the horizon
 scene.background = SKY;
-scene.fog = new THREE.Fog(SKY, 90, 420);
+scene.fog = new THREE.Fog(SKY, 70, 420);
 const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 1200);
-scene.add(new THREE.HemisphereLight('#cfe4ff', '#6d7a44', 1.05));
-const sun = new THREE.DirectionalLight('#ffe2b4', 1.75); // warmer, low-ish sun
-sun.position.set(60, 120, 40);
+scene.add(new THREE.HemisphereLight('#d6e8ff', '#7d6c4a', 1.15)); // blue sky above, warm bounce from the ground
+const sun = new THREE.DirectionalLight('#ffd9a8', 2.3); // warm late-afternoon sun
+sun.position.set(70, 95, 45);
 sun.shadow.mapSize.set(2048, 2048);
 const sc = sun.shadow.camera; sc.left = -60; sc.right = 60; sc.top = 60; sc.bottom = -60; sc.near = 1; sc.far = 320; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.06; // wider box, so its edge is out in the fog
 scene.add(sun); scene.add(sun.target);
@@ -80,6 +82,10 @@ const roadTex = tex(1024, 1024, (g, w, h) => {
   for (let pch = 0; pch < 2; pch++) { const x = Math.random() * (w - 220), y = Math.random() * (h - 160); g.fillStyle = 'rgba(120,116,110,.35)'; g.fillRect(x, y, 140 + Math.random() * 80, 90 + Math.random() * 70); } // repair patches
 }, true);
 roadTex.generateMipmaps = true; roadTex.minFilter = THREE.LinearMipmapLinearFilter;
+const grimeTex = tex(128, 128, (g, w, h) => { // darker at the kerb, fading towards the middle, a little blotchy
+  const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, 'rgba(70,62,50,.55)'); gr.addColorStop(1, 'rgba(70,62,50,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(60,52,42,${Math.random() * 0.25})`; g.beginPath(); g.arc(Math.random() * w * 0.6, Math.random() * h, 2 + Math.random() * 7, 0, 7); g.fill(); }
+}, true);
 const kerbTex = tex(32, 64, (g) => { g.fillStyle = '#f5c400'; g.fillRect(0, 0, 32, 32); g.fillStyle = '#161616'; g.fillRect(0, 32, 32, 32); }, true);
 const wallTex = tex(512, 256, (g) => {
   g.fillStyle = '#9a958c'; g.fillRect(0, 96, 512, 160);
@@ -156,6 +162,8 @@ function buildWorld() {
   strip(0, L, -tr.halfW, tr.halfW, 0, 1 / ROAD_TILE, wlam({ map: roadTex, bumpMap: roadTex, bumpScale: 0.6 }), 1); // 1 m steps: smooth slopes and banking
   strip(0, OPEN, -tr.halfW, -tr.halfW + 0.6, 0.015, 1 / 1.2, wlam({ map: kerbTex }), 1);
   strip(0, OPEN, tr.halfW - 0.6, tr.halfW, 0.015, 1 / 1.2, wlam({ map: kerbTex }), 1);
+  const grime = wlam({ map: grimeTex, transparent: true, depthWrite: false, side: THREE.DoubleSide }); // dust and rubber gather at the edges
+  strip(0, OPEN, -tr.halfW + 0.6, -tr.halfW + 1.8, 0.008, 1 / 6, grime, 2); strip(0, OPEN, tr.halfW - 0.6, tr.halfW - 1.8, 0.008, 1 / 6, grime, 2);
   if (tr.lanes) { // lanes: a start mark in every lane (staggered), and a low divider between lanes up to the finish
     const lineM = wlam({ color: '#ffffff' }), divM = wlam({ color: '#d8d4cc' });
     for (const l of laneStarts(tr, tr.lanes)) strip(l.s + 1.2, l.s + 2.2, l.c - LANE_W / 2 + 0.1, l.c + LANE_W / 2 - 0.1, 0.02, 1, lineM, 1);
@@ -216,10 +224,11 @@ function buildWorld() {
   }
   {
     const g = new THREE.PlaneGeometry(maxX - minX, maxZ - minZ, Math.min(170, Math.ceil((maxX - minX) / 8)), Math.min(170, Math.ceil((maxZ - minZ) / 8))); g.rotateX(-Math.PI / 2);
-    const pa = g.attributes.position; const cols = new Float32Array(pa.count * 3); const c1 = new THREE.Color('#6f8f45'), c2 = new THREE.Color('#8f8355'), c = new THREE.Color();
+    const pa = g.attributes.position; const cols = new Float32Array(pa.count * 3); const c1 = new THREE.Color('#5d8a37'), c2 = new THREE.Color('#9b8f57'), c3 = new THREE.Color('#3f6f2c'), c = new THREE.Color(); // meadow, dry grass, dark patches
     for (let i = 0; i < pa.count; i++) {
       const x = pa.getX(i) + (minX + maxX) / 2, z = pa.getZ(i) + (minZ + maxZ) / 2; const r = groundAt(x, z);
-      pa.setXYZ(i, x, r.y, z); c.copy(c1).lerp(c2, Math.min(1, Math.max(0, (r.d - 8) / 40)) * 0.5 + Math.random() * 0.15);
+      const patch = Math.sin(x * 0.013 + z * 0.007) * Math.cos(z * 0.011 - x * 0.004); // big soft patches, so the hills are not one flat colour
+      pa.setXYZ(i, x, r.y, z); c.copy(c1).lerp(c2, Math.min(1, Math.max(0, (r.d - 8) / 40)) * 0.45 + Math.max(0, patch) * 0.35 + Math.random() * 0.1).lerp(c3, Math.max(0, -patch) * 0.5);
       cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
     }
     g.setAttribute('color', new THREE.BufferAttribute(cols, 3)); g.computeVertexNormals();
@@ -370,7 +379,7 @@ function kartMesh(k, i, player) {
   const arms = [-1, 1].map((sx) => ({ arm: mesh(armGeo), shoulder: new THREE.Vector3(sx * 0.21, 0.4, -0.05), glove: { position: new THREE.Vector3(sx * 0.36, 0.03, 0.02) } }));
   const lever = new THREE.Mesh(geo.lever, lam({ color: '#888' })); lever.position.set(0.3, 0.02, -0.07); lever.rotation.y = 0.25; bar.add(lever);
   g.userData.bar = bar; g.userData.lever = lever; g.userData.upper = upper; g.userData.arms = arms;
-  const blob = new THREE.Mesh(geo.blob, blobM); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.03; g.add(blob);
+  const blob = new THREE.Mesh(geo.blob, blobM); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.03; g.add(blob); g.userData.blob = blob;
   if (k.name && !player) g.userData.label = nameLabel(k.name, col, g);
   scene.add(g); return g;
 }
@@ -412,6 +421,7 @@ function placeKart(k, mesh, t) {
   const bar = mesh.userData.bar; bar.updateMatrix(); up.updateMatrix(); // arms follow the shoulders and the steering gloves
   for (const a of mesh.userData.arms) { vArmA.copy(a.shoulder).applyMatrix4(up.matrix); vArmB.copy(a.glove.position).applyMatrix4(bar.matrix); setLimb(a.arm, vArmA, vArmB); }
   mesh.position.addScaledVector(vN, Math.sin(t * 40 + k.id) * 0.006 * Math.min(1, k.v / 15));
+  const blob = mesh.userData.blob; if (blob) { const h = k.h || 0; blob.position.y = 0.03 - h; blob.scale.setScalar(1 / (1 + h * 0.4)); } // shadow stays on the ground in a jump
   const label = mesh.userData.label; if (label) label.visible = mesh.position.distanceTo(camera.position) < 70; // far names are only clutter
 }
 
@@ -422,7 +432,9 @@ const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camUp = new T
 function showRace(mode) {
   for (const m of meshes) scene.remove(m);
   meshes = race.karts.map((k, i) => kartMesh(k, i, k === player));
-  state = mode; camInit = false; resTimer = 0; shownOT = -1;
+  if (race.ghost) meshes.forEach((m, i) => { if (race.karts[i] !== player) ghostLook(m); }); // ghost mode: the others are see-through
+  state = mode; camInit = false; resTimer = 0; shownOT = -1; finSeq = null; recStart(); $('rpOpen').hidden = true;
+  $('replay').style.display = 'none'; $('mirror').style.visibility = ''; $('rpTags').replaceChildren(); controls.enabled = false; if (finishPlane) finishPlane.visible = false;
   for (const m of balloonMeshes.values()) { scene.remove(m); m.material.dispose(); } balloonMeshes.clear();
   for (const m of slickMeshes.values()) scene.remove(m); slickMeshes.clear();
   const balloons = mode === 'online' && online.mode !== 'basic'; // balloon and oil modes share the throw button and HUD box
@@ -441,9 +453,14 @@ function showRace(mode) {
   $('touch').style.display = isTouch ? 'block' : 'none';
   AU.init();
 }
+// see-through copy of a kart's materials, for ghost mode
+function ghostLook(g) {
+  const seen = new Map();
+  g.traverse((o) => { if (!o.isMesh || o === g.userData.blob) return; let m = seen.get(o.material); if (!m) { m = o.material.clone(); m.transparent = true; m.opacity = 0.42; m.depthWrite = false; seen.set(o.material, m); } o.material = m; o.castShadow = false; });
+}
 function newRace() {
   online = null; setTrack(Number(S.track) || 0); splits = new Map();
-  race = createRace(tr, S.tune, S.tune.bots, { shuffle: true, lanes: S.road === 'lanes' });
+  race = createRace(tr, S.tune, S.tune.bots, { shuffle: true, lanes: S.road === 'lanes', ghost: S.ghost === 'on' });
   player = race.karts[race.karts.length - 1]; // the human is the last kart; its grid slot is random
   showRace('race');
 }
@@ -616,7 +633,8 @@ function adapt(ms) {
 function applyQuality() {
   const q = S.quality, dpr = window.devicePixelRatio || 1;
   basePR = Math.min(dpr, q === 'low' ? 1 : q === 'medium' ? 1.5 : 2); resScale = 1; slowT = fastT = 0; ftEma = 16; warm = 0; renderer.setPixelRatio(basePR);
-  const sh = q === 'high'; renderer.shadowMap.enabled = sh; sun.castShadow = sh;
+  const sh = q !== 'low'; renderer.shadowMap.enabled = sh; sun.castShadow = sh; // medium too, at a smaller shadow map
+  const ms = q === 'high' ? 2048 : 1024; if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   trunks.count = crowns.count = Math.min(treesPlaced, treeCap());
   scene.fog.far = q === 'low' ? 260 : 420;
   for (const m of mats) m.needsUpdate = true;
@@ -752,8 +770,9 @@ function updCamera(dt, t) {
     if (camera.fov !== 60) { camera.fov = 60; camera.updateProjectionMatrix(); }
     return;
   }
+  if (state === 'replay') { replayCam(dt); return; }
   const p = player; kartFrame(p);
-  const m = meshes[race.karts.indexOf(p)]; const pov = S.view === 'pov';
+  const m = meshes[race.karts.indexOf(p)]; const pov = S.view === 'pov' && !finSeq; // after the line the camera goes outside to watch the jump
   const back = lookingBack();
   m.userData.upper.visible = !pov && !back;
   let want, look;
@@ -766,6 +785,11 @@ function updCamera(dt, t) {
     want = vP.clone().addScaledVector(vN, 1.02 - povT * 0.14).addScaledVector(vF, -0.42 - povT * 0.06);
     look = want.clone().addScaledVector(vF, 10).addScaledVector(vN, -2.2);
     camPos.copy(want); camLook.copy(look); camUp.copy(vN);
+  } else if (finSeq) { // finish: a camera off to the side and behind, following the ramp jump and the landing
+    const side = vR.clone().multiplyScalar(p.psi >= 0 ? -1 : 1);
+    want = vP.clone().addScaledVector(vT, -7).addScaledVector(side, 4.5).addScaledVector(UP, 2.6 + Math.min(2, p.h || 0));
+    look = vP.clone().addScaledVector(UP, 0.6);
+    camPos.lerp(want, 1 - Math.exp(-dt * 3)); camLook.lerp(look, 1 - Math.exp(-dt * 8)); camUp.lerp(UP, 1 - Math.exp(-dt * 3));
   } else {
     const back = vT.clone().lerp(vF, 0.5).normalize();
     want = vP.clone().addScaledVector(back, -4.8).addScaledVector(UP, 1.9);
@@ -781,7 +805,7 @@ function updCamera(dt, t) {
   const fov = (pov ? 78 : 70) + Math.min(22, p.v * 3.6 * 0.17) + p.slip * 6 + boostFx * 12;
   if (Math.abs(camera.fov - fov) > 0.2) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
   const sx = Math.round(vP.x / 0.5) * 0.5, sy = Math.round(vP.y / 0.5) * 0.5, sz = Math.round(vP.z / 0.5) * 0.5; // snapped so shadows do not crawl
-  sun.position.set(sx + 60, sy + 120, sz + 40); sun.target.position.set(sx, sy, sz);
+  sun.position.set(sx + 70, sy + 95, sz + 45); sun.target.position.set(sx, sy, sz); // lower sun: longer shadows
 }
 
 // ---------- network overlay ----------
@@ -957,10 +981,153 @@ function updBalloons() {
   el.textContent = p.daze > 0 ? '💦 Splashed! Steering wobbly' : p.balloon ? (mouseAim ? '💦 Ready: aim with the mouse, click or E' : '💦 Balloon ready (E / button)') : '💦 Reloading…';
 }
 
+// ---------- finish sequence: watch your ramp jump, then the results ----------
+let finSeq = null; // { t, done } once you have crossed the line
+function finishSequence(dt) {
+  const p = player;
+  if (!p.finished) return;
+  if (!finSeq) finSeq = { t: 0, done: false };
+  finSeq.t += dt;
+  const settled = !(p.h > 0.05) && p.v < 2.5 && !(p.s > tr.fin && p.s < tr.fin + RAMP_AT + RAMP_L + 1);
+  if (!finSeq.done && finSeq.t > 1.5 && (settled || finSeq.t > 7)) finSeq.done = true;
+}
+// solo only (online the server keeps time): slow motion while you go off the ramp and fly
+function slowMo() {
+  const p = player;
+  if (!finSeq || finSeq.done || finSeq.t > 5) return 1;
+  return p.h > 0.05 || (p.s > tr.fin + 1 && p.s < tr.fin + RAMP_AT + RAMP_L + 1) ? 0.35 : 1;
+}
+// a puff of dust when any kart lands from a jump
+function landDust(k) {
+  const h = k.h || 0; k._air = h > 0.05 ? Math.max(k._air || 0, h) : k._air || 0;
+  if (h > 0.01 || !(k._air > 0.35)) { if (h <= 0.01) k._air = 0; return; }
+  kartFrame(k); const r = () => Math.random() - 0.5, n = Math.round(26 * Math.max(0.4, fxRate()) * Math.min(2, k._air));
+  for (let i = 0; i < n; i++) { const a = Math.random() * 6.283; spawnPuff(vP, { x: Math.cos(a) * 3 + vF.x * k.v * 0.3, y: 0.4 + Math.random(), z: Math.sin(a) * 3 + vF.z * k.v * 0.3 }, 0.9 + Math.random() * 0.5, 0.5, 2.4, k.s > tr.fin + 3 && Math.abs(k.d) > tr.halfW ? '#b6a57c' : '#c9c4b8', 0.55, false); }
+  k._air = 0;
+}
+
+// ---------- replay: every race is recorded; watch it back with slow motion and a free camera ----------
+const REC_F = ['s', 'd', 'psi', 'h', 'vy', 'v', 'steer', 'tuck', 'tip', 'fallen', 'fallSide', 'ghost', 'brake', 'yaw', 'boostT'], NF = REC_F.length, REC_HZ = 30;
+let rec = null;
+function recStart() { rec = { frames: [], times: [], next: -0.5, stopAt: Infinity, n: race.karts.length }; }
+function recStep() {
+  if (!rec || race.time < rec.next || race.time > rec.stopAt || rec.frames.length > REC_HZ * 900) return;
+  rec.next = race.time + 1 / REC_HZ;
+  const f = new Float32Array(rec.n * NF);
+  race.karts.forEach((k, i) => { for (let j = 0; j < NF; j++) f[i * NF + j] = +k[REC_F[j]] || 0; });
+  rec.frames.push(f); rec.times.push(race.time);
+  if (rec.stopAt === Infinity && (race.karts.every((k) => k.finished) || (player.finished && race.time - player.finishTime > 12))) rec.stopAt = race.time + 6; // the landings, then stop
+  $('rpOpen').hidden = !(player.finished && rec.frames.length > 60);
+}
+const controls = new OrbitControls(camera, renderer.domElement); controls.enabled = false; controls.enableDamping = true; controls.minDistance = 2; controls.maxDistance = 90; controls.maxPolarAngle = Math.PI * 0.49;
+const RP = { t: 0, speed: 0.25, playing: true, cam: 'finish', follow: 0, karts: null, back: null, tgt: new THREE.Vector3() };
+let finishPlane = null;
+function openReplay() {
+  if (!rec || rec.frames.length < 30) return;
+  RP.back = state; state = 'replay';
+  RP.karts = race.karts.map((k) => ({ ...k })); RP.follow = race.karts.indexOf(player);
+  for (const id of ['res', 'hud', 'tools', 'touch']) $(id).style.display = 'none';
+  $('replay').style.display = 'flex'; $('mirror').style.visibility = 'hidden'; controls.enabled = true;
+  if (!finishPlane) { // a see-through photo-finish wall across the line
+    finishPlane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#ff4d6d', transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })); scene.add(finishPlane);
+  }
+  sample(tr, tr.fin, O); worldPos(O, 0, finishPlane.position); finishPlane.position.y += 1.5; finishPlane.scale.set(tr.halfW * 2, 3, 1);
+  finishPlane.rotation.set(0, Math.atan2(O.tx, O.tz), 0); finishPlane.visible = true;
+  jumpTo('finish');
+}
+function closeReplay() {
+  state = RP.back; controls.enabled = false; camInit = false; if (finishPlane) finishPlane.visible = false;
+  $('replay').style.display = 'none'; $('mirror').style.visibility = ''; $('tools').style.display = 'flex'; $('hud').style.display = 'block'; $('touch').style.display = isTouch ? 'block' : 'none'; $('res').style.display = 'flex'; $('rpTags').replaceChildren();
+}
+function jumpTo(which) {
+  const T = rec.times, fins = race.karts.filter((k) => k.finished && k.finishTime > 0).map((k) => k.finishTime);
+  if (which === 'start') { RP.t = T[0]; RP.speed = 1; setCam('follow'); }
+  else if (which === 'air') { // your biggest jump
+    const me = race.karts.indexOf(player); let best = 0, bi = 0;
+    rec.frames.forEach((f, i) => { if (f[me * NF + 3] > best && rec.times[i] < player.finishTime - 0.5) { best = f[me * NF + 3]; bi = i; } });
+    RP.t = Math.max(T[0], T[bi] - 1.5); RP.speed = 0.35; RP.follow = me; setCam('follow');
+  } else { RP.t = Math.max(T[0], (fins.length ? Math.min(...fins) : T[T.length - 1]) - 2.5); RP.speed = 0.25; setCam('finish'); }
+  RP.playing = true; syncReplayUI(); replayPose(); placeReplayCam(true);
+}
+function setCam(c) { RP.cam = c; placeReplayCam(true); syncReplayUI(); }
+// where the camera looks: the finish line, or the kart being followed
+function replayTarget(out) {
+  if (RP.cam === 'finish') { sample(tr, tr.fin, O); worldPos(O, 0, out); out.y += 0.8; return out; }
+  kartFrame(RP.karts[RP.follow]); return out.copy(vP).addScaledVector(UP, 0.7);
+}
+function placeReplayCam(reset) {
+  replayTarget(RP.tgt);
+  if (!reset) return;
+  sample(tr, RP.cam === 'finish' ? tr.fin : RP.karts[RP.follow].s, O);
+  const side = new THREE.Vector3(-O.tz, 0, O.tx);
+  camera.position.copy(RP.tgt).addScaledVector(side, RP.cam === 'finish' ? tr.halfW + 9 : 6).add(new THREE.Vector3(-O.tx, 0, -O.tz).multiplyScalar(RP.cam === 'finish' ? 3 : 7)).addScaledVector(UP, RP.cam === 'finish' ? 3 : 3.5);
+  controls.target.copy(RP.tgt); camera.up.set(0, 1, 0); controls.update();
+}
+function replayPose() {
+  const T = rec.times; let lo = 0, hi = T.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (T[m] <= RP.t) lo = m; else hi = m; }
+  const f = Math.max(0, Math.min(1, (RP.t - T[lo]) / ((T[hi] - T[lo]) || 1))), A = rec.frames[lo], B = rec.frames[hi];
+  RP.karts.forEach((k, i) => { for (let j = 0; j < NF; j++) { const a = A[i * NF + j], b = B[i * NF + j]; k[REC_F[j]] = j >= 7 && j <= 11 ? (f < 0.5 ? a : b) : a + (b - a) * f; } k.finished = race.karts[i].finished && RP.t >= race.karts[i].finishTime; });
+}
+function replayFrame(dt, t) {
+  const T = rec.times;
+  if (RP.playing) { RP.t += dt * RP.speed; if (RP.t >= T[T.length - 1]) { RP.t = T[T.length - 1]; RP.playing = false; syncReplayUI(); } }
+  replayPose();
+  RP.karts.forEach((k, i) => { placeKart(k, meshes[i], t); meshes[i].visible = !(k.ghost > 0 && Math.floor(t * 10) % 2 === 0); });
+  stepPuffs(dt * RP.speed);
+  $('rpBar').value = String((RP.t - T[0]) / (T[T.length - 1] - T[0]) * 1000);
+  $('rpTime').textContent = `${Math.max(0, RP.t).toFixed(2)} s · ${RP.speed === 1 ? 'normal speed' : `slow motion ${RP.speed}×`}`;
+  replayTags();
+}
+function replayCam(dt) {
+  const before = RP.tgt.clone(); replayTarget(RP.tgt);
+  if (RP.cam === 'follow') camera.position.add(RP.tgt.clone().sub(before)); // carry the camera along, keep the angle you set
+  controls.target.copy(RP.tgt); controls.update();
+  if (camera.fov !== 55) { camera.fov = 55; camera.updateProjectionMatrix(); }
+  sun.position.set(RP.tgt.x + 60, RP.tgt.y + 120, RP.tgt.z + 40); sun.target.position.copy(RP.tgt);
+}
+// names and finish gaps over the karts
+const vTag = new THREE.Vector3();
+function replayTags() {
+  const box = $('rpTags'), fins = race.karts.filter((k) => k.finished).map((k) => k.finishTime), first = fins.length ? Math.min(...fins) : 0;
+  while (box.children.length < RP.karts.length) box.appendChild(document.createElement('div'));
+  RP.karts.forEach((k, i) => {
+    const el = box.children[i]; kartFrame(k); vTag.copy(vP).addScaledVector(UP, 1.9).project(camera);
+    const near = vP.distanceTo(camera.position) < 80 && vTag.z < 1;
+    el.style.display = near ? 'block' : 'none'; if (!near) return;
+    el.style.left = `${(vTag.x * 0.5 + 0.5) * innerWidth}px`; el.style.top = `${(-vTag.y * 0.5 + 0.5) * innerHeight}px`;
+    const src = race.karts[i], name = src === player ? 'You' : src.name || `Bot ${i + 1}`;
+    el.textContent = k.finished ? (src.finishTime === first ? `${name} · 1st ${src.finishTime.toFixed(2)} s` : `${name} · +${(src.finishTime - first).toFixed(2)} s`) : name;
+    el.className = src === player ? 'me' : '';
+  });
+}
+function syncReplayUI() {
+  $('rpPlay').textContent = RP.playing ? '⏸' : '▶';
+  document.querySelectorAll('#rpSpeed button').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.sp === RP.speed)));
+  document.querySelectorAll('#rpCam button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cam === RP.cam)));
+  $('rpWho').textContent = RP.cam === 'follow' ? (race.karts[RP.follow] === player ? 'You' : race.karts[RP.follow].name || `Bot ${RP.follow + 1}`) : 'Finish line';
+}
+$('rpOpen').addEventListener('click', openReplay);
+$('rpExit').addEventListener('click', closeReplay);
+$('rpPlay').addEventListener('click', () => { if (!RP.playing && RP.t >= rec.times[rec.times.length - 1]) jumpTo('start'); else RP.playing = !RP.playing; syncReplayUI(); });
+$('rpBar').addEventListener('input', (e) => { const T = rec.times; RP.t = T[0] + (+e.target.value / 1000) * (T[T.length - 1] - T[0]); });
+$('rpSpeed').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { RP.speed = +b.dataset.sp; syncReplayUI(); } });
+$('rpCam').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setCam(b.dataset.cam); });
+$('rpHi').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) jumpTo(b.dataset.hi); });
+const cycle = (d) => { RP.follow = (RP.follow + d + RP.karts.length) % RP.karts.length; setCam('follow'); };
+$('rpPrev').addEventListener('click', () => cycle(-1)); $('rpNext').addEventListener('click', () => cycle(1));
+addEventListener('keydown', (e) => {
+  if (state !== 'replay') return;
+  if (e.code === 'Space') { e.preventDefault(); $('rpPlay').click(); }
+  if (e.code === 'ArrowLeft') cycle(-1); if (e.code === 'ArrowRight') cycle(1);
+  if (e.code === 'Escape') closeReplay();
+});
+
 // ---------- loop ----------
 let hudT = 0, shownOT = -1;
 function drawRace(dt, t) {
-  race.karts.forEach((k, i) => { placeKart(k, meshes[i], t); if (meshes[i].visible) { if (k.boostT > 0) emitBoost(k, dt); emitFx(k, dt); } });
+  race.karts.forEach((k, i) => { placeKart(k, meshes[i], t); if (meshes[i].visible) { if (k.boostT > 0) emitBoost(k, dt); emitFx(k, dt); landDust(k); } });
+  recStep();
   stepWind(dt, player.v);
   stepPuffs(dt);
   boostFx += ((player.boostT > 0 ? 1 : 0) - boostFx) * Math.min(1, dt * 8);
@@ -979,18 +1146,20 @@ function frame(now) {
     readInput(); online.update(real, input); // our kart is predicted, the server has the final word
     drawRace(dt, t); updNet(dt);
     if (online.mode !== 'basic') updBalloons(); else aimLine.visible = false;
-    if (online.results && $('res').style.display !== 'flex') showOnlineResults();
+    finishSequence(dt);
+    if (online.results && $('res').style.display !== 'flex' && (!player.finished || (finSeq && finSeq.done))) showOnlineResults();
   } else if (race && state === 'race') {
-    readInput(); acc += dt; const h = 1 / 120;
+    readInput(); acc += dt * slowMo(); const h = 1 / 120;
     inputs.clear(); inputs.set(player.id, input);
     while (acc >= h) { stepRace(race, tr, S.tune, h, inputs); acc -= h; }
     drawRace(dt, t);
-    const p = player;
-    if (p.finished) { resTimer += dt; if (resTimer > 1.2 && $('res').style.display !== 'flex') showResults(); else if (resTimer > 1.2 && Math.floor(resTimer * 2) !== Math.floor((resTimer - dt) * 2)) showResults(); }
-  } else AU.update(null);
+    finishSequence(dt);
+    if (finSeq && finSeq.done) { resTimer += dt; if ($('res').style.display !== 'flex') showResults(); else if (Math.floor(resTimer * 2) !== Math.floor((resTimer - dt) * 2)) showResults(); }
+  } else if (state === 'replay') replayFrame(dt, t);
+  else AU.update(null);
   updCamera(dt, t); updSky(dt);
   renderer.render(scene, camera);
-  drawMirror();
+  if (state !== 'replay') drawMirror();
 }
 syncSeg(); buildTune(); applyQuality();
 $('load').style.display = 'none';

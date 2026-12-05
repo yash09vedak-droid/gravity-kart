@@ -2,6 +2,7 @@ import { TUNE_DEFAULT } from '../shared/core.js';
 import { TRACK_COUNT } from '../shared/tracks.js';
 import { MAX_PLAYERS, COLORS, DEVICE_RULES, MODES, S2C, msg, deviceAllowed, clockNow } from '../shared/protocol.js';
 import { RaceRun } from './race.js';
+import { leaguePoints } from '../shared/awards.js';
 
 const TUNE_RANGE = { slope: [0.6, 2.2], grip: [0.5, 1.6], drag: [0.3, 2], brake: [0.4, 2], skill: [0.6, 1.1] };
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -14,6 +15,7 @@ export class Room {
     this.code = code;
     this.now = now;
     this.race = null; // RaceRun while a race is on
+    this.league = new Map(); // night league: lowercase name -> { name, points, wins, races }; lives as long as the room
     this.players = []; // join order: the first one is the host
     this.settings = { bots: 5, deviceRule: 'mixed', mode: 'basic', boosts: 0, oils: 3, narrow: false, lanes: false, ghost: false, length: 1, track: 0, tune: { ...TUNE_DEFAULT } };
   }
@@ -85,11 +87,23 @@ export class Room {
     if (waiting.length) return `Waiting for: ${waiting.map((p) => p.name).join(', ')}`;
     this.setTune(m.tune); // the host's sliders as they are right now
     this.broadcast();
-    this.race = new RaceRun({ players: [...this.players], bots: this.botCount, tune: this.settings.tune, mode: this.settings.mode, boosts: this.settings.boosts, oils: this.settings.oils, narrow: this.settings.narrow, lanes: this.settings.lanes, ghost: this.settings.ghost, length: this.settings.length, track: this.settings.track, now: this.now, onDone: () => this.raceOver() });
+    this.race = new RaceRun({ players: [...this.players], bots: this.botCount, tune: this.settings.tune, mode: this.settings.mode, boosts: this.settings.boosts, oils: this.settings.oils, narrow: this.settings.narrow, lanes: this.settings.lanes, ghost: this.settings.ghost, length: this.settings.length, track: this.settings.track, now: this.now, score: (rows) => this.scoreLeague(rows), onDone: () => this.raceOver() });
     this.race.begin();
     return null;
   }
   input(client, m) { this.race?.input(client, m); return null; } // late inputs after the finish are ignored
+  // Points by finishing place among all racers (bots take places but are not in the table); only finishers score.
+  scoreLeague(rows) {
+    const humans = new Map(this.race.seats.map((x) => [x.kart, x.client]));
+    rows.forEach((r, place) => {
+      const c = humans.get(r.id); if (!c || r.time === null) return;
+      const key = String(c.name).toLowerCase();
+      const e = this.league.get(key) || { name: c.name, points: 0, wins: 0, races: 0 };
+      e.name = c.name; e.points += leaguePoints(place); e.races++; if (place === 0) e.wins++;
+      this.league.set(key, e);
+    });
+    return [...this.league.values()].sort((a, b) => b.points - a.points || b.wins - a.wins).slice(0, 8);
+  }
   raceOver() {
     this.race = null;
     for (const p of this.players) p.ready = false;

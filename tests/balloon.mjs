@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { RaceRun } from '../server/race.js';
 import { Room } from '../server/room.js';
 import { GO_TICK } from '../client/net.js';
-import { startBalloons, stepBalloons, RELOAD, BALLOON_LIFE } from '../shared/balloons.js';
+import { startBalloons, stepBalloons, RELOAD } from '../shared/balloons.js';
 import { buildTrack, createRace, applyInput, makeKart, packKart, unpackKart, DAZE_TIME, TUNE_DEFAULT as T } from '../shared/core.js';
 import { packInput, unpackInput, tickTime, parse, S2C } from '../shared/protocol.js';
 import { H, tr, rig, STRAIGHT } from './lib/rig.js';
@@ -66,11 +66,12 @@ test('no hit on a kart that is too far, wide, behind, fallen, ghost or finished;
   assert.ok(race.karts[0].daze === 0);
 });
 
-test('a balloon flies for BALLOON_LIFE at most', () => {
+test('a balloon is endless: it keeps flying until it hits someone or the track ends', () => {
   const race = pair(60); race.karts[1].s = 0; // nobody to hit
   run(race, 0.05, (n, id) => (id === 0 ? throwIn : idle));
   assert.equal(race.balloons.length, 1);
-  run(race, BALLOON_LIFE + 0.2); assert.equal(race.balloons.length, 0);
+  run(race, 6); assert.equal(race.balloons.length, 1, 'still flying after 6 s (the old limit was 2.4 s)');
+  race.balloons[0].s = tr.len + 1; run(race, 0.05); assert.equal(race.balloons.length, 0, 'gone past the end of the track');
 });
 
 test('bots throw in balloon mode, and only there', () => {

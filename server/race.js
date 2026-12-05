@@ -2,6 +2,7 @@
 import { trackFor, createRace, stepRace, standings, packKart } from '../shared/core.js';
 import { startBalloons, stepBalloons } from '../shared/balloons.js';
 import { startOil, stepOil } from '../shared/oil.js';
+import { computeAwards } from '../shared/awards.js';
 import { COLORS, S2C, TICK_HZ, SNAP_EVERY, COUNTDOWN_MS, START_LEAD_MS, msg, clockNow, unpackInput } from '../shared/protocol.js';
 
 export const QUEUE_MAX = 6;         // inputs waiting per player; older ones are dropped to catch up
@@ -12,7 +13,8 @@ const CATCH_UP = 240;               // most ticks run in one wake-up
 const LEFT = { steer: 0, brake: 0, tuck: 0, assist: true }; // a player who left coasts (a bot takes over in chunk 5)
 
 export class RaceRun {
-  constructor({ players, bots, tune, now = clockNow, onDone = () => {}, seed, mode = 'basic', boosts = 0, track = 0, oils = 3, narrow = false, shuffle = true, lanes = false, ghost = false, length = 1 }) {
+  constructor({ players, bots, tune, now = clockNow, onDone = () => {}, seed, mode = 'basic', boosts = 0, track = 0, oils = 3, narrow = false, shuffle = true, lanes = false, ghost = false, length = 1, score = null }) {
+    this.score = score; // (rows) => league table rows; the room keeps the night's points
     this.now = now; this.onDone = onDone; this.tune = { ...tune };
     this.lanes = lanes ? players.length + bots : 0; // lanes mode: one lane per racer, no contact, so no balloons or oil either
     this.mode = !this.lanes && (mode === 'balloon' || mode === 'oil') ? mode : 'basic';
@@ -84,7 +86,12 @@ export class RaceRun {
   }
   finish() {
     this.stop();
-    this.send(S2C.RESULTS, { rows: standings(this.race).map((k) => ({ id: k.id, time: k.finished ? k.finishTime : null, falls: k.falls, overtakes: k.overtakes })) });
+    const r1 = (x) => Math.round(x * 100) / 100;
+    const humanIds = new Set(this.seats.map((x) => x.kart));
+    const rows = standings(this.race).map((k) => ({ id: k.id, time: k.finished ? k.finishTime : null, falls: k.falls, overtakes: k.overtakes,
+      maxAir: r1(k.maxAir), airTime: r1(k.airTime), scrapeT: r1(k.scrapeT), human: humanIds.has(k.id) }));
+    const awards = computeAwards(rows).map((a) => ({ ...a, v: r1(a.v) }));
+    this.send(S2C.RESULTS, { rows, awards, league: this.score ? this.score(rows) : undefined });
     this.onDone();
   }
   drop(client) {

@@ -96,6 +96,11 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
 #rpHint{font-size:13px;opacity:.75}
 #rpTags div{position:fixed;z-index:4;transform:translate(-50%,-100%);background:rgba(0,0,0,.6);color:#fff;font:700 13px Barlow,sans-serif;padding:3px 8px;border-radius:8px;white-space:nowrap;pointer-events:none}
 #rpTags div.me{background:var(--y);color:#111}
+#awards{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+#awards span{background:#0006;border:1px solid #fff3;border-radius:8px;padding:4px 8px;font-size:13px}
+#awards b{color:var(--y)}
+#league{margin-top:4px}
+#league caption{font:400 14px Bungee,sans-serif;color:var(--y);text-align:left;padding:2px 0}
 #podium{display:none;align-items:flex-end;justify-content:center;gap:6px;height:128px}
 .pod{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;flex:1;max-width:110px;font-weight:700;font-size:14px}
 .pod span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -279,6 +284,8 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
   <p id="photo" class="sub" style="font:400 17px Bungee,sans-serif;color:var(--y);text-align:center;margin:0"></p>
   <div id="podium"></div>
   <table id="resT"></table>
+  <div id="awards"></div>
+  <table id="league"></table>
   <button class="btn" id="rpOpen" hidden>🎬 Watch the replay</button>
   <div class="seg"><button class="btn go" id="again" style="flex:1">Race again</button><button class="btn" id="toMenu">Menu</button></div>
 </div>

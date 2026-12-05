@@ -148,7 +148,7 @@ export function makeRng(seed) {
 
 export function makeKart(id, s, d, isBot, skill, rng = Math.random) {
   return { id, s, d, psi: 0, v: 0, steer: 0, brake: 0, tuck: 0, isBot, skill, assist: false, rng, overtakes: 0, ahead: new Map(),
-    offset: (rng() - 0.5) * 1.4, slip: 0, sliding: 0, wallHit: 0, bump: 0, tip: 0, fallen: 0, fallSide: 1, ghost: 0, falls: 0, latG: 0,
+    offset: (rng() - 0.5) * 1.4, slip: 0, sliding: 0, wallHit: 0, bump: 0, tip: 0, fallen: 0, fallSide: 1, ghost: 0, falls: 0, latG: 0, maxAir: 0, airTime: 0, scrapeT: 0,
     finished: false, finishTime: 0, yaw: 0, maxV: 0, balloon: 0, reload: 0, daze: 0, boosts: 0, boostT: 0, boostHeld: 0, h: 0, vy: 0, oil: 0, oils: 0 };
 }
 
@@ -216,6 +216,8 @@ export function stepKart(k, tr, tune, dt, o) {
     }
     k.h = 0; k.vy = vRoad;
   }
+  if (k.h > AIR_H) { k.airTime += dt; if (k.h > k.maxAir) k.maxAir = k.h; } // awards
+  if (k.wallHit > 0.3) k.scrapeT += dt;
   if (tr.ramps && tr.ramps.length) rideRamps(k, tr, sdot, vRoad);
   const fin = finishS(tr);
   if (tr.ramps?.length && k.s > fin + 3) { // past the line the barriers stop: the landing area is open

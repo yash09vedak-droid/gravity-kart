@@ -217,7 +217,7 @@ export class Extrapolator {
 export class OnlineRace {
   // start: the server's start message. me: our player id. link: what connect() returned.
   constructor(start, me, link) {
-    this.link = link; this.startAt = start.startAt; this.tune = start.tune; this.results = null;
+    this.link = link; this.startAt = start.startAt; this.tune = start.tune; this.results = null; this.awards = []; this.league = null;
     const bots = start.karts.filter((r) => r.bot).length;
     this.race = createRace(null, start.tune, bots, { humans: start.karts.length - bots, seed: 1 }); // same grid as the server
     for (const r of start.karts) Object.assign(this.race.karts[r.id], { name: r.name, color: r.color }, Number.isFinite(r.s) ? { s: r.s, d: r.d } : {}, r.lane != null ? { laneC: r.lane, laneW: LANE_W } : {}); // the server's grid (and lanes)
@@ -250,7 +250,7 @@ export class OnlineRace {
     }
     else if (m.t === S2C.EV && m.type === 'finish') this.finishTimes.set(m.id, m.time);
     else if (m.t === S2C.EV && (m.type === 'throw' || m.type === 'hit' || m.type === 'drop' || m.type === 'oiled')) { this.events.push(m); if (this.events.length > 20) this.events.shift(); }
-    else if (m.t === S2C.RESULTS) this.results = m.rows;
+    else if (m.t === S2C.RESULTS) { this.results = m.rows; this.awards = m.awards || []; this.league = m.league || null; }
   }
   // One input per 120 Hz tick, sent every second tick together with the one before
   sendInputs(dt, input) {

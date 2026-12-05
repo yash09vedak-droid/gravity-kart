@@ -5,7 +5,6 @@ import { DAZE_TIME } from './core.js';
 import { AIM_MAX } from './protocol.js';
 
 export const BALLOON_SPEED = 26;  // m/s faster than the thrower
-export const BALLOON_LIFE = 2.4;  // seconds in the air
 export const RELOAD = 7;          // seconds until the next balloon
 export const RANGE = 45;          // m ahead that a bot looks for a target
 export const KICK = 0.32;         // radians the hit kart is knocked off its line
@@ -77,7 +76,7 @@ export function stepBalloons(race, tr, dt, inputs) {
       events.push({ type: 'hit', id: hit.id, by: b.owner, side });
       continue;
     }
-    if (b.age < BALLOON_LIFE && b.s < tr.len && Math.abs(b.d) < 12) keep.push(b);
+    if (b.s < tr.len && Math.abs(b.d) < 200) keep.push(b); // endless: flies until it hits someone, or leaves the end of the track (or the side, far off the road)
   }
   race.balloons = keep;
   return events;

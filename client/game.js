@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { COLORS, AIM_MAX } from '../shared/protocol.js';
 import { BALLOON_SPEED } from '../shared/balloons.js';
+import { computeAwards } from '../shared/awards.js';
 import { TRACKS } from '../shared/tracks.js';
 import { initLobby } from './lobby.js';
 import { drawPreview, trackFacts } from './preview.js';
@@ -747,7 +748,7 @@ function toast(msg, me) {
   setTimeout(() => el.remove(), 2600); if (me) AU.thump(8);
 }
 // rows, in finishing order: { me, name, falls, time (null if not finished) }
-function fillResults(rows, overtakes, unfinished) {
+function fillResults(rows, overtakes, unfinished, awards = [], league = null) {
   $('resT').replaceChildren(...rows.map((r, i) => {
     const row = document.createElement('tr'); if (r.me) row.className = 'me';
     const time = r.time === null ? unfinished : i === 0 ? fmt(r.time) : '+' + (r.time - rows[0].time).toFixed(2) + 's';
@@ -756,6 +757,14 @@ function fillResults(rows, overtakes, unfinished) {
   }));
   $('resOT').textContent = `Overtakes: ${overtakes}`;
   podium(rows);
+  const who = (id) => rows.find((r) => r.id === id)?.name ?? '';
+  const TEXT = { air: (v) => `Biggest air: ${v.toFixed(1)} m`, overtakes: (v) => `Most overtakes: ${v}`, clean: () => 'Cleanest race', photo: (v) => `Photo finish: ${v.toFixed(2)} s`, hang: (v) => `Hang time: ${v.toFixed(1)} s` };
+  $('awards').replaceChildren(...awards.map((a) => { const el = document.createElement('span'); const b = document.createElement('b'); b.textContent = who(a.id); el.append('🏅 ', b, ' ' + (TEXT[a.key]?.(a.v) ?? '')); return el; })); // text only
+  const lg = $('league'); lg.replaceChildren();
+  if (league?.length) {
+    lg.createCaption().textContent = 'Night league';
+    league.forEach((e, i) => { const row = lg.insertRow(); for (const t of [i + 1, e.name, e.points + ' pts', e.wins + (e.wins === 1 ? ' win' : ' wins')]) row.insertCell().textContent = t; });
+  }
   $('res').style.display = 'flex';
 }
 // podium (2nd, 1st, 3rd), a photo-finish line when the top two are close, confetti for the winner
@@ -786,12 +795,13 @@ function confetti() {
   setTimeout(() => box.replaceChildren(), 4200);
 }
 function showResults() {
-  const rows = standings(race).map((k) => ({ me: k === player, name: k === player ? 'You' : `Bot ${k.id + 1}`, col: kartColor(k, k.id, k === player), falls: k.falls, time: k.finished ? k.finishTime : null }));
-  fillResults(rows, player.overtakes, 'racing…');
+  const rows = standings(race).map((k) => ({ id: k.id, me: k === player, name: k === player ? 'You' : `Bot ${k.id + 1}`, col: kartColor(k, k.id, k === player), falls: k.falls, time: k.finished ? k.finishTime : null,
+    overtakes: k.overtakes, maxAir: k.maxAir, airTime: k.airTime, scrapeT: k.scrapeT, human: k === player }));
+  fillResults(rows, player.overtakes, 'racing…', computeAwards(rows));
 }
 function showOnlineResults() {
-  const rows = online.results.map((r) => ({ me: r.id === online.myId, name: race.karts[r.id].name + (r.id === online.myId ? ' (you)' : ''), col: kartColor(race.karts[r.id], r.id, r.id === online.myId), falls: r.falls, time: r.time }));
-  fillResults(rows, online.results.find((r) => r.id === online.myId).overtakes, 'did not finish');
+  const rows = online.results.map((r) => ({ id: r.id, me: r.id === online.myId, name: race.karts[r.id].name + (r.id === online.myId ? ' (you)' : ''), col: kartColor(race.karts[r.id], r.id, r.id === online.myId), falls: r.falls, time: r.time }));
+  fillResults(rows, online.results.find((r) => r.id === online.myId).overtakes, 'did not finish', online.awards, online.league);
 }
 
 // ---------- camera ----------

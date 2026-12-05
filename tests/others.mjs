@@ -95,8 +95,9 @@ test('GO: everybody starts on the same tick as you and nobody drifts off the gri
   for (const id of [0, 1, beside]) assert.equal(first((e) => e.oth.find((k) => k.id === id).v), mineGo, `kart ${id} starts with yours`);
   const rows = r.log.filter((x) => x.own >= GO_TICK && x.own <= GO_TICK + 120);
   assert.ok(rows.length > 100);
+  const g0 = r.run.roster[beside].s - r.run.roster[me].s; // the grid is random, so the two may start on different rows
   for (const e of rows) {
-    const gap = e.oth.find((k) => k.id === beside).s - e.mine.s;
+    const gap = e.oth.find((k) => k.id === beside).s - e.mine.s - g0;
     assert.ok(Math.abs(gap) < 0.2, `gap ${gap.toFixed(2)} m at your tick ${e.own}`);
   }
 });

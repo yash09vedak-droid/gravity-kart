@@ -1,12 +1,12 @@
 // Airborne karts: the road can push a kart up but never pull it down, so a sharp crest at speed throws it into the air.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { trackFor, makeKart, stepKart, packKart, unpackKart, createRace, stepRace, AIR_H, TUNE_DEFAULT as T } from '../shared/core.js';
+import { trackFor, buildTrack, makeKart, stepKart, packKart, unpackKart, createRace, stepRace, AIR_H, TUNE_DEFAULT as T } from '../shared/core.js';
 
 const H = 1 / 120, O = {};
 // first crest on Straight Drop: where the grade goes from flat to steep (0.005 -> 0.1 at s = 145)
 function launch(v, steer = 0) {
-  const tr = trackFor(3), k = makeKart(0, 120, 0, false, 1); k.v = v; k.tuck = 1;
+  const tr = buildTrack(3), k = makeKart(0, 120, 0, false, 1); k.v = v; k.tuck = 1; // plain profile: only the track's own crest
   let maxH = 0, airT = 0, psiAtTakeoff = null, psiMax = 0;
   for (let i = 0; i < 120 * 3 && k.s < 205; i++) { // the next crest is at 220 m
     stepKart(k, tr, T, H, O);
@@ -34,7 +34,7 @@ test('steering does nothing while flying', () => {
 });
 
 test('rolling through dips adds no speed: with no flights, the old track speeds are unchanged', () => {
-  const tr = trackFor(0), race = createRace(tr, T, 0, { humans: 1, seed: 3 }), k = race.karts[0], inputs = new Map();
+  const tr = buildTrack(0), race = createRace(tr, T, 0, { humans: 1, seed: 3 }), k = race.karts[0], inputs = new Map(); // plain profile, no jumps
   let maxH = 0, t = 0;
   while (!k.finished && t < 200) { inputs.set(0, { steer: 0, brake: 0, tuck: 1, assist: true }); stepRace(race, tr, T, H, inputs); maxH = Math.max(maxH, k.h); t += H; }
   assert.ok(maxH < AIR_H, 'Hillside has no crest sharp enough to fly');

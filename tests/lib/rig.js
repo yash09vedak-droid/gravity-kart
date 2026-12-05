@@ -2,10 +2,10 @@
 // in ticks, recording where the server really had every kart at every tick.
 import { RaceRun } from '../../server/race.js';
 import { Predictor, Extrapolator, Interpolator, GO_TICK } from '../../client/net.js';
-import { buildTrack, createRace, botControl, TUNE_DEFAULT as T } from '../../shared/core.js';
+import { trackFor, createRace, botControl, TUNE_DEFAULT as T } from '../../shared/core.js';
 import { packInput, unpackInput, tickTime } from '../../shared/protocol.js';
 
-export const H = 1 / 120, tr = buildTrack();
+export const H = 1 / 120, tr = trackFor(0); // the race track, with its jumps, as the server uses it
 export const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : NaN; };
 export const cm = (m) => `${(m * 100).toFixed(0)} cm`;
 export const wire = (i) => unpackInput(packInput(1, i), i.assist).input;
@@ -35,6 +35,7 @@ export function rig({ down = 18, up = down, humans = 2, bots = 0, seconds = 12, 
   const me = bots, N = seconds * 120;
   const own = new Predictor({ ...run.race.karts[me] }, T);
   const crace = createRace(tr, T, bots, { humans, seed: 1 }); // the client's own copy, as OnlineRace builds it
+  for (const r of run.roster) Object.assign(crace.karts[r.id], { s: r.s, d: r.d }); // with the server's grid
   const ex = new Extrapolator(crace, me, T, { brain: brain && brain() });
   const it = new Interpolator();
   const drawn = { ...own.kart };

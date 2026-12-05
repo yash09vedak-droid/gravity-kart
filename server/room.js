@@ -15,7 +15,7 @@ export class Room {
     this.now = now;
     this.race = null; // RaceRun while a race is on
     this.players = []; // join order: the first one is the host
-    this.settings = { bots: 5, deviceRule: 'mixed', mode: 'basic', boosts: 0, oils: 3, track: 0, tune: { ...TUNE_DEFAULT } };
+    this.settings = { bots: 5, deviceRule: 'mixed', mode: 'basic', boosts: 0, oils: 3, narrow: false, track: 0, tune: { ...TUNE_DEFAULT } };
   }
   get host() { return this.players[0] || null; }
   get botCount() { return Math.min(this.settings.bots, MAX_PLAYERS - this.players.length); }
@@ -62,6 +62,7 @@ export class Room {
       this.settings.deviceRule = m.deviceRule;
     }
     if (Number.isInteger(m.boosts)) this.settings.boosts = clamp(m.boosts, 0, 10);
+    if (typeof m.narrow === 'boolean') this.settings.narrow = m.narrow;
     if (Number.isInteger(m.oils)) this.settings.oils = clamp(m.oils, 1, 10);
     if (MODES.includes(m.mode)) this.settings.mode = m.mode;
     if (Number.isInteger(m.track) && m.track >= 0 && m.track < TRACK_COUNT) this.settings.track = m.track;
@@ -81,7 +82,7 @@ export class Room {
     if (waiting.length) return `Waiting for: ${waiting.map((p) => p.name).join(', ')}`;
     this.setTune(m.tune); // the host's sliders as they are right now
     this.broadcast();
-    this.race = new RaceRun({ players: [...this.players], bots: this.botCount, tune: this.settings.tune, mode: this.settings.mode, boosts: this.settings.boosts, oils: this.settings.oils, track: this.settings.track, now: this.now, onDone: () => this.raceOver() });
+    this.race = new RaceRun({ players: [...this.players], bots: this.botCount, tune: this.settings.tune, mode: this.settings.mode, boosts: this.settings.boosts, oils: this.settings.oils, narrow: this.settings.narrow, track: this.settings.track, now: this.now, onDone: () => this.raceOver() });
     this.race.begin();
     return null;
   }

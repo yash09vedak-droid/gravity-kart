@@ -23,7 +23,9 @@ test('six tracks with sensible size, sharpness and no self-overlap', () => {
       let md = 1e9; for (let i = 0; i < tr.n; i += 3) for (let j = i + 80; j < tr.n; j += 3) md = Math.min(md, Math.hypot(tr.px[i] - tr.px[j], tr.pz[i] - tr.pz[j]));
       assert.ok(md > 20, `${t.name} comes within ${md.toFixed(0)} m of itself`);
     }
-    for (let i = 0; i < tr.n; i++) assert.ok(tr.grade[i] > 0, `${t.name} always runs downhill`);
+    const onRamp = (i) => tr.jumps.some((j) => i >= j - 8 && i < j); // a jump's take-off ramp rises
+    for (let i = 0; i < tr.n; i++) assert.ok(tr.grade[i] > 0 || onRamp(i), `${t.name} always runs downhill, apart from jump ramps`);
+    assert.ok(tr.jumps.length >= 1 && tr.jumps.length <= 3, `${t.name}: ${tr.jumps.length} jumps`);
   });
   assert.equal(trackFor(99), trackFor(0), 'an unknown id falls back to the first track');
 });

@@ -220,10 +220,10 @@ export class OnlineRace {
     this.link = link; this.startAt = start.startAt; this.tune = start.tune; this.results = null;
     const bots = start.karts.filter((r) => r.bot).length;
     this.race = createRace(null, start.tune, bots, { humans: start.karts.length - bots, seed: 1 }); // same grid as the server
-    for (const r of start.karts) Object.assign(this.race.karts[r.id], { name: r.name, color: r.color });
+    for (const r of start.karts) Object.assign(this.race.karts[r.id], { name: r.name, color: r.color }, Number.isFinite(r.s) ? { s: r.s, d: r.d } : {}); // the server's grid
     this.myId = start.karts.find((r) => r.pid === me).id;
     this.interp = new Interpolator();
-    this.trackId = Number.isInteger(start.track) ? start.track : 0; this.tr = trackFor(this.trackId);
+    this.trackId = Number.isInteger(start.track) ? start.track : 0; this.narrow = !!start.narrow; this.tr = trackFor(this.trackId, this.narrow);
     this.own = new Predictor(makeKart(this.myId, this.race.karts[this.myId].s, this.race.karts[this.myId].d, false, 1), this.tune, this.tr);
     this.ex = new Extrapolator(this.race, this.myId, this.tune, { track: this.tr });
     this.others = 'ahead'; // 'ahead': other karts carried on to your kart's moment; 'behind': drawn from old snapshots (v1.6)

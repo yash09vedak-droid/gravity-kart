@@ -10,7 +10,7 @@ import { drawPreview, trackFacts } from './preview.js';
 try { await Promise.race([Promise.all([document.fonts.load('400 56px Bungee'), document.fonts.load('700 36px Barlow')]), new Promise((r) => setTimeout(r, 2500))]); } catch (e) {}
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-const DEF = { track: 0, view: 'chase', quality: isTouch ? 'low' : 'high', assist: isTouch ? 'on' : 'off', others: 'ahead', tune: { ...TUNE_DEFAULT } };
+const DEF = { track: 0, road: 'normal', view: 'chase', quality: isTouch ? 'low' : 'high', assist: isTouch ? 'on' : 'off', others: 'ahead', tune: { ...TUNE_DEFAULT } };
 let S = DEF;
 try { const j = JSON.parse(localStorage.getItem('gk-settings') || 'null'); if (j) S = { ...DEF, ...j, tune: { ...TUNE_DEFAULT, ...(j.tune || {}) } }; } catch (e) {}
 const save = () => { try { localStorage.setItem('gk-settings', JSON.stringify(S)); } catch (e) {} };
@@ -118,17 +118,18 @@ function clearWorld() {
 function buildWorld() {
   clearWorld();
   L = tr.len; FIN = L - FINISH_PAD;
-  strip(0, L, -HALF_W, HALF_W, 0, 1 / 8, wlam({ map: roadTex }));
-  strip(0, L, -HALF_W, -HALF_W + 0.6, 0.015, 1 / 1.2, wlam({ map: kerbTex }));
-  strip(0, L, HALF_W - 0.6, HALF_W, 0.015, 1 / 1.2, wlam({ map: kerbTex }));
-  strip(36, 37.2, -HALF_W, HALF_W, 0.02, 1, wlam({ color: '#ffffff' }), 1);
+  strip(0, L, -tr.halfW, tr.halfW, 0, 1 / 8, wlam({ map: roadTex }));
+  strip(0, L, -tr.halfW, -tr.halfW + 0.6, 0.015, 1 / 1.2, wlam({ map: kerbTex }));
+  strip(0, L, tr.halfW - 0.6, tr.halfW, 0.015, 1 / 1.2, wlam({ map: kerbTex }));
+  strip(36, 37.2, -tr.halfW, tr.halfW, 0.02, 1, wlam({ color: '#ffffff' }), 1);
   const finM = wlam({ map: checkTex }); checkTex.repeat.set(1, 1);
-  strip(FIN, FIN + 2, -HALF_W, HALF_W, 0.02, 0.5, finM, 2);
+  strip(FIN, FIN + 2, -tr.halfW, tr.halfW, 0.02, 0.5, finM, 2);
+  for (const j of tr.jumps) strip(j - 1.2, j, -tr.halfW, tr.halfW, 0.03, 1 / 1.2, wlam({ map: kerbTex }), 0.6); // striped lip on each jump
   
   function wall(side) {
     const pos = [], uv = [], idx = []; const p = new THREE.Vector3(); let row = 0;
     for (let s = 0; s <= L; s += 2) {
-      sample(tr, s, O); worldPos(O, side * (HALF_W + 0.05), p);
+      sample(tr, s, O); worldPos(O, side * (tr.halfW + 0.05), p);
       const u = -side * s / 10;
       pos.push(p.x, p.y - 1.5, p.z, p.x, p.y + 0.9, p.z); uv.push(u, 0, u, 1);
       if (row > 0) { const a = (row - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
@@ -144,7 +145,7 @@ function buildWorld() {
   
   function banner(s, text, color) {
     sample(tr, s, O); const a = new THREE.Vector3(), b = new THREE.Vector3();
-    worldPos(O, -HALF_W - 0.4, a); worldPos(O, HALF_W + 0.4, b);
+    worldPos(O, -tr.halfW - 0.4, a); worldPos(O, tr.halfW + 0.4, b);
     const postM = wlam({ color: '#222' });
     for (const p of [a, b]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.3, 4.6, 0.3), postM); post.position.set(p.x, p.y + 2.3, p.z); post.castShadow = true; world.add(post); }
     const t = tex(512, 96, (g) => { g.fillStyle = color; g.fillRect(0, 0, 512, 96); g.fillStyle = '#fff'; g.font = '400 56px Bungee, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 256, 52); });
@@ -165,7 +166,7 @@ function buildWorld() {
     let bd = 1e9, by = 0;
     for (let i = 0; i < tr.n; i += 3) { const dx = tr.px[i] - x, dz = tr.pz[i] - z, d = dx * dx + dz * dz; if (d < bd) { bd = d; by = tr.py[i]; } }
     const d = Math.sqrt(bd);
-    const rise = Math.max(0, d - HALF_W - 4) * 0.22;
+    const rise = Math.max(0, d - tr.halfW - 4) * 0.22;
     return { d, y: by - 2 + Math.min(rise, 30) + Math.sin(x * 0.05) * Math.cos(z * 0.04) * Math.min(1, rise / 4) * 3 };
   }
   {
@@ -206,7 +207,7 @@ function buildTrackside(groundAt) {
   const bags = instanced(SIDE.bag, '#ffffff', 420); const pal = ['#d8342b', '#f2f2f2', '#2f64b8']; let nb = 0;
   for (let s = 60; s < tr.len - 70 && nb < 420; s += 1.8) {
     sample(tr, s, o); if (Math.abs(o.kap) < 0.03) continue;
-    const side = -Math.sign(o.kap); worldPos(o, side * (HALF_W - 0.2), p); p.y += 0.4;
+    const side = -Math.sign(o.kap); worldPos(o, side * (tr.halfW - 0.2), p); p.y += 0.4;
     sc.set(1, 1, 1); m.compose(p, yaw(o.tx, o.tz), sc); bags.setMatrixAt(nb, m); bags.setColorAt(nb, col.set(pal[Math.floor(s / 1.8) % 3])); nb++;
   }
   bags.count = nb; bags.instanceMatrix.needsUpdate = true; if (bags.instanceColor) bags.instanceColor.needsUpdate = true;
@@ -215,7 +216,7 @@ function buildTrackside(groundAt) {
   for (let s = 80; s < tr.len - 80; s += 3) {
     sample(tr, s, o); const hard = Math.abs(o.kap) > 0.04;
     if (hard && !inCorner && s - lastWarn > 90) {
-      const at = Math.max(50, s - 38); sample(tr, at, o); worldPos(o, -Math.sign(trackKapAt(s)) * (HALF_W + 0.9), p);
+      const at = Math.max(50, s - 38); sample(tr, at, o); worldPos(o, -Math.sign(trackKapAt(s)) * (tr.halfW + 0.9), p);
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.2, 6), wlam({ color: '#333' })); post.position.set(p.x, p.y - 0.2, p.z); world.add(post);
       const board = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.3), wlam({ map: chevronTex(Math.sign(trackKapAt(s))), side: THREE.DoubleSide })); worldTex.push(board.material.map);
       board.position.set(p.x, p.y + 1.0, p.z); board.rotation.y = Math.atan2(o.tx, o.tz) + Math.PI; world.add(board); lastWarn = s;
@@ -225,7 +226,7 @@ function buildTrackside(groundAt) {
   // 3. start hut and finish tower
   const hutM = wlam({ color: '#e6e1d3' }), roofM = wlam({ color: '#9b2d2d' }), glassM = wlam({ color: '#223645' });
   const hut = (s, side, w, h, d) => {
-    sample(tr, s, o); worldPos(o, side * (HALF_W + 7.5), p); const g = groundAt(p.x, p.z).y; const ry = Math.atan2(o.tx, o.tz) + Math.PI / 2;
+    sample(tr, s, o); worldPos(o, side * (tr.halfW + 7.5), p); const g = groundAt(p.x, p.z).y; const ry = Math.atan2(o.tx, o.tz) + Math.PI / 2;
     const mk = (geom, mat, x, y, z) => { const b = new THREE.Mesh(geom, mat); b.position.set(p.x, g + y, p.z); b.rotation.y = ry; b.translateX(x); b.translateZ(z); b.castShadow = b.receiveShadow = true; world.add(b); return b; };
     mk(new THREE.BoxGeometry(w, h, d), hutM, 0, h / 2, 0); mk(new THREE.BoxGeometry(w + 0.6, 0.25, d + 0.6), roofM, 0, h + 0.12, 0);
     const win = mk(new THREE.BoxGeometry(w * 0.6, h * 0.35, 0.05), glassM, 0, h * 0.62, side > 0 ? -d / 2 - 0.03 : d / 2 + 0.03); void win;
@@ -244,7 +245,7 @@ function buildTrackside(groundAt) {
   const maxP = Math.round(90 * quality), bodies = instanced(SIDE.body, '#ffffff', maxP), heads = instanced(SIDE.head, '#c99a78', maxP); let np = 0;
   const crowd = (s0, s1, n, dMin, dMax) => {
     for (let i = 0; i < n && np < maxP; i++) {
-      const s = s0 + Math.random() * (s1 - s0), side = Math.random() < 0.5 ? -1 : 1; sample(tr, s, o); worldPos(o, side * (HALF_W + dMin + Math.random() * (dMax - dMin)), p);
+      const s = s0 + Math.random() * (s1 - s0), side = Math.random() < 0.5 ? -1 : 1; sample(tr, s, o); worldPos(o, side * (tr.halfW + dMin + Math.random() * (dMax - dMin)), p);
       const g = groundAt(p.x, p.z).y + 0.55; sc.set(1, 1, 1); q.identity();
       m.compose(p.set(p.x, g, p.z), q, sc); bodies.setMatrixAt(np, m); bodies.setColorAt(np, col.setHSL(Math.random(), 0.65, 0.5));
       m.compose(p.set(p.x, g + 0.62, p.z), q, sc); heads.setMatrixAt(np, m); np++;
@@ -397,12 +398,12 @@ function showRace(mode) {
 }
 function newRace() {
   online = null; setTrack(Number(S.track) || 0); splits = new Map();
-  race = createRace(tr, S.tune, S.tune.bots);
-  player = race.karts[race.karts.length - 1]; // humans start at the back of the grid
+  race = createRace(tr, S.tune, S.tune.bots, { shuffle: true });
+  player = race.karts[race.karts.length - 1]; // the human is the last kart; its grid slot is random
   showRace('race');
 }
 function onlineRace(o) {
-  online = o; splits = new Map(); setTrack(o.trackId || 0); race = o.race; player = race.karts[o.myId]; o.others = S.others === 'behind' ? 'behind' : 'ahead';
+  online = o; splits = new Map(); setTrack(o.trackId || 0, o.narrow); race = o.race; player = race.karts[o.myId]; o.others = S.others === 'behind' ? 'behind' : 'ahead';
   for (const k in keys) keys[k] = false;
   showRace('online');
 }
@@ -529,7 +530,7 @@ function syncSeg() {
   $('botR').value = S.tune.bots; $('botN').textContent = S.tune.bots;
 }
 document.querySelectorAll('.seg[data-k]').forEach((seg) => seg.addEventListener('click', (e) => {
-  const b = e.target.closest('button'); if (!b) return; S[seg.dataset.k] = seg.dataset.k === 'track' ? +b.dataset.v : b.dataset.v; save(); if (seg.dataset.k === 'track') { setTrack(S.track); trackText(); } syncSeg(); if (seg.dataset.k === 'quality') applyQuality();
+  const b = e.target.closest('button'); if (!b) return; S[seg.dataset.k] = seg.dataset.k === 'track' ? +b.dataset.v : b.dataset.v; save(); if (seg.dataset.k === 'track' || seg.dataset.k === 'road') { setTrack(S.track); trackText(); } syncSeg(); if (seg.dataset.k === 'quality') applyQuality();
 }));
 $('botR').addEventListener('input', (e) => { S.tune.bots = +e.target.value; $('botN').textContent = S.tune.bots; save(); buildTune(); });
 $('start').addEventListener('click', newRace);
@@ -584,8 +585,8 @@ let mmPts = []; function buildMini() { mmPts = []; const sx = maxX - minX - 280,
   const ox = (minX + 140), oz = (minZ + 140);
   for (let i = 0; i < tr.n; i += 6) mmPts.push([20 + (tr.px[i] - ox) * sc, 20 + (tr.pz[i] - oz) * sc]);
   mini.mm = { sc, ox, oz }; }
-function setTrack(id) {
-  const t = trackFor(id); if (t === tr) return;
+function setTrack(id, narrow = S.road === 'narrow') {
+  const t = trackFor(id, narrow); if (t === tr) return;
   tr = t; buildWorld(); buildMini();
 }
 function trackText() { $('menuTrack').textContent = `Physics test · ${TRACKS[tr.id].name}`; $('menuBlurb').textContent = TRACKS[tr.id].name; $('pvMenuInfo').textContent = trackFacts(tr.id); drawPreview($('pvMenu'), tr.id); }

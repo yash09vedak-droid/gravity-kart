@@ -12,11 +12,11 @@ const CATCH_UP = 240;               // most ticks run in one wake-up
 const LEFT = { steer: 0, brake: 0, tuck: 0, assist: true }; // a player who left coasts (a bot takes over in chunk 5)
 
 export class RaceRun {
-  constructor({ players, bots, tune, now = clockNow, onDone = () => {}, seed, mode = 'basic', boosts = 0, track = 0, oils = 3 }) {
+  constructor({ players, bots, tune, now = clockNow, onDone = () => {}, seed, mode = 'basic', boosts = 0, track = 0, oils = 3, narrow = false, shuffle = true }) {
     this.now = now; this.onDone = onDone; this.tune = { ...tune };
     this.mode = mode === 'balloon' || mode === 'oil' ? mode : 'basic';
-    this.track = trackFor(track); this.trackId = this.track.id;
-    this.race = createRace(this.track, this.tune, bots, { humans: players.length, seed });
+    this.track = trackFor(track, !!narrow); this.trackId = this.track.id; this.narrow = !!narrow;
+    this.race = createRace(this.track, this.tune, bots, { humans: players.length, seed, shuffle }); // random grid; Straight Drop starts 4 abreast
     if (this.mode === 'balloon') startBalloons(this.race);
     this.oils = Math.max(1, Math.min(10, oils | 0));
     if (this.mode === 'oil') startOil(this.race, this.oils);
@@ -28,14 +28,14 @@ export class RaceRun {
     const spare = COLORS.map((_, i) => i).filter((i) => !players.some((p) => p.color === i));
     this.roster = this.race.karts.map((k) => {
       const p = k.isBot ? null : players[k.id - bots];
-      return { id: k.id, name: p ? p.name : `Bot ${k.id + 1}`, color: p ? p.color : spare[k.id], bot: k.isBot, pid: p ? p.id : null };
+      return { id: k.id, name: p ? p.name : `Bot ${k.id + 1}`, color: p ? p.color : spare[k.id], bot: k.isBot, pid: p ? p.id : null, s: k.s, d: k.d }; // grid slot (random order)
     });
     this.startAt = now() + START_LEAD_MS + COUNTDOWN_MS; // the moment of GO, in server time
     this.inputs = new Map(); this.reported = 0; this.firstHuman = null; this.done = false; this.timer = null;
   }
   send(t, data) { const text = msg(t, data); for (const s of this.seats) if (!s.gone) s.client.send(text); }
   begin() {
-    this.send(S2C.START, { karts: this.roster, tune: this.tune, startAt: this.startAt, mode: this.mode, boosts: this.boosts, oils: this.mode === 'oil' ? this.oils : 0, track: this.trackId });
+    this.send(S2C.START, { karts: this.roster, tune: this.tune, startAt: this.startAt, mode: this.mode, boosts: this.boosts, oils: this.mode === 'oil' ? this.oils : 0, track: this.trackId, narrow: this.narrow });
     this.timer = setInterval(() => this.advance(), 4);
   }
   // Run every tick that is due by now

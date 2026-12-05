@@ -52,9 +52,9 @@ test('every track has 1-3 jumps on straights; a kart at race speed flies over ea
     assert.ok(tr.jumps.length >= 1 && tr.jumps.length <= 3, `${TRACKS[id].name}: ${tr.jumps.length} jumps`);
     for (const j of tr.jumps) {
       for (let i = j - 12; i <= j + 40; i++) assert.ok(Math.abs(tr.kap[i]) <= 0.012, `${TRACKS[id].name}: jump at ${j} is on a bend`);
-      const k = makeKart(0, j - 30, 0, false, 1), O = {}; k.v = 22; k.tuck = 1; let maxH = 0;
+      const k = makeKart(0, j - 30, 0, false, 1), O = {}; k.v = 22; k.tuck = 1; k.assist = true; let maxH = 0; // assist keeps it on the road through a gentle bend
       for (let n = 0; n < 4 * 120 && k.s < j + 60; n++) { stepKart(k, tr, T, H, O); maxH = Math.max(maxH, k.h); }
-      assert.ok(maxH > 0.3 && maxH < 3, `${TRACKS[id].name}: ${maxH.toFixed(2)} m over the jump at ${j}`);
+      assert.ok(maxH > 0.2 && maxH < 3, `${TRACKS[id].name}: ${maxH.toFixed(2)} m over the jump at ${j}`);
       assert.equal(k.h, 0, 'landed');
     }
   }

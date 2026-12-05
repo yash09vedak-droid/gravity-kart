@@ -62,13 +62,24 @@ const skyGroup = new THREE.Group(); scene.add(skyGroup);
 const cloudTex = tex(256, 128, (g, w, h) => { for (let i = 0; i < 16; i++) { const x = 50 + Math.random() * 156, y = 46 + Math.random() * 30, r = 22 + Math.random() * 26, gr = g.createRadialGradient(x, y, 2, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,.95)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); } });
 const clouds = []; for (let i = 0; i < 14; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTex, transparent: true, depthWrite: false, fog: false, opacity: 0.9 })); const a = Math.random() * 6.283, d = 250 + Math.random() * 450; sp.position.set(Math.cos(a) * d, 120 + Math.random() * 140, Math.sin(a) * d); const w = 160 + Math.random() * 200; sp.scale.set(w, w * 0.45, 1); skyGroup.add(sp); clouds.push(sp); }
 function updSky(dt) { skyGroup.position.copy(camera.position); for (const c of clouds) { c.position.x += dt * 3; if (c.position.x > 700) c.position.x = -700; } } // the whole sky follows the camera; clouds drift
-const roadTex = tex(256, 256, (g, w, h) => {
-  g.fillStyle = '#bdb9b0'; g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 2600; i++) { const v = 150 + Math.random() * 70 | 0; g.fillStyle = `rgba(${v},${v - 4},${v - 10},.5)`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
-  g.fillStyle = 'rgba(60,55,50,.55)'; g.fillRect(0, 0, w, 3);
-  g.strokeStyle = 'rgba(70,65,60,.35)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(40, 30); g.lineTo(70, 90); g.lineTo(62, 140); g.stroke();
-  g.fillStyle = 'rgba(40,38,36,.12)'; g.fillRect(70, 0, 22, h); g.fillRect(164, 0, 22, h);
+// Concrete: 1024 px across the road and 18 m along it (four 4.5 m slabs, the same joints the wheels clack over).
+// Fine aggregate, a little colour variation per slab, worn tyre lines, the odd crack and patch. Doubles as a bump map.
+const ROAD_TILE = 18;
+const roadTex = tex(1024, 1024, (g, w, h) => {
+  g.fillStyle = '#bcb8ae'; g.fillRect(0, 0, w, h);
+  const slab = h / 4;
+  for (let i = 0; i < 4; i++) { const v = (Math.random() - 0.5) * 14; g.fillStyle = `rgba(${v > 0 ? 255 : 0},${v > 0 ? 250 : 0},${v > 0 ? 240 : 0},${Math.abs(v) / 100})`; g.fillRect(0, i * slab, w, slab); }
+  const img = g.getImageData(0, 0, w, h), d = img.data; // aggregate: per-pixel speckle, softer than big dots
+  for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - 0.5) * 22 + (Math.random() < 0.02 ? -30 : 0); d[i] += n; d[i + 1] += n; d[i + 2] += n * 0.9; }
+  g.putImageData(img, 0, 0);
+  for (const x of [0.3, 0.7]) { const gr = g.createLinearGradient((x - 0.09) * w, 0, (x + 0.09) * w, 0); gr.addColorStop(0, 'rgba(50,46,42,0)'); gr.addColorStop(0.5, 'rgba(50,46,42,.13)'); gr.addColorStop(1, 'rgba(50,46,42,0)'); g.fillStyle = gr; g.fillRect((x - 0.09) * w, 0, 0.18 * w, h); } // worn lines
+  for (let i = 0; i < 4; i++) { g.fillStyle = 'rgba(55,50,46,.55)'; g.fillRect(0, i * slab, w, 4); g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(0, i * slab + 4, w, 2); } // slab joints
+  g.fillStyle = 'rgba(55,50,46,.35)'; g.fillRect(w / 2 - 2, 0, 3, h); // centre joint
+  g.strokeStyle = 'rgba(60,55,50,.4)'; g.lineWidth = 2; // a few hairline cracks
+  for (let c = 0; c < 6; c++) { let x = Math.random() * w, y = Math.random() * h; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += (Math.random() - 0.5) * 60; y += 18 + Math.random() * 30; g.lineTo(x, y); } g.stroke(); }
+  for (let pch = 0; pch < 2; pch++) { const x = Math.random() * (w - 220), y = Math.random() * (h - 160); g.fillStyle = 'rgba(120,116,110,.35)'; g.fillRect(x, y, 140 + Math.random() * 80, 90 + Math.random() * 70); } // repair patches
 }, true);
+roadTex.generateMipmaps = true; roadTex.minFilter = THREE.LinearMipmapLinearFilter;
 const kerbTex = tex(32, 64, (g) => { g.fillStyle = '#f5c400'; g.fillRect(0, 0, 32, 32); g.fillStyle = '#161616'; g.fillRect(0, 32, 32, 32); }, true);
 const wallTex = tex(512, 256, (g) => {
   g.fillStyle = '#9a958c'; g.fillRect(0, 96, 512, 160);
@@ -142,9 +153,9 @@ function ramp(r) {
 function buildWorld() {
   clearWorld();
   L = tr.len; FIN = finishS(tr); const OPEN = tr.ramps.length ? FIN + 3 : L; // past the line the barriers stop over the landing area
-  strip(0, L, -tr.halfW, tr.halfW, 0, 1 / 8, wlam({ map: roadTex }));
-  strip(0, OPEN, -tr.halfW, -tr.halfW + 0.6, 0.015, 1 / 1.2, wlam({ map: kerbTex }));
-  strip(0, OPEN, tr.halfW - 0.6, tr.halfW, 0.015, 1 / 1.2, wlam({ map: kerbTex }));
+  strip(0, L, -tr.halfW, tr.halfW, 0, 1 / ROAD_TILE, wlam({ map: roadTex, bumpMap: roadTex, bumpScale: 0.6 }), 1); // 1 m steps: smooth slopes and banking
+  strip(0, OPEN, -tr.halfW, -tr.halfW + 0.6, 0.015, 1 / 1.2, wlam({ map: kerbTex }), 1);
+  strip(0, OPEN, tr.halfW - 0.6, tr.halfW, 0.015, 1 / 1.2, wlam({ map: kerbTex }), 1);
   if (tr.lanes) { // lanes: a start mark in every lane (staggered), and a low divider between lanes up to the finish
     const lineM = wlam({ color: '#ffffff' }), divM = wlam({ color: '#d8d4cc' });
     for (const l of laneStarts(tr, tr.lanes)) strip(l.s + 1.2, l.s + 2.2, l.c - LANE_W / 2 + 0.1, l.c + LANE_W / 2 - 0.1, 0.02, 1, lineM, 1);

@@ -55,7 +55,7 @@ function makeRamps(fin, halfW) {
 
 // Jumps: a short ramp that rises (KICK_UP), a sharp lip, then a steeper drop (KICK_DROP) before the normal slope returns.
 // Only on long straights, so nobody lands into a wall. Up to three per track, spread out.
-const KICK_UP = -0.07, KICK_DROP = 0.18, KICK_RAMP = 6, KICK_FALL = 10;
+const KICK_UP = -0.09, KICK_DROP = 0.21, KICK_RAMP = 6, KICK_FALL = 10, LIP_ROUND = 1;
 function addJumps(kap, grade, n, finI) {
   const straight = (i) => { for (let j = i - 12; j <= i + 40; j++) if (j < 0 || j >= n || Math.abs(kap[j]) > 0.012) return false; return true; };
   const jumps = [], from = 170, to = finI - 90, third = (to - from) / 3;
@@ -65,6 +65,9 @@ function addJumps(kap, grade, n, finI) {
       for (let j = 0; j < KICK_RAMP; j++) grade[i - KICK_RAMP + j] = KICK_UP;
       const g0 = grade[i + KICK_FALL + 4], drop = Math.max(KICK_DROP, g0 + 0.13); // always clearly steeper than the road after it
       for (let j = 0; j < KICK_FALL; j++) { const f = j / KICK_FALL; grade[i + j] = drop * (1 - f * f) + g0 * f * f; }
+      // round off the corners: into the ramp, over the lip, out of the drop (a crest, not a step; it still throws you at speed)
+      const a = i - KICK_RAMP - 6, b = i + KICK_FALL + 6, part = grade.slice(a, b + 1), round = smooth(part, LIP_ROUND);
+      for (let j = 3; j < part.length - 3; j++) grade[a + j] = round[j];
       jumps.push(i); break;
     }
   }
@@ -106,6 +109,7 @@ export function buildTrack(id = 0, { jumps = false, halfW = HALF_W, lanes = 0 } 
     grade[i] = s > lenBase ? 0.03 : Math.max(def.minGrade, def.grade(s)); // run-off: nearly flat
   }
   grade = smooth(grade, def.smooth);
+  if (jumps) grade = smooth(grade, 4); // race tracks: no sudden changes of slope (jumps are added after, on purpose)
   const fin = jumps ? Math.floor(lenBase) - FINISH_PAD : (n - 1) * DS - FINISH_PAD;
   const jumpAt = jumps ? addJumps(kap, grade, n, Math.round(fin / DS)) : [];
   py[0] = 60;

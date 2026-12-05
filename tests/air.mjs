@@ -1,12 +1,14 @@
 // Airborne karts: the road can push a kart up but never pull it down, so a sharp crest at speed throws it into the air.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { straight } from './lib/helpers.js';
 import { trackFor, buildTrack, makeKart, stepKart, packKart, unpackKart, createRace, stepRace, AIR_H, TUNE_DEFAULT as T } from '../shared/core.js';
 
 const H = 1 / 120, O = {};
-// first crest on Straight Drop: where the grade goes from flat to steep (0.005 -> 0.1 at s = 145)
+// a straight that is nearly flat until 145 m, then drops at 10%: a sharp crest (what Straight Drop had before v1.17 smoothed it)
+function crest() { const tr = straight(0.005), g = tr.grade; for (let i = 145; i < 220; i++) g[i] = 0.1; tr.py[0] = 60; for (let i = 1; i < tr.n; i++) tr.py[i] = tr.py[i - 1] - g[i - 1]; return tr; }
 function launch(v, steer = 0) {
-  const tr = buildTrack(3), k = makeKart(0, 120, 0, false, 1); k.v = v; k.tuck = 1; // plain profile: only the track's own crest
+  const tr = crest(), k = makeKart(0, 120, 0, false, 1); k.v = v; k.tuck = 1; // a straight with one sharp crest at 145 m
   let maxH = 0, airT = 0, psiAtTakeoff = null, psiMax = 0;
   for (let i = 0; i < 120 * 3 && k.s < 205; i++) { // the next crest is at 220 m
     stepKart(k, tr, T, H, O);

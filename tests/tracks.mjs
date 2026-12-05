@@ -1,4 +1,4 @@
-// The five tracks: shape, safety (they never overlap themselves), bots can race them, and the lobby choice reaches the race.
+// The six tracks: shape, safety (they never overlap themselves), bots can race them, and the lobby choice reaches the race.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
@@ -9,10 +9,10 @@ import { TRACKS, TRACK_COUNT } from '../shared/tracks.js';
 const H = 1 / 120;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-test('five tracks with sensible size, sharpness and no self-overlap', () => {
-  assert.equal(TRACK_COUNT, 5);
-  const want = [[1100, 1400], [3000, 3600], [1100, 1400], [1600, 2000], [1400, 1900]]; // length ranges, m
-  const minR = [20, 45, 14, Infinity, 25];
+test('six tracks with sensible size, sharpness and no self-overlap', () => {
+  assert.equal(TRACK_COUNT, 6);
+  const want = [[1100, 1400], [3000, 3600], [1100, 1400], [1600, 2000], [1400, 1900], [3400, 3900]]; // length ranges, m
+  const minR = [20, 45, 14, Infinity, 25, 20];
   TRACKS.forEach((t, id) => {
     const tr = trackFor(id);
     assert.equal(tr, trackFor(id), 'built once and shared');
@@ -43,9 +43,9 @@ test('bots finish every track, in a race-sized time, without piling up falls', (
     const bots = race.karts.filter((k) => k.isBot);
     assert.ok(bots.every((k) => k.finished), `${t.name}: all bots finish`);
     const falls = bots.reduce((a, k) => a + k.falls, 0);
-    assert.ok(falls <= 12, `${t.name}: ${falls} falls`);
+    assert.ok(falls <= (id === 5 ? 24 : 12), `${t.name}: ${falls} falls`);
     const first = Math.min(...bots.map((k) => k.finishTime));
-    assert.ok(first > 55 && first < 170, `${t.name}: winner in ${first.toFixed(0)} s`);
+    assert.ok(first > 55 && first < (id === 5 ? 220 : 170), `${t.name}: winner in ${first.toFixed(0)} s`);
   });
 });
 

@@ -342,7 +342,8 @@ function nameLabel(name, color, parent) {
 const vP = new THREE.Vector3(), vT = new THREE.Vector3(), vR = new THREE.Vector3(), vN = new THREE.Vector3(), vF = new THREE.Vector3(), vX = new THREE.Vector3(), mB = new THREE.Matrix4();
 function kartFrame(k) {
   sample(tr, k.s, O); worldPos(O, k.d, vP);
-  vT.set(O.tx, -O.grade, O.tz).normalize();
+  const fly = (k.h || 0) > 0.05; if (k.h > 0) vP.y += k.h; // airborne: above the road, nose following the flight path
+  vT.set(O.tx, fly ? k.vy / Math.max(k.v, 1) : -O.grade, O.tz).normalize();
   const cb = Math.cos(O.bank), sb = Math.sin(O.bank);
   vR.set(-O.tz * cb, -sb, O.tx * cb).normalize();
   vN.crossVectors(vR, vT).normalize();
@@ -840,6 +841,9 @@ function drawRace(dt, t) {
   boostFx += ((player.boostT > 0 ? 1 : 0) - boostFx) * Math.min(1, dt * 8);
   const p = player; AU.update(p); AU.thump(Math.max(p.bump * 3, p.wallHit) > 2.5 && !p._th ? Math.max(p.bump * 3, p.wallHit) : 0);
   p._th = Math.max(p.bump * 3, p.wallHit) > 2.5;
+  // a landing after a jump: thump and a jolt, harder the higher the jump
+  const hNow = p.h || 0; p._top = hNow > 0.05 ? Math.max(p._top || 0, hNow) : p._top || 0;
+  if (hNow <= 0.01 && p._top > 0.15) { AU.thump(3 + p._top * 8); shake = Math.max(shake, Math.min(0.35, p._top * 0.4)); p._top = 0; } else if (hNow <= 0.01) p._top = 0;
   hudT += dt; if (hudT > 0.05) { updHud(); hudT = 0; }
 }
 function frame(now) {

@@ -20,6 +20,16 @@ function turtle(cmds, step = 5) {
   return pts;
 }
 const rep = (n, seq) => Array.from({ length: n }, () => seq).flat();
+// Chain copies of a layout end to end; each copy is turned to carry on in the direction the last one finished
+const heading = (a, b) => Math.atan2(b[0] - a[0], -(b[1] - a[1])); // 0 = down the hill (-z)
+function chain(pts, times) {
+  const out = pts.slice(), h0 = heading(pts[0], pts[1]);
+  for (let c = 1; c < times; c++) {
+    const r = heading(out[out.length - 2], out[out.length - 1]) - h0, [ex, ez] = out[out.length - 1], cr = Math.cos(r), sr = Math.sin(r);
+    for (let i = 1; i < pts.length; i++) { const u = pts[i][0] - pts[0][0], w = pts[0][1] - pts[i][1]; out.push([ex + u * cr + w * sr, ez - (w * cr - u * sr)]); }
+  }
+  return out;
+}
 
 // Track 1 (the original): hand-placed points
 const HILLSIDE = [[0,0],[0,-60],[5,-130],[30,-190],[75,-220],[120,-215],[150,-190],[155,-155],[135,-130],[95,-125],[55,-110],[30,-80],[35,-45],[65,-30],[110,-35],[160,-40],[200,-20],[215,20],[195,55],[150,60],[100,70],[60,100],[55,150],[75,190],[120,205],[180,200],[230,190]];
@@ -66,7 +76,8 @@ export const TRACKS = [
   { name: 'Hillside', blurb: 'banked hairpins', ctrl: HILLSIDE, grade: hill, minGrade: 0.03, smooth: 8 },
   { name: 'Long Haul', blurb: 'a marathon of long wiggly lanes', ctrl: LONG_HAUL, grade: (s) => 0.055 + 0.02 * Math.sin(s / 170) + 0.012 * Math.sin(s / 53) + (s < 60 ? -0.01 : 0), minGrade: 0.03, smooth: 8 },
   { name: 'Razor', blurb: 'hairpins and tight chicanes', ctrl: RAZOR, grade: (s) => (s < 60 ? 0.05 : 0.085 + 0.015 * Math.sin(s / 70)), minGrade: 0.04, smooth: 8 },
-  { name: 'Straight Drop', blurb: 'dead straight, with sudden drops and flats', ctrl: STRAIGHT, grade: drop, minGrade: 0.005, smooth: 3 },
+  { name: 'Straight Drop', blurb: 'dead straight, with sudden drops and flats', ctrl: STRAIGHT, grade: drop, minGrade: 0.005, smooth: 2 },
   { name: 'Slalom', blurb: 'fast esses that tighten', ctrl: SLALOM, grade: (s) => (s < 60 ? 0.05 : 0.09 + 0.012 * Math.sin(s / 90)), minGrade: 0.04, smooth: 8 },
+  { name: 'Hillside 3x', blurb: 'the first track, three times over', ctrl: chain(HILLSIDE, 3), grade: hill, minGrade: 0.03, smooth: 8 },
 ];
 export const TRACK_COUNT = TRACKS.length;

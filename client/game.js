@@ -1246,13 +1246,22 @@ function updSlicks() {
 }
 // ---------- power-ups mode: pads, zap domes, shields, shockwave ----------
 let pads = [], padMeshes = [], zapMeshes = new Map(), shieldMeshes = new Map(), rings = [];
+// A badge over each box: the power's colour, its icon and its name written out, so what is inside is never a guess
 const iconTex = new Map();
-function iconSprite(icon) {
-  let t = iconTex.get(icon);
-  if (!t) { const c = document.createElement('canvas'); c.width = c.height = 96; const g = c.getContext('2d'); g.fillStyle = 'rgba(15,20,22,.75)'; g.beginPath(); g.arc(48, 48, 44, 0, 7); g.fill(); g.font = '56px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(icon, 48, 52); t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; iconTex.set(icon, t); }
+function iconSprite(kind) {
+  let t = iconTex.get(kind);
+  if (!t) {
+    const P = POWERS[kind], c = document.createElement('canvas'); c.width = 192; c.height = 192; const g = c.getContext('2d');
+    g.fillStyle = P.color; g.strokeStyle = '#fff'; g.lineWidth = 8; g.beginPath(); g.arc(96, 78, 66, 0, 7); g.fill(); g.stroke();
+    g.font = '76px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(P.icon, 96, 82);
+    const label = P.name.toUpperCase(); g.font = '800 30px Barlow, "Arial Black", sans-serif'; const w = Math.min(184, g.measureText(label).width + 22);
+    g.fillStyle = 'rgba(12,16,18,.88)'; g.beginPath(); if (g.roundRect) g.roundRect(96 - w / 2, 148, w, 40, 10); else g.rect(96 - w / 2, 148, w, 40); g.fill();
+    g.fillStyle = '#fff'; g.fillText(label, 96, 169, 176);
+    t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; iconTex.set(kind, t);
+  }
   return new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false }));
 }
-const padGeo = new THREE.BoxGeometry(0.85, 0.85, 0.85), padMat = new THREE.MeshLambertMaterial({ color: '#f5c400', emissive: '#7a5f00', transparent: true, opacity: 0.85 });
+const padGeo = new THREE.BoxGeometry(0.85, 0.85, 0.85), padMats = POWERS.map((P) => new THREE.MeshLambertMaterial({ color: P.color, emissive: new THREE.Color(P.color).multiplyScalar(0.35), transparent: true, opacity: 0.9 })); // each power its own colour
 const zapGeo = new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), zapMat = new THREE.MeshBasicMaterial({ color: '#ffe14d', transparent: true, opacity: 0.35, depthWrite: false });
 const shieldGeo = new THREE.SphereGeometry(1.25, 18, 12), shieldMat = new THREE.MeshBasicMaterial({ color: '#59d6ff', transparent: true, opacity: 0.22, depthWrite: false });
 const ringGeo = new THREE.RingGeometry(0.85, 1, 40).rotateX(-Math.PI / 2), ringMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false });
@@ -1265,14 +1274,14 @@ function setupPowers(on) {
   pads = makePads(tr);
   for (const p of pads) {
     const g = new THREE.Group(); frameAt.s = p.s; frameAt.d = p.d; kartFrame(frameAt);
-    const box = new THREE.Mesh(padGeo, padMat); box.position.y = 0.7; box.rotation.set(0.6, 0, 0.6); g.add(box); const ic = iconSprite(POWERS[p.kind].icon); ic.position.y = 1.75; ic.scale.set(1.2, 1.2, 1); g.add(ic);
+    const box = new THREE.Mesh(padGeo, padMats[p.kind]); box.position.y = 0.7; box.rotation.set(0.6, 0, 0.6); g.add(box); const ic = iconSprite(p.kind); ic.position.y = 1.95; ic.scale.set(1.6, 1.6, 1); g.add(ic);
     g.position.copy(vP); g.userData.ic = ic; g.userData.box = box; scene.add(g); padMeshes.push(g);
   }
 }
 function shockRing(k) { if (!k) return; kartFrame(k); const m = new THREE.Mesh(ringGeo, ringMat.clone()); m.position.copy(vP).addScaledVector(vN, 0.3); scene.add(m); rings.push({ m, t: 0 }); }
 function updPowers() {
   const t = performance.now() / 1000;
-  padMeshes.forEach((g, i) => { g.visible = !online.padsTaken.has(i); if (!g.visible) return; const bob = Math.sin(t * 3 + i) * 0.12; g.userData.box.rotation.y = t * 1.6 + i; g.userData.box.position.y = 0.7 + bob; g.userData.ic.position.y = 1.75 + bob; });
+  padMeshes.forEach((g, i) => { g.visible = !online.padsTaken.has(i); if (!g.visible) return; const bob = Math.sin(t * 3 + i) * 0.12; g.userData.box.rotation.y = t * 1.6 + i; g.userData.box.position.y = 0.7 + bob; g.userData.ic.position.y = 1.95 + bob; });
   const live = new Set();
   for (const z of online.zaps) {
     live.add(z.id); let m = zapMeshes.get(z.id);

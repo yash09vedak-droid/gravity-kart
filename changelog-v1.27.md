@@ -32,3 +32,9 @@
 
 - **Q uses your power** in power-ups mode (E and the 🎁 button still work too). Boost moves to **X** in this mode only; elsewhere Q still boosts. The HUD box says "press Q", and the menu's key list now names the online-mode keys.
 - **Five rows of boxes per race**, spread evenly from about 90 m after the start to 120 m before the finish, on every track and length (10× tracks too). Before, there was a row every 170 m.
+
+# v1.27.2: boxes show exactly what's inside
+
+- **Bug:** each row's mix of powers was shuffled with a random-comparator sort. That isn't guaranteed to give the same order on every browser, so on some devices (Safari on iPhone especially) a box could show one power and give another. Now a Fisher-Yates shuffle with the track's seeded random generator, identical on every browser and the server.
+- **Clearer boxes:** each power has its own colour: Seeker red, Triple splash blue, Shockwave orange, Zap violet, Slick charcoal, Tailwind teal, Shield green. The spinning cube is that colour, and the badge above it shows the icon in a coloured circle with the power's name written underneath (SEEKER, TRIPLE SPLASH…), bigger than before.
+- Tests: each row holds three different powers; every power has a unique colour.

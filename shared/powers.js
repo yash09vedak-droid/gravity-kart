@@ -7,13 +7,13 @@ import { BALLOON_SPEED, flyBalloons } from './balloons.js';
 import { OIL_LIFE, OIL_TIME } from './oil.js';
 
 export const POWERS = [
-  { id: 'seeker', icon: '🎯', name: 'Seeker', tip: 'a homing balloon for the racer ahead' },
-  { id: 'triple', icon: '💦', name: 'Triple splash', tip: 'three balloons, aim with the mouse' },
-  { id: 'shock', icon: '💥', name: 'Shockwave', tip: 'knocks back everyone close to you' },
-  { id: 'zap', icon: '⚡', name: 'Zap', tip: 'three zap domes ahead of the leader' },
-  { id: 'slick', icon: '🛢', name: 'Slick', tip: 'drops oil behind you' },
-  { id: 'tailwind', icon: '💨', name: 'Tailwind', tip: 'a burst of speed' },
-  { id: 'shield', icon: '🛡', name: 'Shield', tip: 'blocks the next hit' },
+  { id: 'seeker', color: '#e8413c', icon: '🎯', name: 'Seeker', tip: 'a homing balloon for the racer ahead' },
+  { id: 'triple', color: '#2f8fe0', icon: '💦', name: 'Triple splash', tip: 'three balloons, aim with the mouse' },
+  { id: 'shock', color: '#f08a24', icon: '💥', name: 'Shockwave', tip: 'knocks back everyone close to you' },
+  { id: 'zap', color: '#7b4fe0', icon: '⚡', name: 'Zap', tip: 'three zap domes ahead of the leader' },
+  { id: 'slick', color: '#33363b', icon: '🛢', name: 'Slick', tip: 'drops oil behind you' },
+  { id: 'tailwind', color: '#22b8a8', icon: '💨', name: 'Tailwind', tip: 'a burst of speed' },
+  { id: 'shield', color: '#3fa34d', icon: '🛡', name: 'Shield', tip: 'blocks the next hit' },
 ];
 export const PAD_ROWS = 5, PAD_FIRST = 90, PAD_LAST = 120, PAD_RESPAWN = 5; // five rows of pads spread over the whole track (any length); a taken pad comes back after 5 s
 const PAD_S = 1.6, PAD_D = 1.3;                  // how close counts as driving over a pad
@@ -27,7 +27,8 @@ export function makePads(tr) {
   const fin = finishS(tr), w = tr.halfW || HALF_W, rng = makeRng(Math.round(tr.len)), lanes = w < 3 ? [-0.45, 0.45] : [-0.6, 0, 0.6], pads = [];
   const span = Math.max(0, fin - PAD_LAST - PAD_FIRST);
   for (let r = 0; r < PAD_ROWS; r++) {
-    const s = PAD_FIRST + (span * r) / (PAD_ROWS - 1), kinds = POWERS.map((_, i) => i).sort(() => rng() - 0.5); // a different mix each row: pick your lane for the power you want
+    const s = PAD_FIRST + (span * r) / (PAD_ROWS - 1), kinds = POWERS.map((_, i) => i); // a different mix each row: pick your lane for the power you want
+    for (let i = kinds.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [kinds[i], kinds[j]] = [kinds[j], kinds[i]]; } // Fisher-Yates: the same on every browser and the server (sort with a random comparator is not)
     lanes.forEach((f, i) => pads.push({ id: pads.length, s, d: f * w, kind: kinds[i], t: 0 }));
   }
   return pads;

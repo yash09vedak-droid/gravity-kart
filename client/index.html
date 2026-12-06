@@ -255,6 +255,8 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
     <div class="seg" data-k="quality"><button data-v="low">Low</button><button data-v="medium">Medium</button><button data-v="high">High</button></div></div>
   <div class="row" id="tiltRow" style="display:none"><span class="lbl">Tilt steering (turn the phone like a wheel)</span>
     <div class="seg" data-k="tilt"><button data-v="on">On</button><button data-v="off">Off</button></div><div id="tiltMsg" class="pvinfo"></div></div>
+  <div class="row"><label class="lbl" for="musR">Music: <b id="musN">60%</b></label><input id="musR" type="range" min="0" max="100" step="5"></div>
+  <div class="row"><label class="lbl" for="sfxR">Sound effects: <b id="sfxN">100%</b> (<b>M</b> mutes both)</label><input id="sfxR" type="range" min="0" max="100" step="5"></div>
 </div>
 <div id="bump" class="panel" style="display:none">
   <button class="btn back" id="bumpBack" type="button">← Home</button>

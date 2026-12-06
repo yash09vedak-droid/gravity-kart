@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { HALF_W, FINISH_PAD, FALL_TIME, OFF_TIME, TUNE_DEFAULT, LANE_W, LAND_W, RAMP_L, RAMP_H, RAMP_AT, finishS, laneStarts, trackFor, sample, worldPos, createRace, stepRace, standings, dragForce, draftTarget, DRAFT, TUCK_CUT } from '../shared/core.js';
+import { createMusic, pickSection } from './music.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { COLORS, AIM_MAX, EMOTES, EMOTE_GAP } from '../shared/protocol.js';
@@ -20,7 +21,7 @@ import { drawPreview, trackFacts } from './preview.js';
 try { await Promise.race([Promise.all([document.fonts.load('400 56px Bungee'), document.fonts.load('700 36px Barlow')]), new Promise((r) => setTimeout(r, 2500))]); } catch (e) {}
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-const DEF = { track: 0, road: 'normal', ghost: 'off', length: '1', view: 'chase', quality: isTouch ? 'low' : 'high', assist: isTouch ? 'on' : 'off', tilt: 'off', char: '0', rivals: 'on', bSize: 'medium', bShrink: 'on', bRounds: '2', bFloor: 'normal', bDiff: 'normal', bBots: 5, others: 'ahead', tune: { ...TUNE_DEFAULT } };
+const DEF = { track: 0, road: 'normal', ghost: 'off', length: '1', view: 'chase', quality: isTouch ? 'low' : 'high', assist: isTouch ? 'on' : 'off', tilt: 'off', char: '0', rivals: 'on', bSize: 'medium', bShrink: 'on', bRounds: '2', bFloor: 'normal', bDiff: 'normal', bBots: 5, music: 60, sfx: 100, others: 'ahead', tune: { ...TUNE_DEFAULT } };
 let S = DEF;
 try { const j = JSON.parse(localStorage.getItem('gk-settings') || 'null'); if (j) S = { ...DEF, ...j, tune: { ...TUNE_DEFAULT, ...(j.tune || {}) } }; } catch (e) {}
 const save = () => { try { localStorage.setItem('gk-settings', JSON.stringify(S)); } catch (e) {} };
@@ -729,7 +730,7 @@ const AU = {
     try {
       const C = new (window.AudioContext || window.webkitAudioContext)(); this.ctx = C;
       const buf = C.createBuffer(1, C.sampleRate * 2, C.sampleRate); const d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      this.master = C.createGain(); this.master.gain.value = 0.7; this.master.connect(C.destination);
+      this.master = C.createGain(); this.master.connect(C.destination);
       const chain = (type, f, q) => { const s = C.createBufferSource(); s.buffer = buf; s.loop = true; const fl = C.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = C.createGain(); g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(this.master); s.start(); return { fl, g }; };
       this.wind = chain('bandpass', 400, 0.6); this.skid = chain('bandpass', 2400, 4);
       // Rolling: hard plastic wheels on concrete. A low rumble with a grainy texture, a hiss that rises with speed,
@@ -739,9 +740,21 @@ const AU = {
       this.lfo = C.createOscillator(); this.lfo.type = 'triangle'; this.lfo.frequency.value = 8; this.lfoG = C.createGain(); this.lfoG.gain.value = 0;
       this.lfo.connect(this.lfoG); this.lfoG.connect(this.tex.gain); this.lfo.start();
       this.buf = buf; this.lastS = null;
+      this.music = createMusic(C, C.destination, buf); this.music.start(); this.levels();
     } catch (e) { this.ctx = null; }
   },
-  toggle() { this.muted = !this.muted; if (this.master) this.master.gain.value = this.muted ? 0 : 0.7; },
+  toggle() { this.muted = !this.muted; this.levels(); },
+  levels() { // the Music and Sound sliders, and M to mute both
+    if (!this.ctx) return; const m = this.muted || document.hidden ? 0 : 1; // and silence while the tab is hidden
+    this.master.gain.setTargetAtTime(0.7 * m * (S.sfx ?? 100) / 100, this.ctx.currentTime, 0.05); this.music.setVolume(m * (S.music ?? 60) / 100);
+  },
+  score() { // which part of the music fits the game right now, and how fast we are going
+    if (!this.music) return; this.music.pump();
+    const racing = (state === 'race' || state === 'online') && race && player;
+    const sec = pickSection({ state, raceTime: racing ? race.time : 0, toFinish: racing ? FIN - player.s : Infinity, finished: !!(racing && player.finished) });
+    this.music.want(sec, sec === 'count' ? -race.time : undefined);
+    this.music.setSpeed(racing ? player.v / 30 : state === 'sumo' ? 0.6 : 0);
+  },
   update(k) {
     if (!this.ctx) return; const t = this.ctx.currentTime, v = k ? k.v : 0;
     this.wind.g.gain.setTargetAtTime(Math.min(0.35, v * v * 0.00045), t, 0.1); this.wind.fl.frequency.setTargetAtTime(300 + v * 45, t, 0.1);
@@ -1686,7 +1699,7 @@ function frame(now) {
   } else if (state === 'replay') replayFrame(dt, t);
   else if (state === 'sumo') { sumo.frame(dt); AU.update(null); }
   else AU.update(null);
-  updCamera(dt, t); updSky(dt); updEmotes(dt); updSays(dt);
+  AU.score(); updCamera(dt, t); updSky(dt); updEmotes(dt); updSays(dt);
   renderer.render(scene, camera);
   if (state !== 'replay' && state !== 'sumo') drawMirror();
 }
@@ -1746,6 +1759,11 @@ $('menuBack').addEventListener('click', () => showSection('home'));
 $('bumpBack').addEventListener('click', () => showSection('home'));
 $('bBotR').value = S.bBots; $('bBotN').textContent = S.bBots;
 $('bBotR').addEventListener('input', (e) => { S.bBots = +e.target.value; $('bBotN').textContent = S.bBots; save(); });
+document.addEventListener('visibilitychange', () => AU.levels());
+for (const [id, key] of [['musR', 'music'], ['sfxR', 'sfx']]) { // volume sliders on the home page
+  const r = $(id), n = $(id.slice(0, 3) + 'N'); r.value = S[key]; n.textContent = S[key] + '%';
+  r.addEventListener('input', () => { S[key] = +r.value; n.textContent = S[key] + '%'; save(); AU.init(); AU.levels(); });
+}
 showSection('home');
 
 syncSeg(); buildTune(); applyQuality();

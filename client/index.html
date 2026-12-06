@@ -19,7 +19,7 @@ LAYOUT: game fills the screen; menu panel left (full width on phones); HUD at co
 html,body{margin:0;height:100%;overflow:hidden;background:#9fc3d8;font:16px/1.45 Barlow,system-ui,sans-serif;color:var(--ink);-webkit-user-select:none;user-select:none;touch-action:none}
 canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 .panel{position:fixed;z-index:5;background:var(--glass);border-radius:16px;padding:22px 24px;backdrop-filter:blur(6px)}
-#menu,#lobby{left:max(16px,env(safe-area-inset-left));top:16px;bottom:16px;width:min(380px,calc(100% - 32px));overflow:auto;display:flex;flex-direction:column;gap:14px}
+#menu,#lobby,#home,#bump{left:max(16px,env(safe-area-inset-left));top:16px;bottom:16px;width:min(380px,calc(100% - 32px));overflow:auto;display:flex;flex-direction:column;gap:14px}
 h1{font:400 clamp(30px,5vw,42px)/1.02 Bungee,sans-serif;margin:0;color:var(--y)}
 h1 span{color:#fff;display:block;font-size:.55em;margin-top:4px}
 .sub{margin:0;color:#cfe3d7;font-size:15px}
@@ -71,6 +71,14 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
 #suKeys{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);margin:0;font:600 13px Barlow,sans-serif;opacity:.75;white-space:nowrap}
 #suTable{width:100%;border-collapse:collapse;margin:8px 0 14px}#suTable td{padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.12)}#suTable tr.me td{color:var(--y);font-weight:700}
 @media (pointer:coarse){#suKeys{display:none}#suDash{bottom:auto;top:56px}}
+#home .logo{font:400 34px Bungee,sans-serif;color:var(--y);margin:4px 0 0}
+.cards{display:flex;flex-direction:column;gap:10px}
+.card{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:16px 18px;border-radius:16px;border:2px solid transparent;cursor:pointer;color:#fff;font:600 14px/1.35 Barlow,sans-serif;min-height:96px}
+.card b{font:400 22px Bungee,sans-serif}.card .ci{font-size:28px}
+.card.gk{background:linear-gradient(135deg,#0f6b45,#174d33)}.card.bk{background:linear-gradient(135deg,#c2410c,#7c2d12)}
+.card:hover,.card:focus-visible{border-color:var(--y);outline:none}
+.btn.back{align-self:flex-start;min-height:38px;padding:0 12px;font-size:14px}
+#bump h1 span,#menu h1 span{display:block;font:600 14px Barlow,sans-serif;opacity:.75}
 #chatBox{position:absolute;left:50%;bottom:22%;transform:translateX(-50%);width:min(520px,92vw);z-index:30}
 #chatBox[hidden]{display:none}
 #lList li{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.12)}
@@ -231,8 +239,45 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
 <canvas id="c"></canvas>
 <div id="rush"></div>
 
-<div id="menu" class="panel">
-  <h1>Gravity Kart<span id="menuTrack">Physics test</span></h1>
+<div id="home" class="panel">
+  <h1 class="logo">Gravity Kart</h1>
+  <p class="sub">Two games, one link. Pick one.</p>
+  <div class="cards">
+    <button class="card gk" id="goGravity" type="button"><span class="ci">🏁</span><b>Gravity Karts</b><span>No engine. Race downhill on gravity and slipstream. Solo or with friends.</span></button>
+    <button class="card bk" id="goBumpy" type="button"><span class="ci">💥</span><b>Bumpy Karts</b><span>Bumper cars on a ring. Shove everyone off. Last one in wins. Solo vs bots.</span></button>
+  </div>
+  <div class="kerb"></div>
+  <span class="lbl" style="font-size:13px;opacity:.8">You (both games)</span>
+  <div class="row"><label class="lbl" for="mName">Your name</label><input type="text" id="mName" maxlength="12" placeholder="Racer" autocomplete="off"></div>
+  <div class="row"><span class="lbl">Your rider</span>
+    <div class="seg" data-k="char"><button data-v="0">Rex</button><button data-v="1">Mochi</button><button data-v="2">Zippy</button><button data-v="3">Koa</button><button data-v="4">Blaze</button><button data-v="5">Pixie</button><button data-v="6">Finn</button><button data-v="7">Pom</button></div></div>
+  <div class="row"><span class="lbl">Graphics</span>
+    <div class="seg" data-k="quality"><button data-v="low">Low</button><button data-v="medium">Medium</button><button data-v="high">High</button></div></div>
+  <div class="row" id="tiltRow" style="display:none"><span class="lbl">Tilt steering (turn the phone like a wheel)</span>
+    <div class="seg" data-k="tilt"><button data-v="on">On</button><button data-v="off">Off</button></div><div id="tiltMsg" class="pvinfo"></div></div>
+</div>
+<div id="bump" class="panel" style="display:none">
+  <button class="btn back" id="bumpBack" type="button">← Home</button>
+  <h1>Bumpy Karts<span>Bumper sumo</span></h1>
+  <div class="kerb"></div>
+  <p class="sub">Shove the other bumper cars off the ring. The last car in wins the round. Solo against bots for now.</p>
+  <div class="row"><span class="lbl">Arena size</span>
+    <div class="seg" data-k="bSize"><button data-v="small">Small: chaos</button><button data-v="medium">Medium</button><button data-v="large">Large: room to plan</button></div></div>
+  <div class="row"><span class="lbl">Shrinking ring (starts shrinking after 20 s)</span>
+    <div class="seg" data-k="bShrink"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
+  <div class="row"><span class="lbl">Rounds to win the match</span>
+    <div class="seg" data-k="bRounds"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button></div></div>
+  <div class="row"><span class="lbl">Floor</span>
+    <div class="seg" data-k="bFloor"><button data-v="normal">Normal grip</button><button data-v="icy">Icy (slide everywhere)</button></div></div>
+  <div class="row"><span class="lbl">Bot difficulty</span>
+    <div class="seg" data-k="bDiff"><button data-v="easy">Easy</button><button data-v="normal">Normal</button><button data-v="hard">Hard</button></div></div>
+  <div class="row"><span class="lbl">Bots: <b id="bBotN">5</b></span><input id="bBotR" type="range" min="1" max="7" step="1"></div>
+  <button class="btn go" id="bPlay">Play Bumpy Karts</button>
+  <ul class="keys"><li><b>W / S</b> drive and reverse · <b>A / D</b> steer · <b>Space</b> dash (hits twice as hard)</li><li>Phones: Drive, Reverse, ◀ ▶ and Dash buttons · <b>Esc</b> leaves</li></ul>
+</div>
+<div id="menu" class="panel" style="display:none">
+  <button class="btn back" id="menuBack" type="button">← Home</button>
+  <h1>Gravity Karts<span id="menuTrack">Downhill racing</span></h1>
   <div class="kerb"></div>
   <p class="sub">No engine. Only the slope, your brake and your line. Race the bots down a banked concrete track. Only the brake slows you down, and the shortest line is the fastest. Count your overtakes, and don't fall.</p>
   <div class="row"><span class="lbl">Track: <b id="menuBlurb"></b></span>
@@ -241,22 +286,14 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
     <div class="seg" data-k="length" style="margin-top:6px"><button data-v="1">Normal length</button><button data-v="5">5× long</button><button data-v="10">10× long</button></div>
     <div class="seg" data-k="ghost" style="margin-top:6px"><button data-v="off">Karts collide</button><button data-v="on">Ghost karts (no collisions)</button></div></div>
   <canvas id="pvMenu" class="pv" width="360" height="190"></canvas><div id="pvMenuInfo" class="pvinfo"></div>
-  <div class="row"><label class="lbl" for="mName">Your name (the rivals use it)</label><input type="text" id="mName" maxlength="12" placeholder="Racer" autocomplete="off"></div>
   <div class="row"><span class="lbl">Rival bots (named, remember how you raced them, talk back)</span>
     <div style="display:flex;gap:6px;flex-wrap:wrap"><div class="seg" data-k="rivals"><button data-v="on">On</button><button data-v="off">Off</button></div><button type="button" id="rvReset" class="btn">Reset rivalries</button></div></div>
-  <div class="row"><span class="lbl">Your rider</span>
-    <div class="seg" data-k="char"><button data-v="0">Rex</button><button data-v="1">Mochi</button><button data-v="2">Zippy</button><button data-v="3">Koa</button><button data-v="4">Blaze</button><button data-v="5">Pixie</button><button data-v="6">Finn</button><button data-v="7">Pom</button></div></div>
   <div class="row"><span class="lbl">Camera</span>
     <div class="seg" data-k="view"><button data-v="chase">Chase</button><button data-v="pov">Rider view</button></div></div>
-  <div class="row"><span class="lbl">Graphics</span>
-    <div class="seg" data-k="quality"><button data-v="low">Low</button><button data-v="medium">Medium</button><button data-v="high">High</button></div></div>
   <div class="row"><span class="lbl">Steering assist (straightens the kart when you let go)</span>
     <div class="seg" data-k="assist"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
-  <div class="row" id="tiltRow" style="display:none"><span class="lbl">Tilt steering (turn the phone like a wheel)</span>
-    <div class="seg" data-k="tilt"><button data-v="on">On</button><button data-v="off">Off</button></div><div id="tiltMsg" class="pvinfo"></div></div>
   <div class="row"><span class="lbl">Bots: <b id="botN">5</b></span><input id="botR" type="range" min="0" max="7" step="1"></div>
   <button class="btn go" id="start">Start race</button>
-  <button class="btn" id="mSumo">Bumper Sumo 🎪 (push them off the ring)</button>
   <button class="btn" id="mOnline">Race with friends</button>
   <button class="btn" id="mPad">Use a phone as controller</button>
   <ul class="keys">

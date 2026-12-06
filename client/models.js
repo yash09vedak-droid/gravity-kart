@@ -3,13 +3,14 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export const CHAR_NAMES = ['Rex', 'Mochi', 'Zippy', 'Koa', 'Blaze', 'Pixie', 'Finn', 'Pom'];
-let kartSrc = null, ridersSrc = null;
+let kartSrc = null, ridersSrc = null, bumperSrc = null;
 // Blender numbers repeated names (Upper, Upper001, ...), so look nodes up by prefix
 const byPrefix = (root, prefix) => { let f = null; root.traverse((o) => { if (!f && o !== root && o.name.startsWith(prefix) && !o.isMesh) f = o; }); return f; };
 const meshByPrefix = (root, prefix) => { let f = null; root.traverse((o) => { if (!f && o.isMesh && o.name.startsWith(prefix)) f = o; }); return f; };
 export const modelsReady = () => !!(kartSrc && ridersSrc);
 
 export async function loadModels(base = import.meta.env?.BASE_URL || '/') {
+  new GLTFLoader().loadAsync(`${base}models/bumper.glb`).then((g) => { if (g.scene.getObjectByName('BumpRoot')) bumperSrc = g.scene; }).catch(() => {}); // the Bumpy Karts car; optional
   try {
     const L = new GLTFLoader();
     const emb = globalThis.__GK_MODELS; // the phone test page embeds the files as base64 (its host cannot serve .glb)
@@ -49,4 +50,11 @@ export function buildKartModel(charIdx, paint, low) {
   const bar = kart.getObjectByName('Bar'), lever = kart.getObjectByName('Lever'), pm = meshByPrefix(upper, 'Pupils');
   pm.userData.bx = pm.position.x;
   return { parts: [...kart.children], upper, bar, lever, pupils: [pm] };
+}
+
+// The Bumpy Karts bumper car (Blender): Paint re-coloured per racer; Cap is the spark on the pole; Seat is where the rider sits. null until loaded.
+export function buildBumperModel(paint, low) {
+  if (!bumperSrc) return null;
+  const root = bumperSrc.getObjectByName('BumpRoot').clone(true); skin(root, paint, low);
+  return { group: root, cap: meshByPrefix(root, 'Cap'), seat: byPrefix(root, 'Seat') || root.getObjectByName('Seat') };
 }

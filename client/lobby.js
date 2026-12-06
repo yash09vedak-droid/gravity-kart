@@ -67,7 +67,7 @@ export function initLobby({ getTune, onOpen, onRace, getChar = () => 0, setChar 
   }
   function open(code = '') {
     onOpen(); // stops a single-player race if a room link is opened during one
-    isOpen = true; $('menu').style.display = 'none'; $('lobby').style.display = 'flex';
+    isOpen = true; for (const id of ['menu', 'home', 'bump']) $(id).style.display = 'none'; $('lobby').style.display = 'flex'; // a room link skips the home page
     if (code) $('lCode').value = code;
     say(); render();
   }

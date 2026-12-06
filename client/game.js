@@ -9,7 +9,7 @@ import { createSumo } from './sumo.js';
 import { computeAwards } from '../shared/awards.js';
 import { TRACKS } from '../shared/tracks.js';
 import { initLobby } from './lobby.js';
-import { loadModels, modelsReady, buildKartModel, CHAR_NAMES } from './models.js';
+import { loadModels, modelsReady, buildKartModel, buildBumperModel, CHAR_NAMES } from './models.js';
 import { ROSTER, watchRace, preRaceTalk, line as rivalLine, tally, liveGrudge, remember, cleanMemory, emptyMemory, aggroFor } from '../shared/rivals.js';
 import { createTilt } from './tilt.js';
 import { padLink, PAD_URL } from './padlink.js';
@@ -20,7 +20,7 @@ import { drawPreview, trackFacts } from './preview.js';
 try { await Promise.race([Promise.all([document.fonts.load('400 56px Bungee'), document.fonts.load('700 36px Barlow')]), new Promise((r) => setTimeout(r, 2500))]); } catch (e) {}
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-const DEF = { track: 0, road: 'normal', ghost: 'off', length: '1', view: 'chase', quality: isTouch ? 'low' : 'high', assist: isTouch ? 'on' : 'off', tilt: 'off', char: '0', rivals: 'on', others: 'ahead', tune: { ...TUNE_DEFAULT } };
+const DEF = { track: 0, road: 'normal', ghost: 'off', length: '1', view: 'chase', quality: isTouch ? 'low' : 'high', assist: isTouch ? 'on' : 'off', tilt: 'off', char: '0', rivals: 'on', bSize: 'medium', bShrink: 'on', bRounds: '2', bFloor: 'normal', bDiff: 'normal', bBots: 5, others: 'ahead', tune: { ...TUNE_DEFAULT } };
 let S = DEF;
 try { const j = JSON.parse(localStorage.getItem('gk-settings') || 'null'); if (j) S = { ...DEF, ...j, tune: { ...TUNE_DEFAULT, ...(j.tune || {}) } }; } catch (e) {}
 const save = () => { try { localStorage.setItem('gk-settings', JSON.stringify(S)); } catch (e) {} };
@@ -568,7 +568,16 @@ function placeKart(k, mesh, t) {
   if (roll) { mesh.rotateZ(-roll); if (k.fallen > 0) mesh.position.addScaledVector(vN, 0.35 * Math.min(1, fallAge * 3)); }
   mesh.visible = !(k.ghost > 0 && Math.floor(t * 10) % 2 === 0 && !(k === player && S.view === 'pov'));
   const lean = -k.steer * 0.12 * Math.min(1, k.v / 10);
-  const up = mesh.userData.upper; up.rotation.z = lean; up.rotation.x += ((k.tuck && !(k.fallen > 0) ? -0.85 : 0) - up.rotation.x) * 0.15; up.position.set(0, 0.46 + up.rotation.x * 0.06, 0.44 + up.rotation.x * 0.06); // tuck: negative x leans the rider FORWARD (the kart faces -z): chest down over the knees, head low over the bar
+  const up = mesh.userData.upper, w = ud.wob || (ud.wob = { p: 0, vp: 0, r: 0, vr: 0, sq: 0, vs: 0, lv: k.v, lh: 0, tuck: 0 });
+  if (dt > 0 && dt < 1) { // cartoon physics: the rider sits on a spring; braking pitches them forward, speeding up tips them back, bumps and landings squash
+    const acc = (k.v - w.lv) / dt; w.lv = k.v;
+    w.vp += (-80 * (w.p - Math.max(-0.35, Math.min(0.25, acc * 0.03))) - 7 * w.vp) * dt; w.p += w.vp * dt;
+    w.vr += (-70 * (w.r - Math.max(-0.3, Math.min(0.3, -(k.yaw || 0) * k.v * 0.012))) - 6 * w.vr) * dt; w.r += w.vr * dt;
+    if (k.bump > 0.3) w.vr += (Math.random() - 0.5) * k.bump * 3; if (w.lh > 0.3 && !((k.h || 0) > 0.05)) w.vs -= Math.min(8, w.lh * 6); w.lh = k.h || 0;
+    w.vs += (-150 * w.sq - 10 * w.vs) * dt; w.sq += w.vs * dt;
+  }
+  w.tuck += ((k.tuck && !(k.fallen > 0) ? -0.85 : 0) - w.tuck) * 0.15;
+  up.rotation.z = lean + w.r; up.rotation.x = w.tuck + w.p; up.scale.set(1 - w.sq * 0.4, 1 + w.sq, 1 - w.sq * 0.4); up.position.set(0, 0.46 + up.rotation.x * 0.06, 0.44 + up.rotation.x * 0.06); // tuck: negative x leans the rider FORWARD (the kart faces -z): chest down over the knees, head low over the bar
   for (const pu of mesh.userData.pupils) pu.position.x = pu.userData.bx + Math.max(-1, Math.min(1, k.steer)) * 0.03;
   mesh.userData.bar.rotation.y = -k.steer * 0.45; mesh.userData.lever.position.z = -0.07 + k.brake * 0.05;
   const bar = mesh.userData.bar; bar.updateMatrix(); up.updateMatrix(); // arms follow the shoulders and the steering gloves
@@ -630,7 +639,7 @@ function onlineRace(o) {
 function toMenu() {
   stopSpec();
   $('bChat').hidden = true; closeChat();
-  state = 'menu'; online = null; showNet(); $('menu').style.display = 'flex'; $('hud').style.display = 'none'; $('tools').style.display = 'none';
+  state = 'menu'; online = null; showNet(); $('menu').style.display = 'flex'; $('home').style.display = 'none'; $('bump').style.display = 'none'; $('hud').style.display = 'none'; $('tools').style.display = 'none';
   $('touch').style.display = 'none'; $('res').style.display = 'none'; $('cd').style.display = 'none'; $('tune').style.display = 'none';
 }
 
@@ -657,7 +666,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyR' && state === 'race') newRace();
   if (e.code === 'KeyT' && state !== 'online') toggleTune();
   if (e.code === 'KeyM') AU.toggle();
-  if (e.code === 'Enter' && state === 'menu') newRace();
+  if (e.code === 'Enter' && state === 'menu' && $('menu').style.display !== 'none') newRace();
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
 document.addEventListener('visibilitychange', () => { if (document.hidden) online?.release(); });
@@ -863,7 +872,7 @@ function setTrack(id, opt = roadOpt()) {
   const t = trackFor(id, opt); if (t === tr) return;
   tr = t; buildWorld(); buildMini();
 }
-function trackText() { $('menuTrack').textContent = `Physics test · ${TRACKS[tr.id].name}`; $('menuBlurb').textContent = TRACKS[tr.id].name; $('pvMenuInfo').textContent = trackFacts(tr.id); drawPreview($('pvMenu'), tr.id); }
+function trackText() { $('menuTrack').textContent = `Downhill racing · ${TRACKS[tr.id].name}`; $('menuBlurb').textContent = TRACKS[tr.id].name; $('pvMenuInfo').textContent = trackFacts(tr.id); drawPreview($('pvMenu'), tr.id); }
 buildWorld(); buildMini(); trackText();
 function drawMini() {
   mg.clearRect(0, 0, 260, 260); mg.lineWidth = 9; mg.lineJoin = 'round'; mg.strokeStyle = 'rgba(255,255,255,.85)'; mg.beginPath();
@@ -1699,21 +1708,32 @@ function sumoInput() {
 const sumoRacers = (n) => [...ROSTER.slice(0, Math.max(1, n - 1)).map((r) => ({ name: r.name, color: COLORS[r.color], char: r.char, me: false })), { name: myName(), color: '#ff6a1a', char: (+S.char || 0) % 8, me: true }];
 const sumo = createSumo({ scene, camera, $, toast, input: sumoInput, racers: sumoRacers, thump: (m) => AU.thump(m),
   riderFor: (char, color) => (modelsReady() ? buildKartModel(char, color, !shiny()).upper : null),
+  bumper: (color) => buildBumperModel(color, !shiny()),
   showWorld: (on) => { world.visible = rocks.visible = trunks.visible = crowns.visible = on; } });
 const touchLabels = { tT: 'Tuck', tB: 'Brake' };
 function startSumo() {
   AU.init(); stopSpec(); setupPowers(false); clearSays();
   for (const m of meshes) scene.remove(m); meshes = []; race = null; player = null; online = null; if (finishPlane) finishPlane.visible = false;
-  state = 'sumo'; $('menu').style.display = 'none'; $('hud').style.display = 'none'; $('tools').style.display = 'none'; $('res').style.display = 'none'; $('mirror').style.visibility = 'hidden';
+  state = 'sumo'; for (const id of ['menu', 'home', 'bump']) $(id).style.display = 'none'; $('hud').style.display = 'none'; $('tools').style.display = 'none'; $('res').style.display = 'none'; $('mirror').style.visibility = 'hidden';
   if (isTouch) { $('touch').style.display = 'block'; $('tT').textContent = 'Drive'; $('tB').textContent = 'Reverse'; $('tBo').style.display = 'flex'; $('tBo').textContent = 'Dash'; $('tH').style.display = 'none'; }
-  sumo.start({ bots: Math.max(1, Math.min(7, +S.tune.bots || 5)) });
+  sumo.start({ bots: Math.max(1, Math.min(7, +S.bBots || 5)), options: { size: S.bSize, shrink: S.bShrink === 'on', rounds: +S.bRounds || 2, floor: S.bFloor, difficulty: S.bDiff } });
 }
 function exitSumo() {
   sumo.stop(); $('tT').textContent = touchLabels.tT; $('tB').textContent = touchLabels.tB; $('tBo').textContent = '🔥'; $('tBo').style.display = 'none'; $('mirror').style.visibility = '';
-  toMenu();
+  toMenu(); showSection('bump'); // back to the Bumpy Karts menu
 }
-$('mSumo').addEventListener('click', startSumo);
+$('bPlay').addEventListener('click', startSumo);
 $('suExit').addEventListener('click', exitSumo); $('suMenu').addEventListener('click', exitSumo); $('suAgain').addEventListener('click', () => sumo.again());
+
+// ---------- home page: Gravity Karts or Bumpy Karts ----------
+function showSection(which) { for (const id of ['home', 'menu', 'bump']) $(id).style.display = id === which ? 'flex' : 'none'; if (which === 'menu') { setTrack(Number(S.track) || 0); trackText(); } }
+$('goGravity').addEventListener('click', () => { AU.init(); showSection('menu'); });
+$('goBumpy').addEventListener('click', () => { AU.init(); showSection('bump'); });
+$('menuBack').addEventListener('click', () => showSection('home'));
+$('bumpBack').addEventListener('click', () => showSection('home'));
+$('bBotR').value = S.bBots; $('bBotN').textContent = S.bBots;
+$('bBotR').addEventListener('input', (e) => { S.bBots = +e.target.value; $('bBotN').textContent = S.bBots; save(); });
+showSection('home');
 
 syncSeg(); buildTune(); applyQuality();
 $('load').style.display = 'none';

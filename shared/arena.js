@@ -19,27 +19,35 @@ export const SUMO = {
   WIN_ROUNDS: 2, COUNTDOWN: 3, BREAK: 3.5, ROUND_MAX: 90,
 };
 
+// Match options (the Bumpy Karts menu): arena size, shrinking ring, rounds to win, bot difficulty, floor
+export const ARENA_SIZES = { small: { R0: 9, R_MIN: 3.5 }, medium: { R0: 13, R_MIN: 4.5 }, large: { R0: 17, R_MIN: 5.5 } };
+export const DIFFICULTY = { easy: 0.45, normal: 0.75, hard: 1 }; // bot skill: how sharply they aim, how well they time a dash, how soon they notice the edge
+export function arenaConfig({ size = 'medium', shrink = true, rounds = 2, difficulty = 'normal', floor = 'normal' } = {}) {
+  const z = ARENA_SIZES[size] || ARENA_SIZES.medium;
+  return { ...SUMO, ...z, SHRINK_AT: shrink ? SUMO.SHRINK_AT : Infinity, SHRINK_RATE: SUMO.SHRINK_RATE * z.R0 / SUMO.R0, WIN_ROUNDS: Math.max(1, Math.min(3, rounds | 0 || 2)),
+    BOT_SKILL: DIFFICULTY[difficulty] ?? DIFFICULTY.normal, GRIP: floor === 'icy' ? 1.8 : SUMO.GRIP, ACCEL: floor === 'icy' ? SUMO.ACCEL * 0.7 : SUMO.ACCEL, ICY: floor === 'icy', size, shrink: !!shrink, difficulty, floor };
+}
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 export function makeCar(id, isBot, rng) { return { id, isBot, rng, x: 0, z: 0, h: 0, v: 0, vx: 0, vz: 0, steer: 0, out: false, fall: 0, dash: 0, cool: 0, wins: 0, pushes: 0, lastHit: -1, lastHitT: 0, skill: 0.7 + rng() * 0.3, plan: 0, slide: 0 }; }
 
-export function createArena({ humans = 1, bots = 5, seed = 1 } = {}) {
-  const rng = makeRng(seed), cars = [];
+export function createArena({ humans = 1, bots = 5, seed = 1, options = {} } = {}) {
+  const rng = makeRng(seed), cars = [], cfg = arenaConfig(options);
   for (let i = 0; i < bots + humans; i++) cars.push(makeCar(i, i < bots, rng));
-  const A = { cars, rng, round: 0, phase: 'count', t: -SUMO.COUNTDOWN, R: SUMO.R0, winner: null, champion: null, events: [] };
+  const A = { cfg, cars, rng, round: 0, phase: 'count', t: -cfg.COUNTDOWN, R: cfg.R0, winner: null, champion: null, events: [] };
   resetRound(A); return A;
 }
 // everyone back in a circle facing the middle
 export function resetRound(A) {
-  A.round++; A.phase = 'count'; A.t = -SUMO.COUNTDOWN; A.R = SUMO.R0; A.winner = null;
-  const n = A.cars.length, r = SUMO.R0 * 0.62, off = A.rng() * Math.PI * 2;
+  const S = A.cfg; A.round++; A.phase = 'count'; A.t = -S.COUNTDOWN; A.R = S.R0; A.winner = null;
+  const n = A.cars.length, r = S.R0 * (n > 6 && S.R0 < 10 ? 0.7 : 0.62), off = A.rng() * Math.PI * 2;
   A.cars.forEach((c, i) => { const a = off + (i / n) * Math.PI * 2; Object.assign(c, { x: Math.sin(a) * r, z: Math.cos(a) * r, h: wrap(a + Math.PI), v: 0, vx: 0, vz: 0, steer: 0, out: false, fall: 0, dash: 0, cool: 0, lastHit: -1, slide: 0 }); });
 }
 const alive = (A) => A.cars.filter((c) => !c.out);
 
 // The bot brain: pick the car easiest to shove out (near the edge, near me), come at it from the middle's side, dash when lined up.
 function botInput(A, c) {
-  const R = A.R, me = Math.hypot(c.x, c.z);
-  if (me > R - 2.2) { // too close to the edge: head back toward the middle
+  const R = A.R, me = Math.hypot(c.x, c.z), sk = A.cfg.BOT_SKILL * c.skill;
+  if (me > R - (1.2 + 1.4 * sk)) { // too close to the edge: head back toward the middle
     const want = Math.atan2(-c.x, -c.z); return { throttle: 1, steer: Math.max(-1, Math.min(1, -wrap(want - c.h) * 2)), dash: false };
   }
   let best = null, bestScore = -Infinity;
@@ -55,13 +63,14 @@ function botInput(A, c) {
   const d = Math.hypot(best.x - c.x, best.z - c.z), lead = Math.min(1, d / 6);
   const tx = best.x - ox * 1.6 * lead + best.vx * 0.25, tz = best.z - oz * 1.6 * lead + best.vz * 0.25; // a point just inside it, then straight through it
   const want = Math.atan2(tx - c.x, tz - c.z), err = wrap(want - c.h);
-  const lined = Math.abs(err) < 0.25 && d < 5.5 && c.cool <= 0 && c.rng() < 0.08 * c.skill;
-  return { throttle: Math.abs(err) > 1.9 ? -0.4 : 1, steer: Math.max(-1, Math.min(1, -err * 2.2)), dash: lined };
+  const lined = Math.abs(err) < 0.12 + 0.3 * (1 - sk) && d < 5.5 && c.cool <= 0 && c.rng() < 0.08 * sk;
+  const wobble = (1 - sk) * Math.sin(A.t * 1.7 + c.id * 2.3) * 0.6; // easier bots weave and aim loosely
+  return { throttle: Math.abs(err) > 1.9 ? -0.4 : 1, steer: Math.max(-1, Math.min(1, -err * (1.2 + 1.4 * sk) + wobble)), dash: lined };
 }
 
 // One tick. inputs: car id -> { throttle -1..1, steer -1..1, dash }. Returns events: bump, dash, out, round, match.
 export function stepArena(A, dt, inputs) {
-  const ev = [], S = SUMO; A.t += dt;
+  const ev = [], S = A.cfg; A.t += dt;
   if (A.phase === 'count' && A.t >= 0) { A.phase = 'play'; ev.push({ type: 'go', round: A.round }); }
   if (A.phase === 'break' || A.phase === 'done') for (const c of A.cars) if (c.out) { c.fall += dt; c.x += c.vx * dt; c.z += c.vz * dt; } // the losers keep falling
   if (A.phase === 'break') { if (A.t >= S.BREAK) { if (A.champion !== null) { A.phase = 'done'; } else { resetRound(A); ev.push({ type: 'round', round: A.round }); } } return finish(A, ev); }

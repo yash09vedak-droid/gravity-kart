@@ -1,7 +1,7 @@
 // Bumper Sumo (v1.28): driving, bumper collisions, pushing out, the shrinking ring and the best-of-3 match.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SUMO, createArena, stepArena } from '../shared/arena.js';
+import { SUMO, createArena, stepArena, arenaConfig } from '../shared/arena.js';
 
 const H = 1 / 120, play = (A) => { while (A.phase === 'count') stepArena(A, H, new Map()); };
 test('start: everyone in a circle inside the ring, facing the middle', () => {
@@ -60,4 +60,28 @@ test('steering: D / right arrow (steer +1) turns the car to the driver\'s right'
   assert.ok(c.x < -0.3, `right turn went to x=${c.x.toFixed(2)}`);
   Object.assign(c, { x: 0, z: 0, h: 0, v: 0, vx: 0, vz: 0 }); inp.set(0, { throttle: 1, steer: -1 }); for (let i = 0; i < 90; i++) stepArena(A, H, inp);
   assert.ok(c.x > 0.3, 'left turn goes to +x');
+});
+test('options: arena size, shrinking off, rounds to win, icy floor, difficulty', () => {
+  const small = createArena({ humans: 2, bots: 6, seed: 1, options: { size: 'small' } });
+  assert.equal(small.cfg.R0, 9); assert.ok(small.cars.every((c) => Math.hypot(c.x, c.z) < 9 - 1.5));
+  for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) assert.ok(Math.hypot(small.cars[i].x - small.cars[j].x, small.cars[i].z - small.cars[j].z) > SUMO.CAR_R * 2, 'nobody starts overlapping in a small arena');
+  assert.equal(createArena({ options: { size: 'large' } }).cfg.R0, 17);
+  const still = createArena({ humans: 2, bots: 0, seed: 1, options: { shrink: false } }); play(still);
+  for (let t = 0; t < 60; t += H) stepArena(still, H, new Map()); assert.equal(still.R, still.cfg.R0, 'no shrinking');
+  const one = createArena({ humans: 0, bots: 4, seed: 2, options: { rounds: 1 } }); let t = 0, rounds = 0;
+  while (one.phase !== 'done' && t < 200) { rounds += stepArena(one, H, new Map()).filter((e) => e.type === 'roundEnd').length; t += H; }
+  assert.equal(rounds, 1); assert.equal(one.cars[one.champion].wins, 1);
+  assert.ok(arenaConfig({ floor: 'icy' }).GRIP < SUMO.GRIP / 2); assert.ok(arenaConfig({ difficulty: 'easy' }).BOT_SKILL < arenaConfig({ difficulty: 'hard' }).BOT_SKILL);
+});
+test('icy floor: a car keeps sliding the old way after a hard turn', () => {
+  const slide = (floor) => { const A = createArena({ humans: 2, bots: 0, seed: 1, options: { floor } }); play(A); const c = A.cars[0];
+    Object.assign(c, { x: 0, z: 0, h: 0, v: 7, vx: 0, vz: 7 }); c.h = Math.PI / 2; for (let i = 0; i < 12; i++) stepArena(A, H, new Map([[0, { throttle: 1 }]])); return c.vz; };
+  assert.ok(slide('icy') > slide('normal') * 1.5, 'more of the old velocity left on ice');
+});
+test('every difficulty and size still finishes a bot match', () => {
+  for (const difficulty of ['easy', 'hard']) for (const size of ['small', 'large']) {
+    const A = createArena({ humans: 0, bots: 5, seed: 4, options: { difficulty, size } }); let t = 0;
+    while (A.phase !== 'done' && t < 900) { stepArena(A, H, new Map()); t += H; }
+    assert.equal(A.phase, 'done', `${difficulty} ${size}: ${t.toFixed(0)} s`);
+  }
 });

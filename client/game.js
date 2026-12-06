@@ -5,6 +5,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { COLORS, AIM_MAX, EMOTES, EMOTE_GAP } from '../shared/protocol.js';
 import { BALLOON_SPEED } from '../shared/balloons.js';
 import { POWERS, makePads, ZAP_ARM, ZAP_R } from '../shared/powers.js';
+import { createSumo } from './sumo.js';
 import { computeAwards } from '../shared/awards.js';
 import { TRACKS } from '../shared/tracks.js';
 import { initLobby } from './lobby.js';
@@ -642,6 +643,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Enter' && state === 'online' && !e.repeat) { e.preventDefault(); openChat(); return; }
   keys[e.code] = true;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+  if (state === 'sumo') { if (e.code === 'Escape') exitSumo(); return; } // bumper sumo reads its own keys
   if (e.repeat) return;
   if (e.code === 'KeyC') toggleView();
   if (/^Digit[1-6]$/.test(e.code) && (state === 'online' || state === 'race') && !e.repeat) sendEmote(+e.code.slice(5) - 1);
@@ -1058,6 +1060,7 @@ addEventListener('keydown', (e) => {
 // ---------- camera ----------
 let shake = 0, povT = 0;
 function updCamera(dt, t) {
+  if (state === 'sumo') return; // bumper sumo runs its own camera
   if (state === 'menu' || !race) {
     sample(tr, 60, O); const a = t * 0.08;
     camera.position.set(O.x + Math.cos(a) * 45, O.y + 18, O.z + Math.sin(a) * 45); camera.up.set(0, 1, 0); camera.lookAt(O.x, O.y, O.z);
@@ -1672,11 +1675,46 @@ function frame(now) {
     finishSequence(dt);
     if (finSeq && finSeq.done) { resTimer += dt; if (spec) updSpec(); else if ($('res').style.display !== 'flex') showResults(); else if (Math.floor(resTimer * 2) !== Math.floor((resTimer - dt) * 2)) showResults(); }
   } else if (state === 'replay') replayFrame(dt, t);
+  else if (state === 'sumo') { sumo.frame(dt); AU.update(null); }
   else AU.update(null);
   updCamera(dt, t); updSky(dt); updEmotes(dt); updSays(dt);
   renderer.render(scene, camera);
-  if (state !== 'replay') drawMirror();
+  if (state !== 'replay' && state !== 'sumo') drawMirror();
 }
+// ---------- Bumper Sumo (solo vs bots) ----------
+function sumoInput() {
+  let th = 0, st = 0, dash = !!(keys.Space || keys.KeyE || keys.KeyQ || tb.tBo);
+  if (keys.KeyW || keys.ArrowUp || keys.ShiftLeft || keys.ShiftRight || tb.tT) th += 1;
+  if (keys.KeyS || keys.ArrowDown || tb.tB) th -= 1;
+  if (keys.KeyA || keys.ArrowLeft || tb.tL) st -= 1;
+  if (keys.KeyD || keys.ArrowRight || tb.tR) st += 1;
+  if (tilt.on && S.tilt === 'on') st = Math.max(-1, Math.min(1, st + tilt.steer));
+  for (const gp of navigator.getGamepads ? navigator.getGamepads() : []) {
+    if (!gp) continue; const ax = gp.axes[0] || 0; if (Math.abs(ax) > 0.12) st = Math.max(-1, Math.min(1, st + ax));
+    const rt = gp.buttons[7]?.value || 0, lt = gp.buttons[6]?.value || 0; th = Math.max(-1, Math.min(1, th + rt - lt));
+    if (gp.buttons[0]?.pressed || gp.buttons[2]?.pressed) dash = true;
+  }
+  return { throttle: th, steer: st, dash };
+}
+const sumoRacers = (n) => [...ROSTER.slice(0, Math.max(1, n - 1)).map((r) => ({ name: r.name, color: COLORS[r.color], char: r.char, me: false })), { name: myName(), color: '#ff6a1a', char: (+S.char || 0) % 8, me: true }];
+const sumo = createSumo({ scene, camera, $, toast, input: sumoInput, racers: sumoRacers, thump: (m) => AU.thump(m),
+  riderFor: (char, color) => (modelsReady() ? buildKartModel(char, color, !shiny()).upper : null),
+  showWorld: (on) => { world.visible = rocks.visible = trunks.visible = crowns.visible = on; } });
+const touchLabels = { tT: 'Tuck', tB: 'Brake' };
+function startSumo() {
+  AU.init(); stopSpec(); setupPowers(false); clearSays();
+  for (const m of meshes) scene.remove(m); meshes = []; race = null; player = null; online = null; if (finishPlane) finishPlane.visible = false;
+  state = 'sumo'; $('menu').style.display = 'none'; $('hud').style.display = 'none'; $('tools').style.display = 'none'; $('res').style.display = 'none'; $('mirror').style.visibility = 'hidden';
+  if (isTouch) { $('touch').style.display = 'block'; $('tT').textContent = 'Drive'; $('tB').textContent = 'Reverse'; $('tBo').style.display = 'flex'; $('tBo').textContent = 'Dash'; $('tH').style.display = 'none'; }
+  sumo.start({ bots: Math.max(1, Math.min(7, +S.tune.bots || 5)) });
+}
+function exitSumo() {
+  sumo.stop(); $('tT').textContent = touchLabels.tT; $('tB').textContent = touchLabels.tB; $('tBo').textContent = '🔥'; $('tBo').style.display = 'none'; $('mirror').style.visibility = '';
+  toMenu();
+}
+$('mSumo').addEventListener('click', startSumo);
+$('suExit').addEventListener('click', exitSumo); $('suMenu').addEventListener('click', exitSumo); $('suAgain').addEventListener('click', () => sumo.again());
+
 syncSeg(); buildTune(); applyQuality();
 $('load').style.display = 'none';
 lobby.openFromLink();

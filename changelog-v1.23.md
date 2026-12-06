@@ -24,3 +24,7 @@ Node names the game finds: `Bar` (steering bar, rotates with steer), `Lever` (br
 - **Fix:** the wheel angle is now measured against the phone body (gravity in device coordinates), so screen rotation plays no part. "Straight" is the nearest held pose (landscape either way, or portrait) plus a trim of up to 30° from "Set straight". If the phone is turned more than 70° for half a second (full lock is about 54°), that counts as a re-grip and straight follows the new grip, so connecting in portrait and then turning sideways just works.
 - **Landscape controller:** on Connect, Android goes full screen and locks to landscape. iPhone can't lock, so in portrait the page asks you to turn the phone sideways (Rotation Lock must be off), with a "Use it upright anyway" button. New layout: Brake under the left thumb and Tuck under the right, with Boost and Throw above them like shoulder buttons and the wheel in the middle.
 - Tests: `tests/tilt.mjs` now covers back-to-centre after every turn, auto-rotate mid-turn, a portrait-to-landscape re-grip and the trim.
+
+# v1.23.2: simpler air drag box
+
+- The Air Drag box now shows the status (Tucked or Upright) and below it one live force bar in newtons, which includes speed, tuck and slipstream. The separate Upright and Tucked rows are gone. The slipstream part is unchanged.

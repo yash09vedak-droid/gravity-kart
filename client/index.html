@@ -82,7 +82,7 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
 #phys .dr b{text-align:right;font-variant-numeric:tabular-nums}
 #phys .db{height:8px;border-radius:4px;background:rgba(255,255,255,.16);overflow:hidden}
 #phys .db i{display:block;height:100%;width:0;border-radius:4px;background:#8fa79b}
-#phys #dT{background:#4fc3d9}
+#dSt{font:800 15px Barlow,sans-serif;letter-spacing:.5px;color:#fff;margin:1px 0 3px}#dSt.tuck{color:#4fc3d9}
 #phys .now i{background:linear-gradient(90deg,#ff6a1a,#ffc400)}
 #phys .sb{height:10px;margin:2px 0 6px}
 #phys #sBar{background:linear-gradient(90deg,#2bd96b,#b7f34a)}
@@ -285,9 +285,8 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
   <div id="emoBar" aria-label="Emotes (keys 1 to 6)"></div>
   <div id="phys" aria-label="Air drag and slipstream (G hides)">
     <div class="pt"><span>Air drag</span><small>grows with speed²</small></div>
-    <div class="dr"><span>Upright</span><div class="db"><i id="dU"></i></div><b id="dUn">0</b></div>
-    <div class="dr"><span>Tucked</span><div class="db"><i id="dT"></i></div><b id="dTn">0</b></div>
-    <div class="dr now"><span>Now</span><div class="db"><i id="dN"></i></div><b id="dNn">0</b></div>
+    <div id="dSt">Upright</div>
+    <div class="dr now"><span>Force</span><div class="db"><i id="dN"></i></div><b id="dNn">0</b></div>
     <div id="dNote"></div>
     <div class="pt" style="margin-top:8px"><span>Slipstream</span><b id="sPct">0%</b></div>
     <div class="db sb"><i id="sBar"></i></div>

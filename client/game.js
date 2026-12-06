@@ -890,11 +890,10 @@ const nf = (x) => (x < 10 ? x.toFixed(1) : String(Math.round(x)));
 function updatePhys(p) {
   if (!physOn()) return;
   const tune = (online && online.tune) || S.tune, v = Math.max(0, p.v);
-  const top = dragForce(32, tune, 0, 0);                              // the bars share one scale: upright drag at 115 km/h
-  const fU = dragForce(v, tune, 0, 0), fT = dragForce(v, tune, 1, 0), fN = dragForce(v, tune, p.tuck ? 1 : 0, p.slip);
-  const w = (f) => Math.min(100, f / top * 100) + '%';
-  $('dU').style.width = w(fU); $('dT').style.width = w(fT); $('dN').style.width = w(fN);
-  $('dUn').textContent = nf(fU) + ' N'; $('dTn').textContent = nf(fT) + ' N'; $('dNn').textContent = nf(fN) + ' N';
+  const top = dragForce(32, tune, 0, 0);                              // a full bar is upright drag at 115 km/h
+  const fN = dragForce(v, tune, p.tuck ? 1 : 0, p.slip); // the live force on the rider now: speed, tuck and draft
+  const st = $('dSt'); st.textContent = p.tuck ? 'Tucked' : 'Upright'; st.classList.toggle('tuck', !!p.tuck);
+  $('dN').style.width = Math.min(100, fN / top * 100) + '%'; $('dNn').textContent = nf(fN) + ' N';
   const parts = [];
   if (p.tuck) parts.push(`tucked −${Math.round(TUCK_CUT * 100)}%`); else if (v > 4) parts.push('tuck (W / Shift) to cut drag');
   if (p.slip > 0.01) parts.push(`draft −${Math.round(p.slip * 100)}%`);

@@ -8,6 +8,7 @@ import { computeAwards } from '../shared/awards.js';
 import { TRACKS } from '../shared/tracks.js';
 import { initLobby } from './lobby.js';
 import { loadModels, modelsReady, buildKartModel, CHAR_NAMES } from './models.js';
+import { ROSTER, watchRace, preRaceTalk, line as rivalLine, tally, liveGrudge, remember, cleanMemory, emptyMemory, aggroFor } from '../shared/rivals.js';
 import { createTilt } from './tilt.js';
 import { padLink, PAD_URL } from './padlink.js';
 import { unpackPad, PAD_STALE_MS } from '../shared/protocol.js';
@@ -17,7 +18,7 @@ import { drawPreview, trackFacts } from './preview.js';
 try { await Promise.race([Promise.all([document.fonts.load('400 56px Bungee'), document.fonts.load('700 36px Barlow')]), new Promise((r) => setTimeout(r, 2500))]); } catch (e) {}
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-const DEF = { track: 0, road: 'normal', ghost: 'off', length: '1', view: 'chase', quality: isTouch ? 'low' : 'high', assist: isTouch ? 'on' : 'off', tilt: 'off', char: '0', others: 'ahead', tune: { ...TUNE_DEFAULT } };
+const DEF = { track: 0, road: 'normal', ghost: 'off', length: '1', view: 'chase', quality: isTouch ? 'low' : 'high', assist: isTouch ? 'on' : 'off', tilt: 'off', char: '0', rivals: 'on', others: 'ahead', tune: { ...TUNE_DEFAULT } };
 let S = DEF;
 try { const j = JSON.parse(localStorage.getItem('gk-settings') || 'null'); if (j) S = { ...DEF, ...j, tune: { ...TUNE_DEFAULT, ...(j.tune || {}) } }; } catch (e) {}
 const save = () => { try { localStorage.setItem('gk-settings', JSON.stringify(S)); } catch (e) {} };
@@ -592,9 +593,11 @@ function newRace() {
   online = null; setTrack(Number(S.track) || 0); splits = new Map();
   race = createRace(tr, S.tune, S.tune.bots, { shuffle: true, lanes: S.road === 'lanes', ghost: S.ghost === 'on' });
   player = race.karts[race.karts.length - 1]; // the human is the last kart; its grid slot is random
+  setupRivals();
   showRace('race');
 }
 function onlineRace(o) {
+  rv = null; clearSays(); // rival bots are a solo thing
   online = o; splits = new Map(); setTrack(o.trackId || 0, { narrow: o.narrow, lanes: o.lanes, length: o.length }); race = o.race; player = race.karts[o.myId]; o.others = S.others === 'behind' ? 'behind' : 'ahead';
   for (const k in keys) keys[k] = false;
   showRace('online');
@@ -880,7 +883,7 @@ function updHud() {
   $('rush').style.opacity = Math.max(0, Math.min(0.9, (p.v - 14) / 16), boostFx * 0.6);
   if (online && online.boostMax > 0) { const el = $('bst'); el.classList.toggle('on', p.boostT > 0); el.textContent = p.boostT > 0 ? '🔥 BOOST!' : `🔥 Boosts: ${p.boosts} (Q / button)`; }
   const cd = $('cd');
-  if (race.time < 0) { cd.style.display = 'flex'; cd.textContent = Math.min(3, Math.ceil(-race.time)); if (tilt.on) tilt.calibrate(); if (pad && pad.status === 'paired' && performance.now() - padCalAt > 200) { padCalAt = performance.now(); pad.send({ cal: 1 }); } } // hold the phone how you like during the countdown: that is straight
+  if (race.time < 0) { cd.style.display = 'flex'; cd.textContent = Math.ceil(-race.time); cd.classList.toggle('talk', race.time < -3); if (tilt.on) tilt.calibrate(); if (pad && pad.status === 'paired' && performance.now() - padCalAt > 200) { padCalAt = performance.now(); pad.send({ cal: 1 }); } } // hold the phone how you like during the countdown: that is straight
   else if (race.time < 0.8) { cd.style.display = 'flex'; cd.textContent = 'GO!'; }
   else cd.style.display = 'none';
   drawMini();
@@ -964,7 +967,7 @@ function confetti() {
   setTimeout(() => box.replaceChildren(), 4200);
 }
 function showResults() {
-  const rows = standings(race).map((k) => ({ id: k.id, me: k === player, name: k === player ? 'You' : `Bot ${k.id + 1}`, col: kartColor(k, k.id, k === player), falls: k.falls, time: k.finished ? k.finishTime : null,
+  const rows = standings(race).map((k) => ({ id: k.id, me: k === player, name: k === player ? 'You' : k.name || `Bot ${k.id + 1}`, col: kartColor(k, k.id, k === player), falls: k.falls, time: k.finished ? k.finishTime : null,
     overtakes: k.overtakes, maxAir: k.maxAir, airTime: k.airTime, scrapeT: k.scrapeT, human: k === player }));
   fillResults(rows, player.overtakes, 'racing…', computeAwards(rows));
 }
@@ -1225,7 +1228,87 @@ for (let i = 0; i < EMOTES.length; i++) {
   const b = document.createElement('button'), n = document.createElement('small'); b.textContent = EMOTES[i]; n.textContent = i + 1; b.append(n);
   b.setAttribute('aria-label', 'Emote ' + (i + 1)); b.addEventListener('pointerdown', (e) => { e.preventDefault(); sendEmote(i); }); $('emoBar').appendChild(b);
 }
-// Solo: the bots tease too, when they pass you or you pass them
+// ---------- rival bots (solo): names, memory of how you raced them, talk before and during the race ----------
+let rv = null, rvMem = emptyMemory(); const says = [];
+try { rvMem = cleanMemory(JSON.parse(localStorage.getItem('gk-rivals') || 'null')); } catch (e) {}
+const saveRivals = () => { try { localStorage.setItem('gk-rivals', JSON.stringify(rvMem)); } catch (e) {} };
+const myName = () => { try { return (JSON.parse(localStorage.getItem('gk-profile') || '{}').name || '').trim() || 'rookie'; } catch (e) { return 'rookie'; } };
+function setupRivals() {
+  rv = null; clearSays();
+  if (S.rivals !== 'on' || race.lanes) return;
+  const bots = race.karts.filter((k) => k.isBot);
+  bots.forEach((k, i) => {
+    const r = ROSTER[i % ROSTER.length], b = rvMem.bots[r.name];
+    Object.assign(k, { rival: r, name: r.name, char: r.char, color: r.color, foe: player, carried: b ? b.grudge : 0 });
+    k.aggro = aggroFor(r, k.carried);
+  });
+  race.time = -10; // ten seconds on the grid: time for some talk
+  const used = new Set(); rv = { W: watchRace(), T: {}, bots, name: myName(), used, talk: preRaceTalk(rvMem, bots, myName(), Math.random, used), at: new Map(), last: -99, done: false };
+}
+function rivalSay(k, kind, { force = false, gap = 9 } = {}) {
+  if (!rv || !k.rival) return;
+  const now = race.time;
+  if (!force && (now - rv.last < 2.5 || now - (rv.at.get(k) ?? -99) < gap)) return;
+  rv.last = now; rv.at.set(k, now); showSay(k, rivalLine(kind, k.rival, rv.name, Math.random, rv.used));
+}
+function rivalEvents(evs) {
+  for (const e of evs) {
+    const k = e.k, r = k.rival; if (!r) continue;
+    const t = tally(rv.T, e); k.aggro = aggroFor(r, liveGrudge(r, k.carried, t)); // what you do now changes how they race you now
+    if (e.type === 'pinnedBy') rivalSay(k, 'pinnedNow', { gap: 4 });
+    else if (e.type === 'rammedBy') rivalSay(k, 'rammedNow', { gap: 6 });
+    else if (e.type === 'pinnedYou') rivalSay(k, 'pinYou', { gap: 4 });
+    else if (e.type === 'passedYou') { if (liveGrudge(r, k.carried, t) > 2.5) rivalSay(k, 'revengePass'); else if (Math.random() < (r.style === 'calm' ? 0.3 : 0.6)) rivalSay(k, 'passYou'); }
+    else if (e.type === 'youPassed' && Math.random() < 0.3) rivalSay(k, 'youPass');
+  }
+}
+function rivalTick() {
+  if (race.time < 0) { // grid talk, one line about every two seconds
+    const next = rv.talk[0]; if (next && race.time > -9.2 + (4 - rv.talk.length) * 2.1) { rv.talk.shift(); rv.last = race.time; rv.at.set(next.k, race.time); showSay(next.k, next.text, 3.4); }
+    return;
+  }
+  if (rv.done || !player.finished) return;
+  rv.done = true; // you crossed the line: who beat you, and what they think of it
+  const res = new Map(); for (const k of rv.bots) res.set(k, k.finished && k.finishTime < player.finishTime ? 'beat' : 'lost');
+  const winners = rv.bots.filter((k) => res.get(k) === 'beat').sort((a, b) => b.carried - a.carried), losers = rv.bots.filter((k) => res.get(k) === 'lost');
+  winners.slice(0, 2).forEach((k, i) => setTimeout(() => rv && rivalSay(k, 'winOverYou', { force: true }), 400 + i * 1600));
+  if (losers.length) { const k = losers[Math.floor(Math.random() * losers.length)]; setTimeout(() => rv && rivalSay(k, 'loseToYou', { force: true }), 400 + Math.min(2, winners.length) * 1600); }
+  remember(rvMem, rv.bots, rv.T, res); saveRivals();
+}
+// a speech bubble over the kart and a line in the race chat
+function bubbleTex(name, text, col) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 160; const g = c.getContext('2d');
+  g.font = '600 26px Barlow, sans-serif'; const words = text.split(' '), lines = []; let cur = '';
+  for (const w of words) { const t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > 440 && cur) { lines.push(cur); cur = w; } else cur = t; } lines.push(cur);
+  const L = lines.slice(0, 3), h = 46 + L.length * 30;
+  g.fillStyle = 'rgba(255,255,255,.95)'; g.beginPath(); if (g.roundRect) g.roundRect(16, 4, 480, h, 18); else g.rect(16, 4, 480, h); g.fill();
+  g.beginPath(); g.moveTo(240, h + 4); g.lineTo(272, h + 4); g.lineTo(256, Math.min(156, h + 26)); g.fill();
+  g.fillStyle = col; g.font = '800 22px Barlow, sans-serif'; g.fillText(name, 34, 32);
+  g.fillStyle = '#16191c'; g.font = '600 26px Barlow, sans-serif'; L.forEach((l, i) => g.fillText(l, 34, 64 + i * 30));
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function showSay(k, text, life = 3.2) {
+  const col = kartColor(k, k.id, false), spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTex(k.name, text, col), transparent: true, depthTest: false }));
+  spr.renderOrder = 21; scene.add(spr); says.push({ spr, k, t: 0, life });
+  const row = document.createElement('div'); const b = document.createElement('b'); b.textContent = k.name + ' '; b.style.color = col;
+  row.append(b, document.createTextNode(text)); $('rchat').appendChild(row); while ($('rchat').children.length > 3) $('rchat').firstChild.remove();
+  setTimeout(() => row.remove(), 6500);
+}
+function updSays(dt) {
+  for (let n = says.length - 1; n >= 0; n--) {
+    const e = says[n]; e.t += dt;
+    if (e.t > e.life || !race) { scene.remove(e.spr); e.spr.material.map.dispose(); e.spr.material.dispose(); says.splice(n, 1); continue; }
+    kartFrame(e.k); e.spr.position.copy(vP).addScaledVector(vN, 2.6);
+    const d = e.spr.position.distanceTo(camera.position), sz = Math.max(2.2, d * 0.09) * Math.min(1, e.t * 6);
+    e.spr.scale.set(sz, sz * 0.3125, 1); e.spr.material.opacity = e.t < e.life - 0.4 ? 1 : (e.life - e.t) / 0.4;
+  }
+}
+function clearSays() { for (const e of says) { scene.remove(e.spr); e.spr.material.map.dispose(); e.spr.material.dispose(); } says.length = 0; $('rchat')?.replaceChildren(); }
+$('rvReset').addEventListener('click', () => { rvMem = emptyMemory(); saveRivals(); $('rvReset').textContent = 'Rivalries reset ✓'; setTimeout(() => { $('rvReset').textContent = 'Reset rivalries'; }, 1800); });
+$('mName').value = (() => { try { return JSON.parse(localStorage.getItem('gk-profile') || '{}').name || ''; } catch (e) { return ''; } })();
+$('mName').addEventListener('input', (e) => { try { const p = JSON.parse(localStorage.getItem('gk-profile') || '{}'); p.name = e.target.value.slice(0, 12); localStorage.setItem('gk-profile', JSON.stringify(p)); } catch (err) {} });
+
+// Solo: the bots tease too, when they pass you or you pass them (rival bots off)
 function botTease() {
   for (const k of race.karts) {
     if (!k.isBot) continue;
@@ -1409,13 +1492,13 @@ function frame(now) {
   } else if (race && state === 'race') {
     readInput(); acc += dt * slowMo(); const h = 1 / 120;
     inputs.clear(); inputs.set(player.id, input);
-    while (acc >= h) { stepRace(race, tr, S.tune, h, inputs); acc -= h; }
-    drawRace(dt, t); botTease();
+    while (acc >= h) { stepRace(race, tr, S.tune, h, inputs); acc -= h; if (rv) rivalEvents(rv.W.step(race, player, tr.halfW, h)); }
+    drawRace(dt, t); if (rv) rivalTick(); else botTease();
     finishSequence(dt);
     if (finSeq && finSeq.done) { resTimer += dt; if ($('res').style.display !== 'flex') showResults(); else if (Math.floor(resTimer * 2) !== Math.floor((resTimer - dt) * 2)) showResults(); }
   } else if (state === 'replay') replayFrame(dt, t);
   else AU.update(null);
-  updCamera(dt, t); updSky(dt); updEmotes(dt);
+  updCamera(dt, t); updSky(dt); updEmotes(dt); updSays(dt);
   renderer.render(scene, camera);
   if (state !== 'replay') drawMirror();
 }

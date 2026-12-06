@@ -101,6 +101,11 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
 #bal .bar{height:10px;border-radius:5px;background:rgba(255,255,255,.18);overflow:hidden}
 #bal .fill{height:100%;width:0;background:#ff3b2f}
 #bal .tags{font-size:13px;font-weight:700;text-align:center;margin-bottom:4px;text-shadow:0 1px 2px #000}
+#rchat{position:absolute;left:50%;top:9%;transform:translateX(-50%);width:min(560px,92vw);display:flex;flex-direction:column;gap:4px;pointer-events:none}
+#rchat div{background:rgba(15,20,22,.72);color:#fff;font:600 15px Barlow,sans-serif;padding:6px 12px;border-radius:10px;animation:rcin .25s ease-out}
+#rchat b{font-weight:800}@keyframes rcin{from{opacity:0;transform:translateY(-6px)}}
+#cd.talk{font-size:min(14vw,96px);opacity:.85}
+#mName{font:600 17px Barlow,sans-serif;width:100%;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.3);color:#fff}
 #toasts{position:absolute;left:50%;top:22%;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center}
 .toast{background:var(--glass);padding:6px 14px;border-radius:10px;font-weight:700;font-size:15px;animation:tin .25s}
 .toast.me{background:#c0261a;font:400 22px Bungee,sans-serif;padding:10px 18px}
@@ -200,6 +205,9 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
     <div class="seg" data-k="length" style="margin-top:6px"><button data-v="1">Normal length</button><button data-v="5">5× long</button><button data-v="10">10× long</button></div>
     <div class="seg" data-k="ghost" style="margin-top:6px"><button data-v="off">Karts collide</button><button data-v="on">Ghost karts (no collisions)</button></div></div>
   <canvas id="pvMenu" class="pv" width="360" height="190"></canvas><div id="pvMenuInfo" class="pvinfo"></div>
+  <div class="row"><label class="lbl" for="mName">Your name (the rivals use it)</label><input type="text" id="mName" maxlength="12" placeholder="Racer" autocomplete="off"></div>
+  <div class="row"><span class="lbl">Rival bots (named, remember how you raced them, talk back)</span>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><div class="seg" data-k="rivals"><button data-v="on">On</button><button data-v="off">Off</button></div><button type="button" id="rvReset" class="btn">Reset rivalries</button></div></div>
   <div class="row"><span class="lbl">Your rider</span>
     <div class="seg" data-k="char"><button data-v="0">Rex</button><button data-v="1">Mochi</button><button data-v="2">Zippy</button><button data-v="3">Koa</button><button data-v="4">Blaze</button><button data-v="5">Pixie</button><button data-v="6">Finn</button><button data-v="7">Pom</button></div></div>
   <div class="row"><span class="lbl">Camera</span>
@@ -282,6 +290,7 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
   <canvas id="mini" width="260" height="260"></canvas>
   <div id="bal"><div class="tags"><span id="balT">Balance</span></div><div class="bar"><div class="fill" id="balF"></div></div></div>
   <div id="toasts"></div>
+  <div id="rchat" aria-live="polite"></div>
   <div id="emoBar" aria-label="Emotes (keys 1 to 6)"></div>
   <div id="phys" aria-label="Air drag and slipstream (G hides)">
     <div class="pt"><span>Air drag</span><small>grows with speed²</small></div>

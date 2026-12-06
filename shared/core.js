@@ -57,6 +57,7 @@ function makeRamps(fin, halfW) {
 
 // Jumps: a short ramp that rises (KICK_UP), a sharp lip, then a steeper drop (KICK_DROP) before the normal slope returns.
 // Only on long straights, so nobody lands into a wall. Up to three per track, spread out.
+export const JUMP_H_MAX = 1.0; // a jump never lifts a kart more than this above the road (about the barrier top), however fast it goes
 const KICK_UP = -0.09, KICK_DROP = 0.21, KICK_RAMP = 6, KICK_FALL = 10, LIP_ROUND = 1;
 function addJumps(kap, grade, n, finI, parts = 3) {
   const straight = (i) => { for (let j = i - 12; j <= i + 40; j++) if (j < 0 || j >= n || Math.abs(kap[j]) > 0.012) return false; return true; };
@@ -121,7 +122,7 @@ export function buildTrack(id = 0, { jumps = false, halfW = HALF_W, lanes = 0, l
   grade = smooth(grade, def.smooth);
   if (jumps) grade = smooth(grade, 4); // race tracks: no sudden changes of slope (jumps are added after, on purpose)
   const fin = jumps ? Math.floor(lenBase) - FINISH_PAD : (n - 1) * DS - FINISH_PAD;
-  const jumpAt = jumps ? addJumps(kap, grade, n, Math.round(fin / DS), 3 * length) : [];
+  const jumpAt = jumps ? addJumps(kap, grade, n, Math.round(fin / DS), 3) : []; // three per race at any length (long tracks are faster: more would be too much air)
   py[0] = 60;
   for (let i = 1; i < n; i++) py[i] = py[i - 1] - grade[i - 1] * DS;
   return { id, n, len: (n - 1) * DS, px, py, pz, tx, tz, kap, grade, bank, halfW, jumps: jumpAt, narrow: halfW < HALF_W, abreast: def.abreast || 2,
@@ -244,7 +245,11 @@ export function stepKart(k, tr, tune, dt, o) {
   if (!(k.h > 0)) k.vy = -o.grade * sdot; // on the road at the start of the tick: moving up or down with it
   sample(tr, k.s, o);
   const vRoad = -o.grade * sdot; // how fast the road under the kart is going up or down now
-  k.vy -= G * dt; k.h += (k.vy - vRoad) * dt; // vy is the kart's own vertical speed, kept from the last tick
+  k.vy -= G * dt;
+  if (k.h > 0 && tr.jumps?.length && k.s < finishS(tr) - 20) { // over a jump: rise no faster than a throw that peaks at JUMP_H_MAX (finish ramps keep their big air)
+    const um = Math.sqrt(2 * G * Math.max(0, JUMP_H_MAX - k.h)); if (k.vy - vRoad > um) k.vy = vRoad + um;
+  }
+  k.h += (k.vy - vRoad) * dt; // vy is the kart's own vertical speed, kept from the last tick
   if (k.h <= 0) {
     if (air) { // landing after a real flight (rolling through a dip is not a landing)
       const impact = Math.max(0, vRoad - k.vy); // downward speed into the road, m/s
@@ -321,6 +326,18 @@ export function botControl(k, tr, tune, o, o2, dt = 0) {
     const amp = Math.min(2.6, room - 0.4);
     target = (k.line ?? 1) * Math.max(-amp, Math.min(amp, o2.kap * 55)) + k.offset * Math.min(1, room / 3);
     target = Math.max(-room, Math.min(room, target));
+  }
+  // Rival bots with a grudge (solo only: k.foe is the kart they hold it against, k.aggro 0..1): sit in its draft when behind,
+  // then come alongside on the road side and lean it toward its nearer wall. No extra speed or grip, only the line.
+  const f = k.foe;
+  if (f && k.aggro > 0) k.huntT = ((k.huntT || 0) + dt) % 8; // hunting for aggro x 8 s of every 8 s, then racing its own line
+  if (f && k.aggro > 0 && k.huntT < k.aggro * 8 && k.laneC == null && !f.finished && !(f.fallen > 0) && !(f.h > 0.3)) {
+    const ds = f.s - k.s, room = (tr.halfW || HALF_W) - 0.7;
+    if (ds > -4 && ds < 35) {
+      const wallSide = Math.sign(f.d) || 1, side = Math.min(room, Math.max(-room, f.d - wallSide * (ds < 7 ? 0.95 : 0))); // alongside and inside it, or straight behind
+      const w = ds < 7 ? 1 : Math.max(0.35, 1 - (ds - 7) / 28);
+      target = target + (side - target) * w;
+    }
   }
   // in a lane off the centre line a bend is tighter (inside) or wider (outside) than the centre line
   const inLane = k.laneC != null && k.s < finishS(tr), bend = (kap) => (inLane ? kap / Math.max(0.3, 1 - kap * k.laneC) : kap);

@@ -16,7 +16,7 @@ test('5x and 10x tracks are about that much longer, never come near themselves, 
       const ratio = tr.fin / one.fin;
       assert.ok(ratio > L * 0.85 && ratio < L * 1.35, `${TRACKS[id].name} ${L}x: ${ratio.toFixed(2)}x as long`);
       assert.ok(minSeparation(longer(TRACKS[id].ctrl, L)) >= 26, `${TRACKS[id].name} ${L}x comes too close to itself`);
-      assert.ok(tr.jumps.length >= one.jumps.length * 2, `${TRACKS[id].name} ${L}x: ${tr.jumps.length} jumps`);
+      assert.ok(tr.jumps.length >= 1 && tr.jumps.length <= 3, `${TRACKS[id].name} ${L}x: ${tr.jumps.length} jumps (three per race at any length)`);
       for (let i = 0; i < tr.n; i++) assert.ok(tr.grade[i] > 0 || tr.jumps.some((j) => i >= j - 8 && i < j), 'always downhill apart from jump ramps');
     }
   }

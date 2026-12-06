@@ -51,6 +51,10 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
 #lChat{max-height:150px;overflow-y:auto;font-size:15px;display:flex;flex-direction:column;gap:3px;margin-bottom:6px}
 #lChat b{font-weight:800}
 .chatf{display:flex;gap:6px}.chatf input{flex:1;min-width:0;font:600 16px Barlow,sans-serif;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.35);color:#fff}
+#spec{position:absolute;left:50%;bottom:max(4%,14px);transform:translateX(-50%);display:flex;gap:8px;align-items:center;background:rgba(15,20,22,.8);padding:8px;border-radius:14px;z-index:25;max-width:96vw}
+#spec[hidden]{display:none}
+#spInfo{min-width:190px;text-align:center;font:600 15px Barlow,sans-serif;line-height:1.25}
+#spInfo b{display:block;font-size:17px}
 #chatBox{position:absolute;left:50%;bottom:22%;transform:translateX(-50%);width:min(520px,92vw);z-index:30}
 #chatBox[hidden]{display:none}
 #lList li{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.12)}
@@ -298,6 +302,7 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
   <div id="bal"><div class="tags"><span id="balT">Balance</span></div><div class="bar"><div class="fill" id="balF"></div></div></div>
   <div id="toasts"></div>
   <div id="rchat" aria-live="polite"></div>
+  <div id="spec" hidden><button class="btn" id="spPrev" type="button" aria-label="Previous racer">◀</button><div id="spInfo" aria-live="polite"></div><button class="btn" id="spNext" type="button" aria-label="Next racer">▶</button><button class="btn" id="spBack" type="button">Results</button></div>
   <form id="chatBox" class="chatf" hidden><input type="text" id="chatIn" placeholder="Message the room (Enter to send, Esc to close)" autocomplete="off" aria-label="Chat message"><button class="btn" type="submit">Send</button></form>
   <div id="emoBar" aria-label="Emotes (keys 1 to 6)"></div>
   <div id="phys" aria-label="Air drag and slipstream (G hides)">
@@ -359,6 +364,7 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
   <table id="resT"></table>
   <div id="awards"></div>
   <table id="league"></table>
+  <button class="btn" id="resWatch" hidden>👀 Watch racers still going</button>
   <button class="btn" id="rpOpen" hidden>🎬 Watch the replay</button>
   <div class="seg"><button class="btn go" id="again" style="flex:1">Race again</button><button class="btn" id="toMenu">Menu</button></div>
 </div>

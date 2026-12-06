@@ -581,6 +581,7 @@ let race = null, player = null, online = null, meshes = [], state = 'menu', acc 
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camUp = new THREE.Vector3(0, 1, 0);
 // Common setup for a single-player or online race, once race and player are set
 function showRace(mode) {
+  stopSpec(); specOff = false;
   $('bChat').hidden = mode !== 'online'; closeChat();
   for (const m of meshes) scene.remove(m);
   meshes = race.karts.map((k, i) => kartMesh(k, i, k === player));
@@ -624,6 +625,7 @@ function onlineRace(o) {
   showRace('online');
 }
 function toMenu() {
+  stopSpec();
   $('bChat').hidden = true; closeChat();
   state = 'menu'; online = null; showNet(); $('menu').style.display = 'flex'; $('hud').style.display = 'none'; $('tools').style.display = 'none';
   $('touch').style.display = 'none'; $('res').style.display = 'none'; $('cd').style.display = 'none'; $('tune').style.display = 'none';
@@ -895,17 +897,18 @@ function updHud() {
   $('hpos').firstChild.textContent = `P${pos}/${st.length}`;
   $('htime').textContent = fmt(p.finished ? p.finishTime : race.time);
   if (p.overtakes !== shownOT) { shownOT = p.overtakes; const el = $('hot'); el.querySelector('b').textContent = shownOT; el.classList.remove('pop'); void el.offsetWidth; if (shownOT) el.classList.add('pop'); }
-  const spd = (p.h || 0) > 0.05 ? Math.hypot(p.v, p.vy || 0) : p.v; // in the air the fall counts too, so the needle does not dip over a jump
+  const w = spec || player; // speed, drag and slipstream follow the racer you are watching
+  const spd = (w.h || 0) > 0.05 ? Math.hypot(w.v, w.vy || 0) : w.v; // in the air the fall counts too, so the needle does not dip over a jump
   $('hv').textContent = Math.round(spd * 3.6);
   $('hArc').setAttribute('stroke-dashoffset', String(100 - Math.min(100, spd * 3.6 / 1.3))); // dial: full at 130 km/h
-  $('momF').style.width = Math.min(100, p.v / 30 * 100) + '%';
-  updatePhys(p);
-  $('slip').style.opacity = p.slip > 0.05 ? 1 : 0;
+  $('momF').style.width = Math.min(100, w.v / 30 * 100) + '%';
+  updatePhys(w);
+  $('slip').style.opacity = w.slip > 0.05 ? 1 : 0;
   const bal = $('bal'); const showBal = p.tip > 0.02 || Math.abs(p.steer) > 1.02;
   bal.style.opacity = showBal ? 1 : 0; $('balF').style.width = Math.min(100, p.tip * 100) + '%';
   $('balT').textContent = p.tip > 0.6 ? 'Easing off or you fall!' : Math.abs(p.steer) > 1.02 ? 'Forcing the turn: losing speed' : 'Balance';
   race.karts.forEach((k) => { if (k.falls > (k._shownFalls || 0)) { k._shownFalls = k.falls; toast(k === player ? 'You fell! Respawning…' : `Bot ${k.id + 1} fell`, k === player); } });
-  $('rush').style.opacity = Math.max(0, Math.min(0.9, (p.v - 14) / 16), boostFx * 0.6);
+  $('rush').style.opacity = Math.max(0, Math.min(0.9, (w.v - 14) / 16), boostFx * 0.6);
   if (online && online.boostMax > 0) { const el = $('bst'); el.classList.toggle('on', p.boostT > 0); el.textContent = p.boostT > 0 ? '🔥 BOOST!' : `🔥 Boosts: ${p.boosts} (Q / button)`; }
   const cd = $('cd');
   if (race.time < 0) { cd.style.display = 'flex'; cd.textContent = Math.ceil(-race.time); cd.classList.toggle('talk', race.time < -3); if (tilt.on) tilt.calibrate(); if (pad && pad.status === 'paired' && performance.now() - padCalAt > 200) { padCalAt = performance.now(); pad.send({ cal: 1 }); } } // hold the phone how you like during the countdown: that is straight
@@ -995,11 +998,42 @@ function showResults() {
   const rows = standings(race).map((k) => ({ id: k.id, me: k === player, name: k === player ? 'You' : k.name || `Bot ${k.id + 1}`, col: kartColor(k, k.id, k === player), falls: k.falls, time: k.finished ? k.finishTime : null,
     overtakes: k.overtakes, maxAir: k.maxAir, airTime: k.airTime, scrapeT: k.scrapeT, human: k === player }));
   fillResults(rows, player.overtakes, 'racing…', computeAwards(rows));
+  $('resWatch').hidden = !specList().length;
 }
 function showOnlineResults() {
   const rows = online.results.map((r) => ({ id: r.id, me: r.id === online.myId, name: race.karts[r.id].name + (r.id === online.myId ? ' (you)' : ''), col: kartColor(race.karts[r.id], r.id, r.id === online.myId), falls: r.falls, time: r.time }));
   fillResults(rows, online.results.find((r) => r.id === online.myId).overtakes, 'did not finish', online.awards, online.league);
 }
+
+// ---------- watching the racers who are still going (after you finish) ----------
+let spec = null, specOff = false; // the kart being watched; specOff: you chose to stop watching this race
+const specList = () => (race ? standings(race).filter((k) => k !== player && !k.finished) : []);
+function startSpec(k) {
+  const list = specList(); if (!list.length) return false;
+  spec = k && list.includes(k) ? k : list[0]; camInit = false; specOff = false;
+  $('res').style.display = 'none'; $('spec').hidden = false; $('spBack').textContent = state === 'online' && !online?.results ? 'My kart' : 'Results';
+  updSpec(true); return true;
+}
+function stopSpec(off = false) { if (spec) camInit = false; spec = null; specOff = off; $('spec').hidden = true; }
+function specStep(d) { const list = specList(); if (!list.length) return; const i = Math.max(0, list.indexOf(spec)); spec = list[(i + d + list.length) % list.length]; camInit = false; updSpec(true); }
+let specT = 0;
+function updSpec(now = false) {
+  if (!spec) return;
+  const list = specList();
+  if (!list.length) { stopSpec(); if (state === 'race') showResults(); return; } // everyone is home
+  if (!list.includes(spec)) { spec = list[0]; camInit = false; now = true; } // the one you watched just finished: on to the next
+  if (!now && (specT -= 1 / 60) > 0) return; specT = 0.25;
+  const pos = standings(race).indexOf(spec) + 1, left = Math.max(0, Math.round(tr.fin - spec.s));
+  const b = document.createElement('b'); b.textContent = spec.name || `Bot ${spec.id + 1}`; b.style.color = kartColor(spec, spec.id, false);
+  $('spInfo').replaceChildren(b, document.createTextNode(`P${pos} · ${left} m to go · ${list.length} still racing`));
+}
+$('resWatch').addEventListener('click', () => startSpec());
+$('spPrev').addEventListener('click', () => specStep(-1)); $('spNext').addEventListener('click', () => specStep(1));
+$('spBack').addEventListener('click', () => { stopSpec(true); if (state === 'race') showResults(); else if (online?.results) showOnlineResults(); });
+addEventListener('keydown', (e) => {
+  if (!spec || typing(e) || e.repeat) return;
+  if (e.code === 'ArrowLeft' || e.code === 'KeyA') specStep(-1); else if (e.code === 'ArrowRight' || e.code === 'KeyD') specStep(1); else if (e.code === 'Escape') $('spBack').click();
+});
 
 // ---------- camera ----------
 let shake = 0, povT = 0;
@@ -1011,9 +1045,9 @@ function updCamera(dt, t) {
     return;
   }
   if (state === 'replay') { replayCam(dt); return; }
-  const p = player; kartFrame(p);
+  const p = spec || player; kartFrame(p); // spectating: the camera follows the racer you are watching
   const m = meshes[race.karts.indexOf(p)]; const pov = S.view === 'pov' && !finSeq; // after the line the camera goes outside to watch the jump
-  const back = lookingBack();
+  const back = lookingBack() && !spec;
   m.userData.upper.visible = !pov && !back;
   let want, look;
   if (back) { // hold B: look straight behind from the rider's seat
@@ -1025,7 +1059,7 @@ function updCamera(dt, t) {
     want = vP.clone().addScaledVector(vN, 1.02 - povT * 0.14).addScaledVector(vF, -0.42 - povT * 0.06);
     look = want.clone().addScaledVector(vF, 10).addScaledVector(vN, -2.2);
     camPos.copy(want); camLook.copy(look); camUp.copy(vN);
-  } else if (finSeq) { // finish: a camera off to the side and behind, following the ramp jump and the landing
+  } else if (finSeq && !spec) { // finish: a camera off to the side and behind, following the ramp jump and the landing
     const side = vR.clone().multiplyScalar(p.psi >= 0 ? -1 : 1);
     want = vP.clone().addScaledVector(vT, -7).addScaledVector(side, 4.5).addScaledVector(UP, 2.6 + Math.min(2, p.h || 0));
     look = vP.clone().addScaledVector(UP, 0.6);
@@ -1532,14 +1566,16 @@ function frame(now) {
     for (const m of online.emotes.splice(0)) showEmote(m.id, m.e);
     if (online.mode !== 'basic') updBalloons(); else aimLine.visible = false;
     finishSequence(dt);
-    if (online.results && $('res').style.display !== 'flex' && (!player.finished || (finSeq && finSeq.done))) showOnlineResults();
+    if (online.results && $('res').style.display !== 'flex' && (!player.finished || (finSeq && finSeq.done))) { stopSpec(); showOnlineResults(); }
+    else if (!online.results && finSeq && finSeq.done && !spec && !specOff) startSpec(); // nothing else to see while the others finish: watch them
+    updSpec();
   } else if (race && state === 'race') {
     readInput(); acc += dt * slowMo(); const h = 1 / 120;
     inputs.clear(); inputs.set(player.id, input);
     while (acc >= h) { stepRace(race, tr, S.tune, h, inputs); acc -= h; if (rv) rivalEvents(rv.W.step(race, player, tr.halfW, h)); }
     drawRace(dt, t); if (rv) rivalTick(); else botTease();
     finishSequence(dt);
-    if (finSeq && finSeq.done) { resTimer += dt; if ($('res').style.display !== 'flex') showResults(); else if (Math.floor(resTimer * 2) !== Math.floor((resTimer - dt) * 2)) showResults(); }
+    if (finSeq && finSeq.done) { resTimer += dt; if (spec) updSpec(); else if ($('res').style.display !== 'flex') showResults(); else if (Math.floor(resTimer * 2) !== Math.floor((resTimer - dt) * 2)) showResults(); }
   } else if (state === 'replay') replayFrame(dt, t);
   else AU.update(null);
   updCamera(dt, t); updSky(dt); updEmotes(dt); updSays(dt);

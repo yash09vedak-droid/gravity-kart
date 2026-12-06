@@ -2,6 +2,7 @@ import { connect, OnlineRace } from './net.js';
 import { COLORS, C2S, S2C, cleanName, cleanCode } from '../shared/protocol.js';
 import { TRACKS } from '../shared/tracks.js';
 import { drawPreview, trackFacts } from './preview.js';
+import { CHAR_NAMES } from './models.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -9,7 +10,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
 };
 
-export function initLobby({ getTune, onOpen, onRace }) {
+export function initLobby({ getTune, onOpen, onRace, getChar = () => 0, setChar = () => {} }) {
   let lobbyTrack = -1; // the track whose preview is drawn
   const device = matchMedia('(pointer: coarse)').matches ? 'phone' : 'pc';
   let profile = { name: '', color: Math.random() * COLORS.length | 0 };
@@ -20,7 +21,7 @@ export function initLobby({ getTune, onOpen, onRace }) {
 
   const say = (text = '', bad = true) => { const el = $('lMsg'); el.textContent = text; el.className = bad ? 'bad' : 'good'; };
   const saveProfile = () => store.set('gk-profile', JSON.stringify(profile));
-  const hello = () => net.send(C2S.HELLO, { name: cleanName(profile.name), color: profile.color, device, token: store.get('gk-token') || '' });
+  const hello = () => net.send(C2S.HELLO, { name: cleanName(profile.name), color: profile.color, char: getChar(), device, token: store.get('gk-token') || '' });
   const setHash = (code) => history.replaceState(null, '', location.pathname + location.search + (code ? '#' + code : ''));
 
   function onMessage(m) {
@@ -83,6 +84,7 @@ export function initLobby({ getTune, onOpen, onRace }) {
       b.setAttribute('aria-pressed', String(i === color));
       b.disabled = !!room && room.players.some((p) => p.color === i && p.id !== me);
     });
+    [...$('lChars').children].forEach((b, i) => b.setAttribute('aria-pressed', String(i === (mine?.char ?? getChar()))));
     if (!room) return;
     $('lRoomCode').textContent = room.code;
     $('lCount').textContent = `Racers ${room.players.length}/8 · bots ${room.settings.bots} · ${TRACKS[room.settings.track || 0].name}${room.settings.lanes ? ' (lanes)' : room.settings.narrow ? ' (narrow)' : ''}${room.settings.ghost && !room.settings.lanes ? ' · ghost karts' : ''}${(room.settings.length || 1) > 1 ? ` · ${room.settings.length}× long` : ''}${room.settings.mode === 'balloon' ? ' · water balloons' : room.settings.mode === 'oil' ? ` · oil ×${room.settings.oils || 3}` : ''}${room.settings.boosts ? ` · ${room.settings.boosts} boosts` : ''}`;
@@ -118,12 +120,17 @@ export function initLobby({ getTune, onOpen, onRace }) {
     b.addEventListener('click', () => { profile.color = i; saveProfile(); say(); if (room) hello(); else render(); });
     return b;
   }));
+  $('lChars').replaceChildren(...CHAR_NAMES.map((n, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = n;
+    b.addEventListener('click', () => { setChar(i); const mine = room?.players.find((p) => p.id === me); if (mine) net.send(C2S.HELLO, { name: cleanName(profile.name), color: mine.color, char: i, device }); render(); }); // keep the colour the room gave us
+    return b;
+  }));
   $('lName').value = profile.name;
   $('lName').addEventListener('input', (e) => { profile.name = e.target.value; saveProfile(); });
   $('lName').addEventListener('change', () => {
     if (!room) return;
     const mine = room.players.find((p) => p.id === me); // keep the colour the room gave us
-    net.send(C2S.HELLO, { name: cleanName(profile.name), color: mine.color, device });
+    net.send(C2S.HELLO, { name: cleanName(profile.name), color: mine.color, char: getChar(), device });
   });
   $('lCode').addEventListener('input', (e) => { e.target.value = cleanCode(e.target.value); });
   const join = () => { const code = cleanCode($('lCode').value); if (code.length !== 4) return say('Type the 4-letter room code.'); request(C2S.JOIN, { code }); };

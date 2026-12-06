@@ -31,7 +31,7 @@ export class RaceRun {
     const spare = COLORS.map((_, i) => i).filter((i) => !players.some((p) => p.color === i));
     this.roster = this.race.karts.map((k) => {
       const p = k.isBot ? null : players[k.id - bots];
-      return { id: k.id, name: p ? p.name : `Bot ${k.id + 1}`, color: p ? p.color : spare[k.id], bot: k.isBot, pid: p ? p.id : null, s: k.s, d: k.d, lane: k.laneC ?? null }; // grid slot (random order); lane centre in lanes mode
+      return { id: k.id, name: p ? p.name : `Bot ${k.id + 1}`, color: p ? p.color : spare[k.id], char: p ? (Number.isInteger(p.char) ? p.char : p.color % 8) : spare[k.id] % 8, bot: k.isBot, pid: p ? p.id : null, s: k.s, d: k.d, lane: k.laneC ?? null }; // grid slot (random order); lane centre in lanes mode
     });
     this.startAt = now() + START_LEAD_MS + COUNTDOWN_MS; // the moment of GO, in server time
     this.inputs = new Map(); this.reported = 0; this.firstHuman = null; this.done = false; this.timer = null;

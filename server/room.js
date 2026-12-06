@@ -32,6 +32,7 @@ export class Room {
     const rule = this.settings.deviceRule;
     if (!deviceAllowed(rule, client.device)) return `That room is ${RULE_NAME[rule]}.`;
     client.color = this.freeColor(client.color);
+    if (!Number.isInteger(client.char)) client.char = client.color % 8;
     client.ready = false;
     this.players.push(client);
     this.broadcast();
@@ -44,8 +45,9 @@ export class Room {
     this.race?.drop(client);
     this.broadcast();
   }
-  setProfile(client, name, color) {
+  setProfile(client, name, color, char) {
     client.name = name;
+    if (Number.isInteger(char)) client.char = char;
     let err = null;
     if (color !== client.color) {
       if (this.players.some((p) => p !== client && p.color === color)) err = 'Someone already has that colour.';
@@ -115,7 +117,7 @@ export class Room {
   lobby() {
     return msg(S2C.LOBBY, {
       code: this.code, host: this.host?.id ?? null,
-      players: this.players.map(({ id, name, color, device, ready }) => ({ id, name, color, device, ready })),
+      players: this.players.map(({ id, name, color, char, device, ready }) => ({ id, name, color, char, device, ready })),
       settings: { ...this.settings, bots: this.botCount },
     });
   }

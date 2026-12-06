@@ -7,6 +7,7 @@ import { BALLOON_SPEED } from '../shared/balloons.js';
 import { computeAwards } from '../shared/awards.js';
 import { TRACKS } from '../shared/tracks.js';
 import { initLobby } from './lobby.js';
+import { loadModels, modelsReady, buildKartModel, CHAR_NAMES } from './models.js';
 import { createTilt } from './tilt.js';
 import { padLink, PAD_URL } from './padlink.js';
 import { unpackPad, PAD_STALE_MS } from '../shared/protocol.js';
@@ -16,7 +17,7 @@ import { drawPreview, trackFacts } from './preview.js';
 try { await Promise.race([Promise.all([document.fonts.load('400 56px Bungee'), document.fonts.load('700 36px Barlow')]), new Promise((r) => setTimeout(r, 2500))]); } catch (e) {}
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-const DEF = { track: 0, road: 'normal', ghost: 'off', length: '1', view: 'chase', quality: isTouch ? 'low' : 'high', assist: isTouch ? 'on' : 'off', tilt: 'off', others: 'ahead', tune: { ...TUNE_DEFAULT } };
+const DEF = { track: 0, road: 'normal', ghost: 'off', length: '1', view: 'chase', quality: isTouch ? 'low' : 'high', assist: isTouch ? 'on' : 'off', tilt: 'off', char: '0', others: 'ahead', tune: { ...TUNE_DEFAULT } };
 let S = DEF;
 try { const j = JSON.parse(localStorage.getItem('gk-settings') || 'null'); if (j) S = { ...DEF, ...j, tune: { ...TUNE_DEFAULT, ...(j.tune || {}) } }; } catch (e) {}
 const save = () => { try { localStorage.setItem('gk-settings', JSON.stringify(S)); } catch (e) {} };
@@ -427,6 +428,9 @@ function helmetExtra(kind, hair, col) {
 const darkM = lam({ color: '#1b1b1b' }), rimM = lam({ color: '#d9d9d9' }), shoeM = lam({ color: '#f2f2f2' }), pantsM = lam({ color: '#23272c' }), skinM = lam({ color: '#c99a78' }), seatM = lam({ color: '#202428' });
 const visorM = lam({ color: '#0e1a24' }), helmetM = lam({ color: '#f4f4f4' }), glovM = lam({ color: '#15181b' }), whiteM = lam({ color: '#ffffff' });
 const blobM = new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false });
+// Which of the eight riders a racer is: online it comes from the server, solo you pick yours and the bots get a spread of the others.
+const charOf = (k, i, me) => { const mine = (+S.char || 0) % 8; if (k.char !== undefined) return k.char; if (me) return mine; const c = (i * 3 + 1) % 8; return c === mine ? (c + 1) % 8 : c; };
+loadModels(); // Blender kart and riders; until they arrive (or if they fail) the built-in kart is used
 const kartColor = (k, i, me) => (k.color !== undefined ? COLORS[k.color] : me ? '#ff6a1a' : KCOL[i % KCOL.length]); // online karts bring their colour
 
 const _Y = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3();
@@ -449,8 +453,21 @@ function bake(parts) {
   });
   const out = mergeGeometries(list); list.forEach((g) => g.dispose()); return out;
 }
+// The same kart built from the Blender models. Pieces keep the names and positions the animation below relies on (upper, bar, lever, pupils).
+function glbKart(k, i, player, col) {
+  const g = new THREE.Group(), m = buildKartModel(charOf(k, i, player), col, !shiny());
+  m.parts.forEach((p) => g.add(p)); g.add(m.upper);
+  const plate = new THREE.Mesh(geo.plate, numberPlate(i + 1)); plate.position.set(0, 0.36, -0.94); plate.rotation.set(-0.5, Math.PI, 0); g.add(plate);
+  const armGeo = bake([[geo.limb2, col, 0, 0, 0]]);
+  const arms = [-1, 1].map((sx) => { const a = new THREE.Mesh(armGeo, kartMat); a.castShadow = true; g.add(a); return { arm: a, shoulder: new THREE.Vector3(sx * 0.21, 0.4, -0.05), glove: { position: new THREE.Vector3(sx * 0.36, 0.03, 0.02) } }; });
+  g.userData.bar = m.bar; g.userData.lever = m.lever; g.userData.upper = m.upper; g.userData.arms = arms; g.userData.pupils = m.pupils;
+  const blob = new THREE.Mesh(geo.blob, blobM); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.03; g.add(blob); g.userData.blob = blob;
+  if (k.name && !player) g.userData.label = nameLabel(k.name, col, g);
+  scene.add(g); return g;
+}
 function kartMesh(k, i, player) {
   const col = kartColor(k, i, player);
+  if (modelsReady()) return glbKart(k, i, player, col);
   const g = new THREE.Group(), mesh = (geom, mat = kartMat, parent = g) => { const m = new THREE.Mesh(geom, mat); m.castShadow = true; parent.add(m); return m; };
   const R = Math.PI / 2;
   const legs = [-1, 1].flatMap((sx) => {
@@ -472,7 +489,7 @@ function kartMesh(k, i, player) {
   const plate = new THREE.Mesh(geo.plate, numberPlate(i + 1)); plate.position.set(0, 0.36, -0.94); plate.rotation.set(-0.5, Math.PI, 0); g.add(plate);
   // rider: hip is the pivot of `upper`, so the body leans and tucks as one
   const upper = new THREE.Group(); upper.position.set(0, 0.46, 0.44); g.add(upper);
-  const ch = CHARS[(k.color !== undefined ? k.color : i) % CHARS.length], HY = 0.68, HZ = -0.05;
+  const ch = CHARS[charOf(k, i, player) % CHARS.length], HY = 0.68, HZ = -0.05;
   const suit = [[geo.shoulder, col, -0.21, 0.4, -0.04, 0, 0, 0, 1.15, 1, 1.1], [geo.shoulder, col, 0.21, 0.4, -0.04, 0, 0, 0, 1.15, 1, 1.1], [geo.torso, col, 0, 0.27, 0.02, -0.25, 0, 0, 1.3, 1, 0.95], [geo.band, '#ffffff', 0, 0.3, 0.0, -0.25, 0, 0, 1.32, 1, 0.97]];
   const face = [[geo.head, ch.skin, 0, HY, HZ], [geo.nose, ch.skin, 0, HY - 0.04, HZ - 0.265, 0, 0, 0, 1, 1, 1], [geo.cheek, '#f08c7c', -0.17, HY - 0.06, HZ - 0.19, 0, 0, 0, 1, 0.7, 0.5], [geo.cheek, '#f08c7c', 0.17, HY - 0.06, HZ - 0.19, 0, 0, 0, 1, 0.7, 0.5],
     [geo.eye, '#ffffff', -0.095, HY + 0.02, HZ - 0.245, 0, 0, 0, 1, 1.15, 0.6], [geo.eye, '#ffffff', 0.095, HY + 0.02, HZ - 0.245, 0, 0, 0, 1, 1.15, 0.6],
@@ -589,7 +606,7 @@ function toMenu() {
 
 // ---------- input ----------
 const keys = {};
-const lobby = initLobby({ getTune: () => S.tune, onOpen: toMenu, onRace: onlineRace });
+const lobby = initLobby({ getTune: () => S.tune, onOpen: toMenu, onRace: onlineRace, getChar: () => (+S.char || 0) % 8, setChar: (c) => { S.char = String(c); save(); syncSeg(); } });
 addEventListener('keydown', (e) => {
   if (lobby.isOpen()) return; // the lobby has text boxes: no game shortcuts there
   keys[e.code] = true;

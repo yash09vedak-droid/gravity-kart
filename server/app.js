@@ -7,10 +7,10 @@ import { WebSocketServer } from 'ws';
 import { Room } from './room.js';
 import { delayLine } from './lag.js';
 import { createPads } from './pads.js';
-import { COLORS, CODE_LETTERS, C2S, S2C, msg, parse, cleanName, cleanCode, clockNow } from '../shared/protocol.js';
+import { COLORS, cleanChar, CODE_LETTERS, C2S, S2C, msg, parse, cleanName, cleanCode, clockNow } from '../shared/protocol.js';
 
 const DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist');
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary' };
 
 async function serveFile(req, res) {
   try {
@@ -56,8 +56,9 @@ export function startServer({ port = 8787, emptyRoomMs = 60000, heartbeatMs = 10
     if (m.t === C2S.PING) return c.send(msg(S2C.PONG, { ping: m.ping, server: now() }));
     if (m.t === C2S.HELLO) {
       const name = cleanName(m.name), color = Number.isInteger(m.color) && COLORS[m.color] ? m.color : 0;
-      if (c.room) return c.room.setProfile(c, name, color);
-      Object.assign(c, { name, color, device: m.device === 'phone' ? 'phone' : 'pc', hello: true });
+      const char = cleanChar(m.char, color % 8);
+      if (c.room) return c.room.setProfile(c, name, color, char);
+      Object.assign(c, { name, color, char, device: m.device === 'phone' ? 'phone' : 'pc', hello: true });
       c.token = typeof m.token === 'string' && m.token.length <= 64 && m.token ? m.token : c.token || randomUUID();
       return c.send(msg(S2C.WELCOME, { you: c.id, token: c.token }));
     }

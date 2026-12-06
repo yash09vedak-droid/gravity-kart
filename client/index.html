@@ -200,6 +200,8 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
     <div class="seg" data-k="length" style="margin-top:6px"><button data-v="1">Normal length</button><button data-v="5">5× long</button><button data-v="10">10× long</button></div>
     <div class="seg" data-k="ghost" style="margin-top:6px"><button data-v="off">Karts collide</button><button data-v="on">Ghost karts (no collisions)</button></div></div>
   <canvas id="pvMenu" class="pv" width="360" height="190"></canvas><div id="pvMenuInfo" class="pvinfo"></div>
+  <div class="row"><span class="lbl">Your rider</span>
+    <div class="seg" data-k="char"><button data-v="0">Rex</button><button data-v="1">Mochi</button><button data-v="2">Zippy</button><button data-v="3">Koa</button><button data-v="4">Blaze</button><button data-v="5">Pixie</button><button data-v="6">Finn</button><button data-v="7">Pom</button></div></div>
   <div class="row"><span class="lbl">Camera</span>
     <div class="seg" data-k="view"><button data-v="chase">Chase</button><button data-v="pov">Rider view</button></div></div>
   <div class="row"><span class="lbl">Graphics</span>
@@ -228,6 +230,7 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
   <div class="kerb"></div>
   <div class="row"><label class="lbl" for="lName">Your name</label><input type="text" id="lName" maxlength="12" placeholder="Racer" autocomplete="off"></div>
   <div class="row"><span class="lbl">Kart colour</span><div id="lColors"></div></div>
+  <div class="row"><span class="lbl">Your rider</span><div class="seg" id="lChars"></div></div>
   <p id="lMsg" role="status"></p>
   <div id="lEntry">
     <button class="btn go" id="lCreate">Create room</button>

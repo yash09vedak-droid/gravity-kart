@@ -669,7 +669,8 @@ function readInput() {
     st = Math.max(-1, Math.min(1, st + pd.steer)); br = Math.max(br, pd.brake); if (pd.tuck) tk = 1; if (pd.boost) bo = 1;
     if (pd.throw && !padPrevThrow) thrLatch = true; if (pd.boost && !padPrevBoost) bstLatch = true; padPrevThrow = pd.throw; padPrevBoost = pd.boost;
   } else { padPrevThrow = padPrevBoost = 0; }
-  input.steer = st; input.brake = br; input.tuck = tk; input.assist = S.assist === 'on' && !(pd && performance.now() - padAt < PAD_STALE_MS);
+  input.steer = st; input.brake = br; input.tuck = tk; const padLive = !!(pd && performance.now() - padAt < PAD_STALE_MS);
+  input.assist = S.assist === 'on' && !padLive; input.analog = padLive || (tilt.on && S.tilt === 'on');
   input.throw = keys.KeyE || keys.KeyF || thrLatch ? 1 : 0; thrLatch = false;
   input.aim = online && online.mode === 'balloon' && mouseAim ? aimX * AIM_MAX : 0; // touch and keyboard-only: straight ahead
   input.boost = keys.KeyQ || keys.KeyX || bstLatch || bo ? 1 : 0; bstLatch = false;

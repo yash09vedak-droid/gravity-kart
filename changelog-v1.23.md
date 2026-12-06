@@ -28,3 +28,11 @@ Node names the game finds: `Bar` (steering bar, rotates with steer), `Lever` (br
 # v1.23.2: simpler air drag box
 
 - The Air Drag box now shows the status (Tucked or Upright) and below it one live force bar in newtons, which includes speed, tuck and slipstream. The separate Upright and Tucked rows are gone. The slipstream part is unchanged.
+
+# v1.23.3: faster tilt steering, works in a controller grip
+
+- **Bug:** holding the phone tilted back like a controller, or near flat, gave 0% steering (for example "-39° · steer 0%"). The old code only read the angle when the phone was upright like a wheel.
+- **Fix:** steering is now how far the phone's left-right edge is tipped, the way phone racing games read it. It works upright, tilted back or flat. Which edge counts as left-right is set from gravity when straight is set, so auto-rotate still plays no part.
+- **Faster response:** tilt and phone-controller input carry an `analog` flag (input slot 7). The sim then lets the steering follow the hand (rate 14/s instead of 3.5/s), so half steer arrives in about 40 ms instead of about 150 ms. Keys keep their gentle ramp. Old clients without the flag behave as before. The tilt filter is lighter (0.8 instead of 0.55 of each reading).
+- **Link hint:** the phone shows "same Wi-Fi as the PC is faster" when it is relayed through the server with a round trip over 120 ms.
+- Tests: `tests/analog.mjs` (new), plus controller and flat grip cases in `tests/tilt.mjs`.

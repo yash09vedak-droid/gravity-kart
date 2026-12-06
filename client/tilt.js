@@ -5,8 +5,7 @@ export const TILT_RANGE = 40 * RAD;  // wheel angle for full steering (just unde
 export const TILT_DEAD = 2 * RAD;    // ignored around the neutral position
 export const STEER_TOP = 0.94;       // steering at TILT_RANGE: the sim forces a drift above 0.95, so only turning well past the range does that
 export const TILT_OVER = 0.35;       // extra turn, as a share of the range, from STEER_TOP to 1 (deliberate over-steer)
-export const TILT_SMOOTH = 0.55;     // share of each new reading used per sensor event: light, so it adds under a frame of delay
-const FLAT = 0.35;                   // phone lying nearly flat: no wheel angle can be read
+export const TILT_SMOOTH = 0.8;      // share of each new reading used per sensor event: light, so it adds under a frame of delay
 
 // Screen "up" and "right" in device coordinates, for each way the screen can be turned
 const BASIS = { 0: [[0, 1], [1, 0]], 90: [[1, 0], [0, -1]], 180: [[0, -1], [-1, 0]], 270: [[-1, 0], [0, 1]] };
@@ -33,34 +32,38 @@ export function steerCurve(rel) {
   return Math.sign(rel) * s;
 }
 
-// Wheel angle of the phone body itself (clockwise positive), from gravity in device coordinates. The screen's own rotation
-// plays no part, so auto-rotate flipping the picture mid-turn cannot move "straight".
-export const deviceAngle = (up) => ({ theta: Math.atan2(-up[0], up[1]), upright: Math.hypot(up[0], up[1]) });
-const QUARTER = Math.PI / 2;
-const REGRIP = 70 * RAD, REGRIP_MS = 500; // turned this far for this long is not steering (full lock is ~54 deg): the phone was re-gripped
-const TRIM_MAX = 30 * RAD;                // "Set straight" can shift straight by this much from the nearest landscape/portrait pose
+// Steering angle = how far the phone's left-right edge is tipped, like phone racing games read it. Works held upright like a wheel,
+// tilted back like a controller, or flat. "Left-right" is chosen from gravity when straight is set (landscape either way, or
+// portrait), so the screen's own auto-rotate plays no part and cannot move "straight".
+export const axisFor = (up, screenAngle = 90) => {
+  const [ax, ay] = [Math.abs(up[0]), Math.abs(up[1])];
+  if (Math.max(ax, ay) < 0.25) return BASIS[normAngle(screenAngle)][1]; // nearly flat: trust the screen's way round
+  return ax >= ay ? [0, -Math.sign(up[0])] : [Math.sign(up[1]), 0];     // landscape (long edge across) or portrait
+};
+export const tipAngle = (up, axis) => Math.asin(Math.max(-1, Math.min(1, -(up[0] * axis[0] + up[1] * axis[1]) / (Math.hypot(...up) || 1))));
+const REGRIP = 70 * RAD, REGRIP_MS = 400; // tipped this far for this long is not steering (full lock is ~54 deg): the phone was re-gripped
+const TRIM_MAX = 30 * RAD;                // "Set straight" accepts a crooked grip up to this much
 export function createTilt() {
-  const T = { on: false, steer: 0, theta: 0, neutral: 0, base: 0, flat: false, lastAt: 0, supported: null, error: '', farSince: 0 };
-  // straight = the nearest held pose (landscape either way, or portrait) plus a small trim
-  const setNeutral = () => { T.base = Math.round(T.theta / QUARTER) * QUARTER; T.neutral = T.base + Math.max(-TRIM_MAX, Math.min(TRIM_MAX, wrap(T.theta - T.base))); };
+  const T = { on: false, steer: 0, theta: 0, neutral: 0, axis: null, up: [0, 1, 0], flat: false, lastAt: 0, supported: null, error: '', farSince: 0 };
+  const screenAngle = () => (globalThis.screen?.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : globalThis.orientation || 90);
+  const setNeutral = () => { T.axis = axisFor(T.up, screenAngle()); const t = tipAngle(T.up, T.axis); T.neutral = Math.max(-TRIM_MAX, Math.min(TRIM_MAX, t)); T.theta = t; };
   const onEvent = (e) => {
     if (e.beta == null || e.gamma == null) return;
     T.supported = true; T.lastAt = performance.now();
-    const w = deviceAngle(upFromBetaGamma(e.beta, e.gamma));
-    T.flat = w.upright < FLAT;
-    if (T.flat) { T.steer *= 0.8; T.farSince = 0; return; } // lying flat: ease back to straight
-    T.theta = w.theta;
-    const rel = wrap(w.theta - T.neutral);
+    T.up = upFromBetaGamma(e.beta, e.gamma);
+    if (!T.axis) setNeutral();
+    T.theta = tipAngle(T.up, T.axis);
+    const rel = T.theta - T.neutral;
     if (Math.abs(rel) > REGRIP) { // far past full lock: the player changed grip (portrait to landscape, or flipped it)
       if (!T.farSince) T.farSince = T.lastAt;
       else if (T.lastAt - T.farSince > REGRIP_MS) { setNeutral(); T.farSince = 0; }
-      T.steer *= 0.8; return;
+      T.steer *= 0.5; return;
     }
     T.farSince = 0;
     T.steer += (steerCurve(rel) - T.steer) * TILT_SMOOTH;
   };
-  T.tilt = () => wrap(T.theta - T.neutral); // the wheel angle now, in radians, relative to straight
-  T.calibrate = () => { if (!T.flat) { setNeutral(); T.steer = 0; } };
+  T.tilt = () => T.theta - T.neutral; // the wheel angle now, in radians, relative to straight
+  T.calibrate = () => { setNeutral(); T.steer = 0; };
   // Must be called from a tap: iPhones ask the player for permission, and only if it comes from a gesture
   T.enable = async () => {
     T.error = '';
@@ -75,6 +78,6 @@ export function createTilt() {
     if (!T.lastAt) { T.supported = false; T.error = 'No tilt readings came in. Is this a phone?'; T.disable(); return false; }
     T.calibrate(); return true;
   };
-  T.disable = () => { removeEventListener('deviceorientation', onEvent); T.on = false; T.steer = 0; T.lastAt = 0; };
+  T.disable = () => { removeEventListener('deviceorientation', onEvent); T.on = false; T.steer = 0; T.lastAt = 0; T.axis = null; };
   return T;
 }

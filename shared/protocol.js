@@ -19,11 +19,11 @@ export const clockNow = () => performance.timeOrigin + performance.now();
 export const tickTime = (startAt, tick) => startAt - COUNTDOWN_MS + (tick * 1000) / TICK_HZ;
 
 const unit = (x, lo) => Math.max(lo, Math.min(1, x));
-export const packInput = (tick, i) => [tick, Math.round(i.steer * 100) / 100, Math.round(i.brake * 100) / 100, i.tuck ? 1 : 0, i.throw ? 1 : 0, i.boost ? 1 : 0, Math.round((i.aim || 0) * 100) / 100];
+export const packInput = (tick, i) => [tick, Math.round(i.steer * 100) / 100, Math.round(i.brake * 100) / 100, i.tuck ? 1 : 0, i.throw ? 1 : 0, i.boost ? 1 : 0, Math.round((i.aim || 0) * 100) / 100, i.analog ? 1 : 0];
 // Returns { tick, input } or null for anything malformed
 export function unpackInput(a, assist) {
   if (!Array.isArray(a) || !Number.isInteger(a[0]) || a[0] < 0 || !Number.isFinite(a[1]) || !Number.isFinite(a[2])) return null;
-  return { tick: a[0], input: { steer: unit(a[1], -1), brake: unit(a[2], 0), tuck: a[3] ? 1 : 0, throw: a[4] ? 1 : 0, boost: a[5] ? 1 : 0, aim: Number.isFinite(a[6]) ? Math.max(-AIM_MAX, Math.min(AIM_MAX, a[6])) : 0, assist: !!assist } };
+  return { tick: a[0], input: { steer: unit(a[1], -1), brake: unit(a[2], 0), tuck: a[3] ? 1 : 0, throw: a[4] ? 1 : 0, boost: a[5] ? 1 : 0, aim: Number.isFinite(a[6]) ? Math.max(-AIM_MAX, Math.min(AIM_MAX, a[6])) : 0, analog: a[7] === 1, assist: !!assist } };
 }
 
 // Teasing emotes: a fixed set, no free text (rooms are friends only, and nothing can be typed at anyone)

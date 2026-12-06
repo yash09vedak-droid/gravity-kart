@@ -91,6 +91,19 @@ test('"Set straight" trims a slightly crooked grip but snaps to the landscape po
   T.disable();
 });
 
+// landscape, screen tipped back by pitch p (controller grip; 90 = flat on a table), steering t: gravity along the long edge is sin t
+const grip = (p, t) => { const P = p * Math.PI / 180, A = t * Math.PI / 180; return [Math.cos(P) * Math.cos(A), Math.sin(A), Math.sin(P) * Math.cos(A)]; };
+test('controller grip and flat phone steer the same as upright (was 0% before the fix)', async () => {
+  for (const p of [0, 45, 70, 88]) {
+    const feed = phone(); screen.orientation.angle = 90; const T = createTilt(), en = T.enable();
+    await hold(feed, grip(p, 0), 12, 90); assert.equal(await en, true);
+    await hold(feed, grip(p, -39)); assert.ok(T.steer < -0.85, `pitch ${p}: -39 deg gave ${T.steer}`);
+    await hold(feed, grip(p, 20)); assert.ok(T.steer > 0.35 && T.steer < 0.6, `pitch ${p}: 20 deg gave ${T.steer}`);
+    await hold(feed, grip(p, 0)); assert.ok(Math.abs(T.steer) < 0.03, `pitch ${p}: back to straight ${T.steer}`);
+    T.disable();
+  }
+});
+
 test('screen angles outside the usual four snap to the nearest', () => {
   assert.equal(normAngle(-90), 270); assert.equal(normAngle(89), 90); assert.equal(normAngle(undefined), 0); assert.equal(normAngle(360), 0);
 });

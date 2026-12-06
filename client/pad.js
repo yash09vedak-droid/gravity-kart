@@ -33,7 +33,7 @@ function show(code, tiltOk) {
     onStatus: (L) => {
       $('dot').classList.toggle('ok', L.status === 'paired');
       if (L.status === 'paired' && !L._cal) { L._cal = 1; setTimeout(() => tilt.calibrate(), 2500); } // a first guess; the countdown sets it properly
-      $('stat').textContent = L.status === 'paired' ? `Connected · ${L.direct ? 'direct' : 'via server'}${L.rtt ? ` · ${L.rtt} ms` : ''}`
+      $('stat').textContent = L.status === 'paired' ? `Connected · ${L.direct ? 'direct' : 'via server'}${L.rtt ? ` · ${L.rtt} ms` : ''}${!L.direct && L.rtt > 120 ? ' · same Wi-Fi as the PC is faster' : ''}`
         : L.status === 'closed' ? (L.error || 'Disconnected') : L.status === 'waiting' ? 'Waiting for the game page…' : 'Connecting…';
       if (L.status === 'closed' && L.error) { clearInterval(loop); backToJoin(L.error); }
     },

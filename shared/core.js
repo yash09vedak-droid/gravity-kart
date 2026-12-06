@@ -366,6 +366,7 @@ export function applyInput(k, input, dt) {
   if (k.daze > 0) tgt = Math.max(-STEER_MAX, Math.min(STEER_MAX, tgt * 0.7 + 0.45 * Math.min(1, k.daze / 0.6) * Math.sin(k.daze * 16))); // splashed: less authority and a wobble
   const ds = tgt - k.steer; let rate;
   if (Math.abs(tgt) < Math.abs(k.steer) || tgt * k.steer < 0) rate = 8; else rate = Math.abs(k.steer) < 1 ? 3.5 : 1.2;
+  if (input.analog && Math.abs(tgt) <= 1) rate = 14; // tilt or a phone controller: already smooth, so the bar follows the hand (keys keep the gentle ramp)
   if (k.daze > 0) rate *= 0.45; // and the bar answers slowly
   k.steer += Math.sign(ds) * Math.min(Math.abs(ds), rate * dt);
   k.brake = input.brake; k.tuck = input.brake > 0.1 ? 0 : input.tuck; k.assist = input.assist;

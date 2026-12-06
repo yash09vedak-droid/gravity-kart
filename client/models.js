@@ -12,7 +12,9 @@ export const modelsReady = () => !!(kartSrc && ridersSrc);
 export async function loadModels(base = import.meta.env?.BASE_URL || '/') {
   try {
     const L = new GLTFLoader();
-    const [k, r] = await Promise.all(['kart', 'riders'].map((n) => L.loadAsync(`${base}models/${n}.glb`)));
+    const emb = globalThis.__GK_MODELS; // the phone test page embeds the files as base64 (its host cannot serve .glb)
+    const buf = (n) => { const b = atob(emb[n]), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a.buffer; };
+    const [k, r] = await Promise.all(['kart', 'riders'].map((n) => (emb ? L.parseAsync(buf(n), '') : L.loadAsync(`${base}models/${n}.glb`))));
     const need = (root, names) => names.every((n) => root.getObjectByName(n));
     if (!need(k.scene, ['Bar', 'Lever', 'Body']) || !CHAR_NAMES.every((_, i) => need(r.scene, [`Rider${i}`]) && byPrefix(r.scene.getObjectByName(`Rider${i}`), 'Upper'))) throw new Error('model nodes missing');
     kartSrc = k.scene; ridersSrc = r.scene; return true;

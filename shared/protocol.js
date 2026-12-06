@@ -29,8 +29,8 @@ export function unpackInput(a, assist) {
 // Teasing emotes: a fixed set, no free text (rooms are friends only, and nothing can be typed at anyone)
 export const EMOTES = ['😜', '😂', '😎', '🐢', '👋', '😴'];
 export const EMOTE_GAP = 1.5; // seconds between emotes from one player
-export const C2S = { HELLO: 'hello', CREATE: 'create', JOIN: 'join', LEAVE: 'leave', READY: 'ready', SETTINGS: 'settings', START: 'start', INPUT: 'input', PING: 'ping', EMOTE: 'emote' };
-export const S2C = { WELCOME: 'welcome', LOBBY: 'lobby', NOTICE: 'notice', ERR: 'err', PONG: 'pong', START: 'start', SNAP: 'snap', EV: 'ev', RESULTS: 'results' };
+export const C2S = { HELLO: 'hello', CREATE: 'create', JOIN: 'join', LEAVE: 'leave', READY: 'ready', SETTINGS: 'settings', START: 'start', INPUT: 'input', PING: 'ping', EMOTE: 'emote', PAD_HOST: 'padhost', PAD_JOIN: 'padjoin', PAD_RELAY: 'padrelay' };
+export const S2C = { WELCOME: 'welcome', LOBBY: 'lobby', NOTICE: 'notice', ERR: 'err', PONG: 'pong', START: 'start', SNAP: 'snap', EV: 'ev', RESULTS: 'results', PAD: 'pad' };
 
 export const msg = (t, data = {}) => JSON.stringify({ ...data, t });
 export function parse(raw) {
@@ -39,3 +39,17 @@ export function parse(raw) {
 export const cleanName = (n) => (typeof n === 'string' ? n.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, NAME_MAX).trim() : '') || 'Racer';
 export const cleanCode = (c) => (typeof c === 'string' ? c.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4) : '');
 export const deviceAllowed = (rule, device) => rule === 'mixed' || (rule === 'phones') === (device === 'phone');
+
+// Phone as a controller: a PC page asks for a 5-digit code, the phone page joins with it, and the server only
+// pairs them and passes messages along (the inputs themselves go straight phone -> PC when WebRTC connects).
+export const PAD_CODE_LEN = 5;
+export const PAD_STALE_MS = 400;   // no input for this long: the PC lets go of every pad button
+export const PAD_BEAT_MS = 100;    // the phone repeats an unchanged state at this rate
+export const cleanPadCode = (c) => (typeof c === 'string' ? c.replace(/\D/g, '').slice(0, PAD_CODE_LEN) : '');
+// Pad state <-> a short array: [seq, steer*100, brake*100, tuck, throw, boost]
+export const packPad = (seq, p) => [seq, Math.round(p.steer * 100), Math.round(p.brake * 100), p.tuck ? 1 : 0, p.throw ? 1 : 0, p.boost ? 1 : 0];
+export function unpackPad(a) {
+  if (!Array.isArray(a) || a.length < 6 || !a.every(Number.isFinite)) return null;
+  const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+  return { seq: a[0], steer: clamp(a[1] / 100, -1, 1), brake: clamp(a[2] / 100, 0, 1), tuck: a[3] ? 1 : 0, throw: a[4] ? 1 : 0, boost: a[5] ? 1 : 0 };
+}

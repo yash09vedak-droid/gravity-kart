@@ -74,6 +74,24 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
 #hspd b{font:400 40px/1 Bungee,sans-serif;display:block}
 #hspd span{font-size:13px;color:#cfe3d7}
 #mini{position:absolute;right:max(12px,env(safe-area-inset-right));top:96px;width:130px;height:130px;background:var(--glass);border-radius:12px}
+#phys{position:absolute;left:calc(max(12px,env(safe-area-inset-left)) + 52px);top:50%;transform:translateY(-50%);width:min(210px,32vw);padding:9px 10px;border-radius:12px;background:rgba(10,20,15,.58);font-size:12px;font-weight:700;text-shadow:0 1px 2px #000;pointer-events:none}
+#phys.off{display:none}
+#phys .pt{display:flex;justify-content:space-between;align-items:baseline;letter-spacing:1px;text-transform:uppercase;font-weight:800;margin-bottom:5px;color:var(--y)}
+#phys .pt small{font:600 10px Barlow,sans-serif;letter-spacing:0;text-transform:none;color:#cfe3d7}
+#phys .dr{display:grid;grid-template-columns:52px 1fr 46px;gap:6px;align-items:center;margin:3px 0}
+#phys .dr b{text-align:right;font-variant-numeric:tabular-nums}
+#phys .db{height:8px;border-radius:4px;background:rgba(255,255,255,.16);overflow:hidden}
+#phys .db i{display:block;height:100%;width:0;border-radius:4px;background:#8fa79b}
+#phys #dT{background:#4fc3d9}
+#phys .now i{background:linear-gradient(90deg,#ff6a1a,#ffc400)}
+#phys .sb{height:10px;margin:2px 0 6px}
+#phys #sBar{background:linear-gradient(90deg,#2bd96b,#b7f34a)}
+#dNote,#sNote{font:600 11px/1.3 Barlow,sans-serif;color:#cfe3d7;min-height:1.3em}
+#sStrip{position:relative;height:18px;border-radius:5px;background:rgba(255,255,255,.12);overflow:hidden}
+#sZone{position:absolute;top:0;bottom:0;left:31.25%;width:37.5%;background:rgba(60,220,110,.38);border-left:1px solid #3cdc6e;border-right:1px solid #3cdc6e}
+#sKart{position:absolute;top:3px;width:14px;height:12px;margin-left:-7px;border-radius:3px;background:#ff6a1a;left:50%;opacity:0}
+@media (max-height:430px){#phys{top:140px;transform:none;width:min(172px,30vw);padding:5px 8px;font-size:10.5px}#phys .dr{margin:0}#phys .pt{margin-bottom:2px}#phys .pt small{display:none}#phys .sb{margin:1px 0 3px}#sStrip{height:13px}#dNote,#sNote{font-size:10px;min-height:1.2em}}
+#slip{display:none}
 #mom{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);width:min(360px,60vw)}
 #mom .bar{height:12px;border-radius:6px;background:rgba(255,255,255,.18);overflow:hidden}
 #mom .fill{height:100%;width:0;background:var(--o);border-radius:6px}
@@ -123,6 +141,12 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
 #touch{position:fixed;inset:0;z-index:4;pointer-events:none;display:none}
 .tb{position:absolute;pointer-events:auto;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(10,20,15,.45);color:#fff;font:400 15px Bungee,sans-serif;display:flex;align-items:center;justify-content:center;touch-action:none}
 .tb.on{background:rgba(245,196,0,.75);color:#111}
+#tLv{left:max(18px,env(safe-area-inset-left));bottom:28px;width:84px;height:84px;font-size:30px;display:none}
+#touch.tilt #tLv{display:flex}
+#touch.tilt #tL,#touch.tilt #tR{display:none}
+#padBox{left:50%;top:50%;transform:translate(-50%,-50%);width:min(380px,calc(100% - 32px));display:none;flex-direction:column;gap:12px;align-items:center;text-align:center;z-index:8}
+#padQr{background:#fff;padding:8px;border-radius:10px;line-height:0}
+#padQr svg{width:min(60vw,220px);height:auto}
 #tL{left:max(18px,env(safe-area-inset-left));bottom:28px;width:84px;height:84px;font-size:30px}
 #tR{left:calc(max(18px,env(safe-area-inset-left)) + 100px);bottom:28px;width:84px;height:84px;font-size:30px}
 #tB{right:max(18px,env(safe-area-inset-right));bottom:24px;width:100px;height:100px;background:rgba(160,30,20,.55)}
@@ -182,9 +206,12 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
     <div class="seg" data-k="quality"><button data-v="low">Low</button><button data-v="medium">Medium</button><button data-v="high">High</button></div></div>
   <div class="row"><span class="lbl">Steering assist (straightens the kart when you let go)</span>
     <div class="seg" data-k="assist"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
+  <div class="row" id="tiltRow" style="display:none"><span class="lbl">Tilt steering (turn the phone like a wheel)</span>
+    <div class="seg" data-k="tilt"><button data-v="on">On</button><button data-v="off">Off</button></div><div id="tiltMsg" class="pvinfo"></div></div>
   <div class="row"><span class="lbl">Bots: <b id="botN">5</b></span><input id="botR" type="range" min="0" max="7" step="1"></div>
   <button class="btn go" id="start">Start race</button>
   <button class="btn" id="mOnline">Race with friends</button>
+  <button class="btn" id="mPad">Use a phone as controller</button>
   <ul class="keys">
     <li><b>A / D</b> or <b>← →</b> steer</li>
     <li><b>S</b>, <b>↓</b> or <b>Space</b> brake</li>
@@ -233,7 +260,7 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
   </div>
 </div>
 
-<div id="tools"><button class="btn" id="bView">Camera</button><button class="btn" id="bRestart">Restart</button><button class="btn" id="bTune">Tuning</button><button class="btn" id="bMenu">Menu</button></div>
+<div id="tools"><button class="btn" id="bView">Camera</button><button class="btn" id="bRestart">Restart</button><button class="btn" id="bTune">Tuning</button><button class="btn" id="bPhys">Stats</button><button class="btn" id="bMenu">Menu</button></div>
 
 <div id="tune" class="panel">
   <span class="lbl">Physics tuning (saved on this device; bots and gravity apply instantly)</span>
@@ -253,11 +280,23 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
   <div id="bal"><div class="tags"><span id="balT">Balance</span></div><div class="bar"><div class="fill" id="balF"></div></div></div>
   <div id="toasts"></div>
   <div id="emoBar" aria-label="Emotes (keys 1 to 6)"></div>
+  <div id="phys" aria-label="Air drag and slipstream (G hides)">
+    <div class="pt"><span>Air drag</span><small>grows with speed²</small></div>
+    <div class="dr"><span>Upright</span><div class="db"><i id="dU"></i></div><b id="dUn">0</b></div>
+    <div class="dr"><span>Tucked</span><div class="db"><i id="dT"></i></div><b id="dTn">0</b></div>
+    <div class="dr now"><span>Now</span><div class="db"><i id="dN"></i></div><b id="dNn">0</b></div>
+    <div id="dNote"></div>
+    <div class="pt" style="margin-top:8px"><span>Slipstream</span><b id="sPct">0%</b></div>
+    <div class="db sb"><i id="sBar"></i></div>
+    <div id="sStrip"><div id="sZone"></div><div id="sKart"></div></div>
+    <div id="sNote"></div>
+  </div>
   <div id="mom"><div class="tags"><span>Momentum</span><span id="slip">Slipstream</span></div><div class="bar"><div class="fill" id="momF"></div></div></div>
 </div>
 <div id="cd"></div>
 
 <div id="touch">
+  <div class="tb" id="tLv" aria-label="Set straight">⟲</div>
   <div class="tb" id="tL" aria-label="Steer left">◀</div>
   <div class="tb" id="tR" aria-label="Steer right">▶</div>
   <div class="tb" id="tT">Tuck</div>
@@ -282,6 +321,15 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
     <button class="btn" id="rpPrev" aria-label="Previous racer">◀</button><b id="rpWho"></b><button class="btn" id="rpNext" aria-label="Next racer">▶</button>
   </div>
   <div id="rpHint">Drag to turn the camera, scroll or pinch to zoom. Space pauses, arrows switch racer.</div>
+</div>
+<div id="padBox" class="panel">
+  <h2 style="margin:0;font:400 22px Bungee,sans-serif;color:var(--y)">Phone controller</h2>
+  <p class="sub">Scan this with your phone (or open the link), then tilt it like a steering wheel. Brake and Tuck are big buttons on the phone.</p>
+  <div id="padQr"></div>
+  <div id="padCode" style="font:700 30px/1 ui-monospace,monospace;letter-spacing:.3em;padding-left:.3em"></div>
+  <div id="padUrl" class="pvinfo" style="user-select:text;word-break:break-all"></div>
+  <div id="padStat" class="lbl">Connecting…</div>
+  <div style="display:flex;gap:8px"><button class="btn" id="padCopy">Copy link</button><button class="btn go" id="padClose">Done</button></div>
 </div>
 <div id="res" class="panel">
   <h1 style="font-size:30px">Results</h1>

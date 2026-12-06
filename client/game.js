@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { HALF_W, FINISH_PAD, FALL_TIME, OFF_TIME, TUNE_DEFAULT, LANE_W, LAND_W, RAMP_L, RAMP_H, RAMP_AT, finishS, laneStarts, trackFor, sample, worldPos, createRace, stepRace, standings } from '../shared/core.js';
+import { HALF_W, FINISH_PAD, FALL_TIME, OFF_TIME, TUNE_DEFAULT, LANE_W, LAND_W, RAMP_L, RAMP_H, RAMP_AT, finishS, laneStarts, trackFor, sample, worldPos, createRace, stepRace, standings, dragForce, draftTarget, DRAFT, TUCK_CUT } from '../shared/core.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { COLORS, AIM_MAX, EMOTES, EMOTE_GAP } from '../shared/protocol.js';
@@ -7,12 +7,16 @@ import { BALLOON_SPEED } from '../shared/balloons.js';
 import { computeAwards } from '../shared/awards.js';
 import { TRACKS } from '../shared/tracks.js';
 import { initLobby } from './lobby.js';
+import { createTilt } from './tilt.js';
+import { padLink, PAD_URL } from './padlink.js';
+import { unpackPad, PAD_STALE_MS } from '../shared/protocol.js';
+import qrcode from 'qrcode-generator';
 import { drawPreview, trackFacts } from './preview.js';
 
 try { await Promise.race([Promise.all([document.fonts.load('400 56px Bungee'), document.fonts.load('700 36px Barlow')]), new Promise((r) => setTimeout(r, 2500))]); } catch (e) {}
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-const DEF = { track: 0, road: 'normal', ghost: 'off', length: '1', view: 'chase', quality: isTouch ? 'low' : 'high', assist: isTouch ? 'on' : 'off', others: 'ahead', tune: { ...TUNE_DEFAULT } };
+const DEF = { track: 0, road: 'normal', ghost: 'off', length: '1', view: 'chase', quality: isTouch ? 'low' : 'high', assist: isTouch ? 'on' : 'off', tilt: 'off', others: 'ahead', tune: { ...TUNE_DEFAULT } };
 let S = DEF;
 try { const j = JSON.parse(localStorage.getItem('gk-settings') || 'null'); if (j) S = { ...DEF, ...j, tune: { ...TUNE_DEFAULT, ...(j.tune || {}) } }; } catch (e) {}
 const save = () => { try { localStorage.setItem('gk-settings', JSON.stringify(S)); } catch (e) {} };
@@ -622,6 +626,9 @@ addEventListener('pointerdown', (e) => {
   if (e.target.closest('button, input, a, .panel, #tools, #touch')) return;
   thrLatch = true;
 });
+// Tilt steering (this phone) and a paired phone controller (see padlink.js)
+const tilt = createTilt();
+let padIn = null, padAt = 0, padPrevThrow = 0, padPrevBoost = 0, pad = null;
 const input = { steer: 0, brake: 0, tuck: 0, assist: false, throw: 0, boost: 0, aim: 0 };
 const inputs = new Map(); // kart id -> input, as stepRace expects
 function readInput() {
@@ -639,7 +646,13 @@ function readInput() {
     if (gp.buttons[2] && gp.buttons[2].pressed) bo = 1; // X: boost
     if ((gp.buttons[7] && gp.buttons[7].value > 0.3) || (gp.buttons[0] && gp.buttons[0].pressed)) tk = 1;
   }
-  input.steer = st; input.brake = br; input.tuck = tk; input.assist = S.assist === 'on';
+  if (tilt.on && S.tilt === 'on') st = Math.max(-1, Math.min(1, st + tilt.steer));
+  const pd = padIn; // a paired phone: steering, brake and tuck; a quiet phone lets go of everything
+  if (pd && performance.now() - padAt < PAD_STALE_MS) {
+    st = Math.max(-1, Math.min(1, st + pd.steer)); br = Math.max(br, pd.brake); if (pd.tuck) tk = 1; if (pd.boost) bo = 1;
+    if (pd.throw && !padPrevThrow) thrLatch = true; if (pd.boost && !padPrevBoost) bstLatch = true; padPrevThrow = pd.throw; padPrevBoost = pd.boost;
+  } else { padPrevThrow = padPrevBoost = 0; }
+  input.steer = st; input.brake = br; input.tuck = tk; input.assist = S.assist === 'on' && !(pd && performance.now() - padAt < PAD_STALE_MS);
   input.throw = keys.KeyE || keys.KeyF || thrLatch ? 1 : 0; thrLatch = false;
   input.aim = online && online.mode === 'balloon' && mouseAim ? aimX * AIM_MAX : 0; // touch and keyboard-only: straight ahead
   input.boost = keys.KeyQ || keys.KeyX || bstLatch || bo ? 1 : 0; bstLatch = false;
@@ -702,8 +715,40 @@ function syncSeg() {
   $('botR').value = S.tune.bots; $('botN').textContent = S.tune.bots;
 }
 document.querySelectorAll('.seg[data-k]').forEach((seg) => seg.addEventListener('click', (e) => {
-  const b = e.target.closest('button'); if (!b) return; S[seg.dataset.k] = seg.dataset.k === 'track' ? +b.dataset.v : b.dataset.v; save(); if (['track', 'road', 'length'].includes(seg.dataset.k)) { setTrack(S.track); trackText(); } syncSeg(); if (seg.dataset.k === 'quality') applyQuality();
+  const b = e.target.closest('button'); if (!b) return; S[seg.dataset.k] = seg.dataset.k === 'track' ? +b.dataset.v : b.dataset.v; save(); if (['track', 'road', 'length'].includes(seg.dataset.k)) { setTrack(S.track); trackText(); } syncSeg(); if (seg.dataset.k === 'quality') applyQuality(); if (seg.dataset.k === 'tilt') applyTilt();
 }));
+// ---- tilt steering and the phone controller panel ----
+function syncTilt() { $('touch').classList.toggle('tilt', tilt.on && S.tilt === 'on'); }
+async function applyTilt() { // runs straight from a tap: iPhones only ask for permission inside one
+  const msgEl = $('tiltMsg');
+  if (S.tilt === 'on') {
+    const ok = await tilt.enable();
+    if (!ok) { S.tilt = 'off'; save(); syncSeg(); msgEl.textContent = tilt.error; }
+    else msgEl.textContent = 'Hold the phone like a wheel. "Straight" is set during the countdown, or tap ⟲ any time.';
+  } else { tilt.disable(); msgEl.textContent = ''; }
+  syncTilt();
+}
+if (isTouch) { $('tiltRow').style.display = ''; if (S.tilt === 'on') addEventListener('pointerdown', () => applyTilt(), { once: true }); }
+$('tLv').addEventListener('pointerdown', (e) => { e.preventDefault(); tilt.calibrate(); });
+let padWas = '';
+function drawPadQr(code) {
+  if (!code) return;
+  const url = PAD_URL(code), q = qrcode(0, 'M'); q.addData(url); q.make();
+  $('padQr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0 }); $('padCode').textContent = code; $('padUrl').textContent = url;
+}
+function padStatus(L) {
+  $('padStat').textContent = L.status === 'paired' ? `📱 Phone connected · ${L.direct ? 'direct link' : 'via server'}` : L.status === 'connecting' ? 'Connecting…' : 'Waiting for the phone…';
+  $('mPad').textContent = L.status === 'paired' ? '📱 Phone controller: connected' : 'Use a phone as controller';
+  if (L.status !== padWas) { if (L.status === 'paired') toast('📱 Phone controller connected', true); else if (padWas === 'paired') { toast('📱 Phone controller disconnected', true); padIn = null; } padWas = L.status; }
+}
+function openPad() {
+  $('padBox').style.display = 'flex';
+  if (!pad) pad = padLink('host', { onCode: drawPadQr, onStatus: padStatus, onInput: (a) => { const p = unpackPad(a); if (p) { padIn = p; padAt = performance.now(); } } });
+  else { drawPadQr(pad.code); padStatus(pad); }
+}
+$('mPad').addEventListener('click', openPad);
+$('padClose').addEventListener('click', () => { $('padBox').style.display = 'none'; });
+$('padCopy').addEventListener('click', () => { navigator.clipboard?.writeText($('padUrl').textContent).then(() => { $('padCopy').textContent = 'Copied'; setTimeout(() => { $('padCopy').textContent = 'Copy link'; }, 1500); }).catch(() => {}); });
 $('botR').addEventListener('input', (e) => { S.tune.bots = +e.target.value; $('botN').textContent = S.tune.bots; save(); buildTune(); });
 $('start').addEventListener('click', newRace);
 const leaveRace = () => (state === 'online' ? lobby.quit() : toMenu());
@@ -808,6 +853,7 @@ function updHud() {
   $('hv').textContent = Math.round(p.v * 3.6);
   $('hArc').setAttribute('stroke-dashoffset', String(100 - Math.min(100, p.v * 3.6 / 1.3))); // dial: full at 130 km/h
   $('momF').style.width = Math.min(100, p.v / 30 * 100) + '%';
+  updatePhys(p);
   $('slip').style.opacity = p.slip > 0.05 ? 1 : 0;
   const bal = $('bal'); const showBal = p.tip > 0.02 || Math.abs(p.steer) > 1.02;
   bal.style.opacity = showBal ? 1 : 0; $('balF').style.width = Math.min(100, p.tip * 100) + '%';
@@ -816,11 +862,39 @@ function updHud() {
   $('rush').style.opacity = Math.max(0, Math.min(0.9, (p.v - 14) / 16), boostFx * 0.6);
   if (online && online.boostMax > 0) { const el = $('bst'); el.classList.toggle('on', p.boostT > 0); el.textContent = p.boostT > 0 ? '🔥 BOOST!' : `🔥 Boosts: ${p.boosts} (Q / button)`; }
   const cd = $('cd');
-  if (race.time < 0) { cd.style.display = 'flex'; cd.textContent = Math.min(3, Math.ceil(-race.time)); }
+  if (race.time < 0) { cd.style.display = 'flex'; cd.textContent = Math.min(3, Math.ceil(-race.time)); if (tilt.on) tilt.calibrate(); } // hold the phone how you like during the countdown: that is straight
   else if (race.time < 0.8) { cd.style.display = 'flex'; cd.textContent = 'GO!'; }
   else cd.style.display = 'none';
   drawMini();
 }
+// ---- air drag and slipstream readouts ----
+const physOn = () => !$('phys').classList.contains('off');
+const nf = (x) => (x < 10 ? x.toFixed(1) : String(Math.round(x)));
+function updatePhys(p) {
+  if (!physOn()) return;
+  const tune = (online && online.tune) || S.tune, v = Math.max(0, p.v);
+  const top = dragForce(32, tune, 0, 0);                              // the bars share one scale: upright drag at 115 km/h
+  const fU = dragForce(v, tune, 0, 0), fT = dragForce(v, tune, 1, 0), fN = dragForce(v, tune, p.tuck ? 1 : 0, p.slip);
+  const w = (f) => Math.min(100, f / top * 100) + '%';
+  $('dU').style.width = w(fU); $('dT').style.width = w(fT); $('dN').style.width = w(fN);
+  $('dUn').textContent = nf(fU) + ' N'; $('dTn').textContent = nf(fT) + ' N'; $('dNn').textContent = nf(fN) + ' N';
+  const parts = [];
+  if (p.tuck) parts.push(`tucked −${Math.round(TUCK_CUT * 100)}%`); else if (v > 4) parts.push('tuck (W / Shift) to cut drag');
+  if (p.slip > 0.01) parts.push(`draft −${Math.round(p.slip * 100)}%`);
+  $('dNote').textContent = parts.join(' · ') || ' ';
+  const lanes = race.lanes, d = lanes ? null : draftTarget(race, p);
+  $('sPct').textContent = lanes ? 'off' : Math.round(p.slip * 100) + '%';
+  $('sBar').style.width = Math.min(100, p.slip / DRAFT.MAXSLIP * 100) + '%';
+  const kEl = $('sKart'), n = $('sNote');
+  if (!d) { kEl.style.opacity = 0; n.textContent = lanes ? 'No slipstream in lane mode' : 'No kart ahead in range'; return; }
+  kEl.style.left = (50 + Math.max(-1, Math.min(1, d.dd / 4)) * 50) + '%'; // the kart ahead, left or right of yours
+  kEl.style.opacity = d.inZone ? 1 : Math.max(0.35, 1 - d.gap / 40);
+  kEl.style.background = d.inZone ? '#3cdc6e' : '#ff6a1a';
+  const side = Math.abs(d.dd) >= DRAFT.SIDE ? (d.dd > 0 ? 'steer right' : 'steer left') : '';
+  n.textContent = `${d.gap.toFixed(1)} m ahead · ` + (d.inZone ? 'in the draft' : d.gap <= DRAFT.MIN ? 'too close' : [d.gap >= DRAFT.MAX ? 'close in' : '', side].filter(Boolean).join(', '));
+}
+addEventListener('keydown', (e) => { if (e.code === 'KeyG' && !e.repeat && !lobby.isOpen()) $('phys').classList.toggle('off'); });
+$('bPhys').addEventListener('click', () => $('phys').classList.toggle('off'));
 function toast(msg, me) {
   const el = document.createElement('div'); el.className = 'toast' + (me ? ' me' : ''); el.textContent = msg; $('toasts').appendChild(el);
   setTimeout(() => el.remove(), 2600); if (me) AU.thump(8);

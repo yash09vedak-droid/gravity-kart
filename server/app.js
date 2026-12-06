@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Room } from './room.js';
 import { delayLine } from './lag.js';
+import { createPads } from './pads.js';
 import { COLORS, CODE_LETTERS, C2S, S2C, msg, parse, cleanName, cleanCode, clockNow } from '../shared/protocol.js';
 
 const DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist');
@@ -14,7 +15,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 async function serveFile(req, res) {
   try {
     const url = decodeURIComponent(req.url.split('?')[0]);
-    const file = path.join(DIST, url === '/' ? 'index.html' : url);
+    const file = path.join(DIST, url === '/' ? 'index.html' : url === '/pad' ? 'pad.html' : url);
     if (!file.startsWith(DIST + path.sep)) throw new Error('outside dist');
     const body = await readFile(file);
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' }).end(body);
@@ -25,6 +26,7 @@ async function serveFile(req, res) {
 
 export function startServer({ port = 8787, emptyRoomMs = 60000, heartbeatMs = 10000, lagMs = 0, jitterMs = 0, now = clockNow } = {}) {
   const rooms = new Map(); // code -> Room
+  const pads = createPads({ now });
   let nextId = 1;
   const server = http.createServer(serveFile);
   const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
@@ -59,6 +61,10 @@ export function startServer({ port = 8787, emptyRoomMs = 60000, heartbeatMs = 10
       c.token = typeof m.token === 'string' && m.token.length <= 64 && m.token ? m.token : c.token || randomUUID();
       return c.send(msg(S2C.WELCOME, { you: c.id, token: c.token }));
     }
+    // phone-as-controller pairing needs no hello and no room
+    if (m.t === C2S.PAD_HOST) return pads.host(c);
+    if (m.t === C2S.PAD_JOIN) return pads.join(c, m.code);
+    if (m.t === C2S.PAD_RELAY) return pads.relay(c, m.d);
     if (!c.hello) return 'Say hello first.';
     if (m.t === C2S.CREATE) {
       const room = new Room(newCode(), { now }); rooms.set(room.code, room);
@@ -80,7 +86,7 @@ export function startServer({ port = 8787, emptyRoomMs = 60000, heartbeatMs = 10
   wss.on('connection', (ws) => {
     // delayLine does nothing unless the lag simulator is on
     const out = delayLine((text) => { if (ws.readyState === ws.OPEN) ws.send(text); }, lagMs, jitterMs);
-    const c = { id: nextId++, room: null, hello: false, send: out };
+    const c = { id: nextId++, room: null, hello: false, send: out, kick: () => ws.terminate() };
     const receive = delayLine((raw) => {
       const m = parse(raw);
       if (!m) return;
@@ -90,7 +96,7 @@ export function startServer({ port = 8787, emptyRoomMs = 60000, heartbeatMs = 10
     ws.alive = true;
     ws.on('pong', () => { ws.alive = true; });
     ws.on('message', (raw) => receive(raw.toString()));
-    ws.on('close', () => { receive.stop(); out.stop(); leave(c); });
+    ws.on('close', () => { receive.stop(); out.stop(); leave(c); pads.drop(c); });
     ws.on('error', () => ws.terminate());
   });
 

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Gravity Kart controller</title>
+<style>
+:root{--y:#f5c400;--o:#ff6a1a;--g:#0f6b45;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#0d1511;color:#fff;font:16px/1.4 system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none;-webkit-tap-highlight-color:transparent}
+#join{position:fixed;inset:0;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;padding:24px;text-align:center}
+h1{margin:0;color:var(--y);font-size:30px;letter-spacing:.5px}
+p{margin:0;color:#cfe3d7;max-width:32ch}
+#code{font:700 34px/1 ui-monospace,monospace;letter-spacing:.35em;text-align:center;width:9.5ch;padding:12px 0 12px .35em;border-radius:12px;border:2px solid rgba(255,255,255,.3);background:rgba(255,255,255,.07);color:#fff}
+.btn{font:700 18px system-ui,sans-serif;min-height:52px;padding:0 28px;border-radius:12px;border:0;background:var(--o);color:#fff}
+.btn.ghost{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25);font-size:15px;min-height:44px;padding:0 16px}
+#err{color:#ffb4a8;min-height:1.4em;max-width:34ch}
+#pad{position:fixed;inset:0;display:none;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+#top{position:absolute;left:0;right:0;top:max(10px,env(safe-area-inset-top));display:flex;gap:10px;align-items:center;justify-content:center;font-size:14px;color:#cfe3d7}
+#dot{width:10px;height:10px;border-radius:50%;background:#e8384f}
+#dot.ok{background:#3fbf5a}
+#wheel{position:absolute;left:50%;top:50%;width:min(34vmin,200px);height:min(34vmin,200px);margin:calc(min(34vmin,200px)/-2) 0 0 calc(min(34vmin,200px)/-2);border-radius:50%;border:12px solid #fff;opacity:.85}
+#wheel:before{content:"";position:absolute;left:50%;top:-12px;width:14px;height:34%;margin-left:-7px;background:var(--y);border-radius:6px}
+#wheel:after{content:"";position:absolute;left:10%;right:10%;top:calc(50% - 6px);height:12px;background:#fff;border-radius:6px}
+.b{position:absolute;display:flex;align-items:center;justify-content:center;border-radius:20px;font:700 22px system-ui,sans-serif;border:2px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08)}
+.b.on{background:var(--o)}
+#bBrake{left:max(12px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));width:30%;height:56%}
+#bTuck{right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));width:30%;height:56%}
+#bBoost,#bThrow{width:22%;height:18%;bottom:max(12px,env(safe-area-inset-bottom))}
+#bBoost{left:32%}#bThrow{right:32%}
+#bLeft,#bRight{display:none;top:20%;width:24%;height:30%}
+#bLeft{left:max(12px,env(safe-area-inset-left))}#bRight{right:max(12px,env(safe-area-inset-right))}
+#lvl{position:absolute;left:50%;top:calc(50% + min(17vmin,100px) + 22px);transform:translateX(-50%)}
+@media (orientation:portrait){#bBrake,#bTuck{height:34%;width:44%}#bBoost,#bThrow{width:44%;height:12%;bottom:calc(34% + 24px)}#bBoost{left:max(12px,env(safe-area-inset-left))}#bThrow{right:max(12px,env(safe-area-inset-right));left:auto}}
+</style>
+</head>
+<body>
+<div id="join">
+  <h1>Gravity Kart controller</h1>
+  <p>Type the 5 digits shown on the game page, then tilt your phone like a steering wheel.</p>
+  <input id="code" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="•••••" aria-label="Controller code">
+  <button class="btn" id="go">Connect</button>
+  <div id="err"></div>
+</div>
+<div id="pad">
+  <div id="top"><span id="dot"></span><span id="stat">Connecting…</span></div>
+  <div id="wheel"></div>
+  <button class="btn ghost" id="lvl">Set straight</button>
+  <div class="b" id="bLeft">◀</div><div class="b" id="bRight">▶</div>
+  <div class="b" id="bBrake">Brake</div>
+  <div class="b" id="bTuck">Tuck</div>
+  <div class="b" id="bBoost">🔥</div>
+  <div class="b" id="bThrow">💦</div>
+</div>
+<script type="module" src="./pad.js"></script>
+</body>
+</html>

@@ -172,6 +172,33 @@ function aLatMax(o, tune, dir) {
   return G * Math.max(0.35, 0.95 * tune.grip + Math.tan(dir * o.bank) * 0.9);
 }
 
+// Air drag. The sim's drag is a deceleration of dragCoef * v^2; times the rider+kart mass it is a force in newtons, for the HUD.
+// Tucking cuts the frontal area (-35%), and a kart in another's slipstream meets thinner air (up to -45%).
+export const KART_MASS = 95; // kg
+export const TUCK_CUT = 0.35;
+export const dragCoef = (tune, tuck, slip) => 0.0011 * tune.drag * (1 - TUCK_CUT * tuck) * (1 - slip);
+export const dragForce = (v, tune, tuck, slip) => KART_MASS * dragCoef(tune, tuck, slip) * v * v;
+// Slipstream: a kart 1.5 to 14 m behind another, within 1.5 m sideways, gets up to 45% less drag (closer is better)
+export const DRAFT = { MIN: 1.5, MAX: 14, SIDE: 1.5, MAXSLIP: 0.45 };
+export const draftSlip = (gap) => DRAFT.MAXSLIP * (1 - gap / DRAFT.MAX);
+// The kart ahead that matters for drafting: the nearest one within `look` m ahead and `wide` m sideways (d: + is to the right of ours).
+// Returns { gap, dd, slip, inZone } or null. slip is what the sim gives for it right now (0 outside the zone).
+export function draftTarget(race, k, look = 34, wide = 4) {
+  if (race.lanes || k.ghost > 0) return null;
+  let best = null, rank = -1;
+  for (const q of race.karts) {
+    if (q === k || q.ghost > 0 || q.fallen > 0) continue;
+    const gap = q.s - k.s, dd = q.d - k.d;
+    if (gap <= 0 || gap > look || Math.abs(dd) > wide) continue;
+    const inZone = gap > DRAFT.MIN && gap < DRAFT.MAX && Math.abs(dd) < DRAFT.SIDE;
+    // one that is giving a draft right now comes first (the strongest); then the nearest one that is not touching; then a kart on our bumper
+    const r = inZone ? 3 + draftSlip(gap) : gap > DRAFT.MIN ? 2 - gap / 100 : 1 - gap / 100;
+    if (r > rank) { rank = r; best = { gap, dd, inZone }; }
+  }
+  if (best) best.slip = best.inZone ? draftSlip(best.gap) : 0;
+  return best;
+}
+
 export function stepKart(k, tr, tune, dt, o) {
   sample(tr, k.s, o);
   const cp = Math.cos(k.psi);
@@ -180,7 +207,7 @@ export function stepKart(k, tr, tune, dt, o) {
   const load = air ? 0 : Math.max(0.15, Math.min(1.6, 1 - gradeBend(tr, k.s) * k.v * k.v / G));
   const aG = air ? 0 : G * o.grade * tune.slope * cp;
   const roll = !air && k.v > 0.05 ? ROLL * G : 0;
-  const dragK = 0.0011 * tune.drag * (1 - 0.35 * k.tuck) * (1 - k.slip);
+  const dragK = dragCoef(tune, k.tuck, k.slip);
   const a = aG - roll - dragK * k.v * k.v - (air ? 0 : k.brake * 7 * tune.brake * (k.oil > 0 ? 0.3 : 1)) + (k.boostT > 0 && !air ? BOOST_ACCEL : 0);
   k.v = Math.max(0, k.v + a * dt);
   // Steering asks for a share of the available grip. |steer| <= 1 stays near the limit;
@@ -430,7 +457,7 @@ export function stepRace(race, tr, tune, dt, inputs) {
     for (const q of K) {
       if (q === k || q.ghost > 0 || q.fallen > 0 || k.ghost > 0) continue;
       const gap = q.s - k.s;
-      if (gap > 1.5 && gap < 14 && Math.abs(q.d - k.d) < 1.5) k.slip = Math.max(k.slip, 0.45 * (1 - gap / 14));
+      if (gap > DRAFT.MIN && gap < DRAFT.MAX && Math.abs(q.d - k.d) < DRAFT.SIDE) k.slip = Math.max(k.slip, draftSlip(gap));
     }
   }
   for (const k of K) {

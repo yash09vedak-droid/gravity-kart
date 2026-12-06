@@ -230,7 +230,8 @@ export class OnlineRace {
     this.ex = new Extrapolator(this.race, this.myId, this.tune, { track: this.tr });
     this.others = 'ahead'; // 'ahead': other karts carried on to your kart's moment; 'behind': drawn from old snapshots (v1.6)
     this.pendingSnap = null;
-    this.mode = start.mode === 'balloon' || start.mode === 'oil' ? start.mode : 'basic';
+    this.mode = ['balloon', 'oil', 'powers'].includes(start.mode) ? start.mode : 'basic';
+    this.zaps = []; this.padsTaken = new Set(); this.pw = null; // power-ups mode: zap domes, pads taken, each kart's power and shield
     this.oilMax = start.oils | 0; this.slicks = []; // oil mode: pouches each racer started with; slicks on the road
     this.boostMax = start.boosts | 0; this.bst = 0; // boosts each racer started with; ticks left of a boost press
     this.balloons = []; this.events = []; this.emotes = []; this.thr = 0; // balloons in the air, throw and hit events for the screen, ticks left of a throw press
@@ -245,12 +246,13 @@ export class OnlineRace {
       this.own.reconcile(m.k[this.myId], m.tick, m.ack);
       this.balloons = (m.b || []).map((a) => ({ id: a[0], s: a[1], d: a[2], vs: a[3], owner: a[4], vd: a[5] || 0 }));
       if (m.o) this.slicks = m.o.map((a) => ({ id: a[0], s: a[1], d: a[2], owner: a[3] }));
+      if (m.pw) { this.pw = m.pw; this.padsTaken = new Set(m.pt || []); this.zaps = (m.z || []).map((a) => ({ id: a[0], s: a[1], d: a[2], age: a[3] })); }
       this.pendingSnap = m; // the others are repositioned once per frame, from the newest snapshot
       this.arrivals.push(now); while (this.arrivals[0] < now - 1000) this.arrivals.shift();
     }
     else if (m.t === S2C.EV && m.type === 'emote') { this.emotes.push(m); if (this.emotes.length > 12) this.emotes.shift(); }
     else if (m.t === S2C.EV && m.type === 'finish') this.finishTimes.set(m.id, m.time);
-    else if (m.t === S2C.EV && (m.type === 'throw' || m.type === 'hit' || m.type === 'drop' || m.type === 'oiled')) { this.events.push(m); if (this.events.length > 20) this.events.shift(); }
+    else if (m.t === S2C.EV && (m.type === 'throw' || m.type === 'hit' || m.type === 'drop' || m.type === 'oiled' || ['pick', 'use', 'block', 'shock', 'zapped'].includes(m.type))) { this.events.push(m); if (this.events.length > 20) this.events.shift(); }
     else if (m.t === S2C.RESULTS) { this.results = m.rows; this.awards = m.awards || []; this.league = m.league || null; }
   }
   // One input per 120 Hz tick, sent every second tick together with the one before
@@ -296,13 +298,16 @@ export class OnlineRace {
   update(dt, input) {
     if (this.pendingSnap) { this.ex.reconcile(this.pendingSnap.k, this.pendingSnap.tick, this.own.tick); this.pendingSnap = null; }
     if (!this.results) this.sendInputs(dt, input);
-    for (const b of this.balloons) { b.s += b.vs * dt; b.d += b.vd * dt; } // between snapshots a balloon keeps flying
+    const w = (this.tr.halfW || 4.2) - 0.35;
+    for (const b of this.balloons) { b.s += b.vs * dt; b.d += b.vd * dt; if (Math.abs(b.d) > w) { b.d = Math.sign(b.d) * Math.min(w, 2 * w - Math.abs(b.d)); b.vd = -b.vd; } } // between snapshots a balloon keeps flying, and bounces off the barriers
+    for (const z of this.zaps) z.age += dt;
     const view = this.interp.sample(this.link.clock.now()); // keeps running in both modes, so the switch is instant
     if (this.others === 'ahead' && this.ex.ready) { this.ex.advance(this.own.tick); this.ex.draw(dt, this.race.karts); }
     else if (view) for (const a of view.k) if (a[0] !== this.myId) unpackKart(a, this.race.karts[a[0]]);
     const mine = this.race.karts[this.myId];
     if (this.own.ready) this.own.draw(dt, mine);
     for (const k of this.race.karts) { const t = this.finishTimes.get(k.id); k.finished = t !== undefined; k.finishTime = t ?? 0; }
+    if (this.pw) this.race.karts.forEach((k, i) => { const a = this.pw[i]; if (a) { k.power = a[0]; k.shieldT = a[1]; } });
     // countdown and race clock run at the moment our own kart is in, so GO is when it starts to move
     const server = (this.link.clock.serverNow() - this.startAt) / 1000;
     if (this.own.ready && !this.results) this.lead += (this.own.time - server - this.lead) * Math.min(1, dt * 2);

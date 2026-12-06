@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { COLORS, AIM_MAX, EMOTES, EMOTE_GAP } from '../shared/protocol.js';
 import { BALLOON_SPEED } from '../shared/balloons.js';
+import { POWERS, makePads, ZAP_ARM, ZAP_R } from '../shared/powers.js';
 import { computeAwards } from '../shared/awards.js';
 import { TRACKS } from '../shared/tracks.js';
 import { initLobby } from './lobby.js';
@@ -590,8 +591,9 @@ function showRace(mode) {
   $('replay').style.display = 'none'; $('mirror').style.visibility = ''; $('rpTags').replaceChildren(); controls.enabled = false; if (finishPlane) finishPlane.visible = false;
   for (const m of balloonMeshes.values()) { scene.remove(m); m.material.dispose(); } balloonMeshes.clear();
   for (const m of slickMeshes.values()) scene.remove(m); slickMeshes.clear();
-  const balloons = mode === 'online' && online.mode !== 'basic'; // balloon and oil modes share the throw button and HUD box
-  $('tH').textContent = mode === 'online' && online.mode === 'oil' ? '🛢' : '💦';
+  setupPowers(mode === 'online' && online.mode === 'powers');
+  const balloons = mode === 'online' && online.mode !== 'basic'; // balloon, oil and power-ups modes share the throw button and HUD box
+  $('tH').textContent = mode === 'online' && online.mode === 'oil' ? '🛢' : mode === 'online' && online.mode === 'powers' ? '🎁' : '💦';
   const boosts = mode === 'online' && online.boostMax > 0;
   $('tH').style.display = balloons ? 'flex' : 'none'; $('bln').style.display = balloons ? 'block' : 'none';
   $('tBo').style.display = boosts ? 'flex' : 'none'; $('bst').style.display = boosts ? 'block' : 'none';
@@ -891,9 +893,24 @@ function updGaps(p, st, pos) {
   }
   A.style.display = ga !== null ? 'block' : 'none'; B.style.display = gb !== null ? 'block' : 'none';
 }
+// the live positions table: place, colour, name, metres behind the leader (or the finish time), and in power-ups mode the power each holds
+let boardT = 0;
+function updBoard(st) {
+  if ((boardT -= 1 / 60) > 0) return; boardT = 0.25;
+  const lead = st[0], rows = st.map((k, i) => {
+    const li = document.createElement('li'), me = k === player; if (me) li.className = 'me';
+    const b = document.createElement('b'), dot = document.createElement('i'), nm = document.createElement('span'), gap = document.createElement('em');
+    b.textContent = i + 1; dot.style.background = kartColor(k, k.id, me); nm.textContent = me ? 'You' : k.name || `Bot ${k.id + 1}`;
+    gap.textContent = k.finished ? '✓ ' + fmt(k.finishTime) : i === 0 ? '' : `+${Math.max(0, Math.round(lead.s - k.s))} m`;
+    const pw = online?.mode === 'powers' && POWERS[k.power] ? POWERS[k.power].icon + ' ' : '';
+    if (pw) nm.textContent = pw + nm.textContent;
+    li.append(b, dot, nm, gap); return li;
+  });
+  $('board').replaceChildren(...rows);
+}
 function updHud() {
   const p = player, st = standings(race), pos = st.indexOf(p) + 1;
-  stampSplits(); updGaps(p, st, pos);
+  stampSplits(); updGaps(p, st, pos); updBoard(st);
   $('hpos').firstChild.textContent = `P${pos}/${st.length}`;
   $('htime').textContent = fmt(p.finished ? p.finishTime : race.time);
   if (p.overtakes !== shownOT) { shownOT = p.overtakes; const el = $('hot'); el.querySelector('b').textContent = shownOT; el.classList.remove('pop'); void el.offsetWidth; if (shownOT) el.classList.add('pop'); }
@@ -1193,7 +1210,8 @@ aimDots.frustumCulled = false; aimDots.renderOrder = 5; aimDots.visible = false;
 const aimLine = aimDots, mAim = new THREE.Matrix4();
 function updAim() {
   const p = player;
-  aimDots.visible = state === 'online' && online.mode === 'balloon' && mouseAim && !!p.balloon && !p.finished && !(p.fallen > 0);
+  const canAim = online?.mode === 'balloon' ? !!p.balloon : online?.mode === 'powers' && POWERS[p.power]?.id === 'triple';
+  aimDots.visible = state === 'online' && mouseAim && canAim && !p.finished && !(p.fallen > 0);
   if (!aimDots.visible) return;
   const dir = p.psi + input.aim, v = Math.max(0, p.v), vs = v * Math.cos(p.psi) + BALLOON_SPEED * Math.cos(dir), vd = v * Math.sin(p.psi) + BALLOON_SPEED * Math.sin(dir);
   for (let i = 0; i < AIM_N; i++) {
@@ -1223,6 +1241,51 @@ function updSlicks() {
   }
   for (const [id, m] of slickMeshes) if (!live.has(id)) { scene.remove(m); slickMeshes.delete(id); }
 }
+// ---------- power-ups mode: pads, zap domes, shields, shockwave ----------
+let pads = [], padMeshes = [], zapMeshes = new Map(), shieldMeshes = new Map(), rings = [];
+const iconTex = new Map();
+function iconSprite(icon) {
+  let t = iconTex.get(icon);
+  if (!t) { const c = document.createElement('canvas'); c.width = c.height = 96; const g = c.getContext('2d'); g.fillStyle = 'rgba(15,20,22,.75)'; g.beginPath(); g.arc(48, 48, 44, 0, 7); g.fill(); g.font = '56px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(icon, 48, 52); t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; iconTex.set(icon, t); }
+  return new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false }));
+}
+const padGeo = new THREE.BoxGeometry(0.85, 0.85, 0.85), padMat = new THREE.MeshLambertMaterial({ color: '#f5c400', emissive: '#7a5f00', transparent: true, opacity: 0.85 });
+const zapGeo = new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), zapMat = new THREE.MeshBasicMaterial({ color: '#ffe14d', transparent: true, opacity: 0.35, depthWrite: false });
+const shieldGeo = new THREE.SphereGeometry(1.25, 18, 12), shieldMat = new THREE.MeshBasicMaterial({ color: '#59d6ff', transparent: true, opacity: 0.22, depthWrite: false });
+const ringGeo = new THREE.RingGeometry(0.85, 1, 40).rotateX(-Math.PI / 2), ringMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false });
+function setupPowers(on) {
+  for (const m of padMeshes) scene.remove(m); padMeshes = []; pads = [];
+  for (const m of zapMeshes.values()) scene.remove(m); zapMeshes.clear();
+  for (const m of shieldMeshes.values()) m.removeFromParent(); shieldMeshes.clear();
+  for (const r of rings) scene.remove(r.m); rings = [];
+  if (!on) return;
+  pads = makePads(tr);
+  for (const p of pads) {
+    const g = new THREE.Group(); frameAt.s = p.s; frameAt.d = p.d; kartFrame(frameAt);
+    const box = new THREE.Mesh(padGeo, padMat); box.position.y = 0.7; box.rotation.set(0.6, 0, 0.6); g.add(box); const ic = iconSprite(POWERS[p.kind].icon); ic.position.y = 1.75; ic.scale.set(1.2, 1.2, 1); g.add(ic);
+    g.position.copy(vP); g.userData.ic = ic; g.userData.box = box; scene.add(g); padMeshes.push(g);
+  }
+}
+function shockRing(k) { if (!k) return; kartFrame(k); const m = new THREE.Mesh(ringGeo, ringMat.clone()); m.position.copy(vP).addScaledVector(vN, 0.3); scene.add(m); rings.push({ m, t: 0 }); }
+function updPowers() {
+  const t = performance.now() / 1000;
+  padMeshes.forEach((g, i) => { g.visible = !online.padsTaken.has(i); if (!g.visible) return; const bob = Math.sin(t * 3 + i) * 0.12; g.userData.box.rotation.y = t * 1.6 + i; g.userData.box.position.y = 0.7 + bob; g.userData.ic.position.y = 1.75 + bob; });
+  const live = new Set();
+  for (const z of online.zaps) {
+    live.add(z.id); let m = zapMeshes.get(z.id);
+    if (!m) { m = new THREE.Mesh(zapGeo, zapMat.clone()); scene.add(m); zapMeshes.set(z.id, m); }
+    frameAt.s = z.s; frameAt.d = z.d; kartFrame(frameAt); m.position.copy(vP);
+    const armed = z.age >= ZAP_ARM; m.scale.setScalar(ZAP_R * (armed ? 1 + Math.sin(t * 18) * 0.04 : Math.min(1, z.age / ZAP_ARM)));
+    m.material.opacity = armed ? 0.32 + Math.sin(t * 22) * 0.12 : 0.15;
+  }
+  for (const [id, m] of zapMeshes) if (!live.has(id)) { scene.remove(m); m.material.dispose(); zapMeshes.delete(id); }
+  race.karts.forEach((k, i) => {
+    const on = k.shieldT > 0 && !k.finished; let m = shieldMeshes.get(i);
+    if (on && !m) { m = new THREE.Mesh(shieldGeo, shieldMat); m.position.set(0, 0.6, 0.1); meshes[i].add(m); shieldMeshes.set(i, m); }
+    if (m) m.visible = on && (k.shieldT > 2 || Math.floor(t * 8) % 2 === 0); // blinks when it is about to run out
+  });
+  for (let n = rings.length - 1; n >= 0; n--) { const r = rings[n]; r.t += 1 / 60; const s = 1 + r.t * 22; r.m.scale.set(s, 1, s); r.m.material.opacity = Math.max(0, 0.7 - r.t * 1.8); if (r.t > 0.4) { scene.remove(r.m); r.m.material.dispose(); rings.splice(n, 1); } }
+}
 function updBalloons() {
   const live = new Set();
   for (const b of online.balloons) {
@@ -1232,7 +1295,7 @@ function updBalloons() {
     sample(tr, b.s, O); worldPos(O, b.d, vB); m.position.set(vB.x, vB.y + 0.9, vB.z);
   }
   for (const [id, m] of balloonMeshes) if (!live.has(id)) { scene.remove(m); m.material.dispose(); balloonMeshes.delete(id); }
-  updAim(); if (online.mode === 'oil') updSlicks();
+  updAim(); if (online.mode === 'oil' || online.mode === 'powers') updSlicks(); if (online.mode === 'powers') updPowers();
   const who = (id) => (id === online.myId ? 'You' : race.karts[id].name || `Bot ${id + 1}`);
   for (const e of online.events.splice(0)) {
     if (e.type === 'hit') {
@@ -1240,12 +1303,32 @@ function updBalloons() {
       if (e.id === online.myId) { toast(`💦 ${who(e.by)} splashed you!`, true); shake = Math.max(shake, 0.35); }
       else if (e.by === online.myId) toast(`💦 You hit ${who(e.id)}!`, false);
       else toast(`${who(e.by)} hit ${who(e.id)}`, false);
+    } else if (e.type === 'pick') {
+      if (e.id === online.myId) { const P = POWERS[e.kind]; toast(`${P.icon} ${P.name}: ${P.tip}`, false); }
+    } else if (e.type === 'use') {
+      const P = POWERS[e.kind]; if (P?.id === 'zap') toast(e.id === online.myId ? '⚡ Zap dropped ahead of the leader!' : `⚡ ${who(e.id)} zapped the leader's road!`, false);
+      if (P?.id === 'shock') shockRing(race.karts[e.id]);
+      if (P?.id === 'seeker' && e.id !== online.myId) toast(`🎯 ${who(e.id)} fired a Seeker!`, false);
+    } else if (e.type === 'shock') {
+      if (e.hits.includes(online.myId)) { toast(`💥 ${who(e.id)}'s shockwave got you!`, true); shake = Math.max(shake, 0.4); }
+      else if (e.id === online.myId && e.hits.length) toast(`💥 Shockwave hit ${e.hits.length}!`, false);
+    } else if (e.type === 'block') {
+      if (e.id === online.myId) toast('🛡 Shield blocked it!', false); else if (e.by === online.myId) toast(`🛡 ${who(e.id)}'s shield blocked you`, false);
+    } else if (e.type === 'zapped') {
+      if (e.id === online.myId) { toast(`⚡ Zapped${e.by === online.myId ? ' by your own dome' : ` by ${who(e.by)}`}!`, true); shake = Math.max(shake, 0.4); }
+      else if (e.by === online.myId) toast(`⚡ ${who(e.id)} hit your zap!`, false);
     } else if (e.type === 'oiled') {
       if (e.id === online.myId) { toast(`🛢 Oil! ${e.by === online.myId ? 'Your own slick' : `${who(e.by)}'s slick`}`, true); shake = Math.max(shake, 0.2); }
       else if (e.by === online.myId) toast(`🛢 ${who(e.id)} hit your oil!`, false);
     }
   }
   const p = player, el = $('bln');
+  if (online.mode === 'powers') {
+    const P = POWERS[p.power]; el.classList.toggle('dazed', p.daze > 0 || p.oil > 0);
+    el.textContent = p.daze > 0 ? '💫 Hit! Steering wobbly' : p.oil > 0 ? '🛢 On oil! No grip' : P ? `${P.icon} ${P.name}: ${P.tip} (E / button)` : '🎁 Drive over a box to grab a power';
+    $('tH').textContent = P ? P.icon : '🎁'; $('tH').style.opacity = P ? 1 : 0.45;
+    return;
+  }
   if (online.mode === 'oil') {
     el.classList.toggle('dazed', p.oil > 0);
     el.textContent = p.oil > 0 ? '🛢 On oil! No grip' : p.oils > 0 ? `🛢 Oil ×${p.oils} (E / button drops it behind you)` : '🛢 Out of oil';

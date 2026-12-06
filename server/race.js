@@ -2,6 +2,7 @@
 import { trackFor, createRace, stepRace, standings, packKart } from '../shared/core.js';
 import { startBalloons, stepBalloons } from '../shared/balloons.js';
 import { startOil, stepOil } from '../shared/oil.js';
+import { startPowers, stepPowers, packPowers } from '../shared/powers.js';
 import { computeAwards } from '../shared/awards.js';
 import { COLORS, EMOTES, EMOTE_GAP, S2C, TICK_HZ, SNAP_EVERY, COUNTDOWN_MS, START_LEAD_MS, msg, clockNow, unpackInput } from '../shared/protocol.js';
 
@@ -17,12 +18,13 @@ export class RaceRun {
     this.score = score; // (rows) => league table rows; the room keeps the night's points
     this.now = now; this.onDone = onDone; this.tune = { ...tune };
     this.lanes = lanes ? players.length + bots : 0; // lanes mode: one lane per racer, no contact, so no balloons or oil either
-    this.mode = !this.lanes && (mode === 'balloon' || mode === 'oil') ? mode : 'basic';
+    this.mode = !this.lanes && (mode === 'balloon' || mode === 'oil' || mode === 'powers') ? mode : 'basic';
     this.track = trackFor(track, { narrow: !!narrow, lanes: this.lanes, length }); this.length = this.track.length || 1; this.trackId = this.track.id; this.narrow = !!narrow;
     this.race = createRace(this.track, this.tune, bots, { humans: players.length, seed, shuffle, lanes: !!this.lanes, ghost: !!ghost }); this.ghost = !!ghost; // random grid; Straight Drop starts 4 abreast
     if (this.mode === 'balloon') startBalloons(this.race);
     this.oils = Math.max(1, Math.min(10, oils | 0));
     if (this.mode === 'oil') startOil(this.race, this.oils);
+    if (this.mode === 'powers') startPowers(this.race, this.track);
     this.boosts = Math.max(0, Math.min(10, boosts | 0));
     for (const k of this.race.karts) if (!k.isBot) k.boosts = this.boosts; // bots never boost
     // humans take the last kart ids, in join order
@@ -66,6 +68,7 @@ export class RaceRun {
     stepRace(race, this.track, this.tune, H, this.inputs);
     if (this.mode === 'balloon' && race.started) for (const e of stepBalloons(race, this.track, H, this.inputs)) this.send(S2C.EV, e);
     if (this.mode === 'oil' && race.started) for (const e of stepOil(race, this.track, H, this.inputs)) this.send(S2C.EV, e);
+    if (this.mode === 'powers' && race.started) for (const e of stepPowers(race, this.track, H, this.inputs)) this.send(S2C.EV, e);
     while (this.reported < race.order.length) {
       const k = race.order[this.reported++];
       if (!k.isBot && this.firstHuman === null) this.firstHuman = race.time;
@@ -88,9 +91,10 @@ export class RaceRun {
   }
   snapshot() {
     const k = this.race.karts.map(packKart);
-    const b = this.mode === 'balloon' ? this.race.balloons.map((x) => [x.id, Math.round(x.s * 100) / 100, Math.round(x.d * 100) / 100, Math.round(x.vs * 100) / 100, x.owner, Math.round(x.vd * 100) / 100]) : undefined;
-    const o = this.mode === 'oil' ? this.race.slicks.map((x) => [x.id, Math.round(x.s * 100) / 100, Math.round(x.d * 100) / 100, x.owner]) : undefined;
-    for (const s of this.seats) if (!s.gone) s.client.send(msg(S2C.SNAP, { tick: this.race.tick, ack: s.ack, k, b, o }));
+    const b = this.mode === 'balloon' || this.mode === 'powers' ? this.race.balloons.map((x) => [x.id, Math.round(x.s * 100) / 100, Math.round(x.d * 100) / 100, Math.round(x.vs * 100) / 100, x.owner, Math.round(x.vd * 100) / 100]) : undefined;
+    const o = this.mode === 'oil' || this.mode === 'powers' ? this.race.slicks.map((x) => [x.id, Math.round(x.s * 100) / 100, Math.round(x.d * 100) / 100, x.owner]) : undefined;
+    const pw = this.mode === 'powers' ? packPowers(this.race) : {};
+    for (const s of this.seats) if (!s.gone) s.client.send(msg(S2C.SNAP, { tick: this.race.tick, ack: s.ack, k, b, o, ...pw }));
   }
   finish() {
     this.stop();

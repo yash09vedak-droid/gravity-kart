@@ -4,7 +4,7 @@ export const NAME_MAX = 12;
 export const COLORS = ['#2bb3c0', '#e8384f', '#ffb000', '#4a7bd8', '#8a5cf0', '#3fbf5a', '#f25fae', '#ff6a1a'];
 export const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O: too easy to misread
 export const DEVICE_RULES = ['mixed', 'phones', 'pc'];
-export const MODES = ['basic', 'balloon', 'oil']; // balloon: aimed water balloons that knock the hit kart sideways; oil: drop slicks that take away grip
+export const MODES = ['basic', 'balloon', 'oil', 'powers']; // balloon: aimed water balloons that knock the hit kart sideways; oil: drop slicks that take away grip
 export const AIM_MAX = 0.6; // radians either side of straight ahead that a balloon can be aimed
 
 export const TICK_HZ = 120;       // server simulation and input sampling

@@ -99,6 +99,7 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
 #sStrip{position:relative;height:18px;border-radius:5px;background:rgba(255,255,255,.12);overflow:hidden}
 #sZone{position:absolute;top:0;bottom:0;left:31.25%;width:37.5%;background:rgba(60,220,110,.38);border-left:1px solid #3cdc6e;border-right:1px solid #3cdc6e}
 #sKart{position:absolute;top:3px;width:14px;height:12px;margin-left:-7px;border-radius:3px;background:#ff6a1a;left:50%;opacity:0}
+@media (max-height:520px){#phys{top:142px;transform:none}}
 @media (max-height:430px){#phys{top:140px;transform:none;width:min(172px,30vw);padding:5px 8px;font-size:10.5px}#phys .dr{margin:0}#phys .pt{margin-bottom:2px}#phys .pt small{display:none}#phys .sb{margin:1px 0 3px}#sStrip{height:13px}#dNote,#sNote{font-size:10px;min-height:1.2em}}
 #slip{display:none}
 #mom{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);width:min(360px,60vw)}
@@ -186,7 +187,7 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
 #gap .hbox{position:static;font:600 15px Barlow,sans-serif;padding:4px 12px;display:none;white-space:nowrap}
 #gap b{font:400 18px Bungee,sans-serif;margin-right:6px}
 #gapA b{color:#ff7a6b}#gapB b{color:#7CFC5A}
-#extras{position:absolute;left:max(12px,env(safe-area-inset-left));top:140px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+#extras{position:absolute;left:max(12px,env(safe-area-inset-left));top:100px;z-index:2;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 #extras .hbox{position:static;font-weight:700;font-size:14px;display:none}
 #bln.dazed{background:#1c6fb8}
 #bst.on{background:#d9480f}
@@ -194,6 +195,16 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
 #tBo{right:calc(max(18px,env(safe-area-inset-right)) + 200px);bottom:30px;width:74px;height:74px;font-size:28px;background:rgba(217,72,15,.6);display:none}
 #tBk{right:max(18px,env(safe-area-inset-right));bottom:136px;width:60px;height:60px;font-size:22px}
 #load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:9;background:#0f6b45;font:400 22px Bungee,sans-serif;color:var(--y)}
+#board{position:absolute;right:max(12px,env(safe-area-inset-right));top:236px;margin:0;padding:6px 8px;list-style:none;background:var(--glass);border-radius:12px;min-width:150px;max-width:210px;font:600 14px/1.25 Barlow,sans-serif;pointer-events:none}
+#board li{display:flex;gap:6px;align-items:center;padding:2px 2px;border-radius:6px;white-space:nowrap}
+#board li.me{background:rgba(245,196,0,.22);color:var(--y)}
+#board b{font:400 13px Bungee,sans-serif;width:20px;text-align:right}
+#board i{width:9px;height:9px;border-radius:50%;flex:none}
+#board span{flex:1;overflow:hidden;text-overflow:ellipsis}
+#board em{font-style:normal;opacity:.8;font-size:12px}
+@media (pointer:fine){#board{top:172px}}
+@media (max-width:600px){#board{top:194px;font-size:12px;min-width:120px}}
+@media (max-height:500px){#board{top:84px;font-size:12px;min-width:118px;padding:4px 6px}#board li{padding:1px 2px}}
 @media (max-width:600px){#mini{width:96px;height:96px;top:88px}#hspd b{font-size:32px}#mom{bottom:140px}#bal{bottom:184px}}
 @media (max-height:500px){#mom{bottom:10px;width:40vw}#mini{display:none}}
 @media (prefers-reduced-motion:reduce){#rush{display:none}}
@@ -273,7 +284,7 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
       <div class="seg" id="lGhost" style="margin-top:6px"><button data-ghost="0">Karts collide</button><button data-ghost="1">Ghost karts (no collisions)</button></div></div>
     <canvas id="pvLobby" class="pv" width="360" height="190"></canvas><div id="pvLobbyInfo" class="pvinfo"></div>
     <div class="row"><span class="lbl">Race mode</span>
-      <div class="seg" id="lMode"><button data-mode="basic">Basic</button><button data-mode="balloon">Water balloons 💦</button><button data-mode="oil">Oil slicks 🛢</button></div></div>
+      <div class="seg" id="lMode"><button data-mode="basic">Basic</button><button data-mode="balloon">Water balloons 💦</button><button data-mode="oil">Oil slicks 🛢</button><button data-mode="powers">Power-ups 🎁</button></div></div>
     <div class="row" id="lOilRow"><label class="lbl" for="lOil">Oil pouches per racer: <b id="lOilN">3</b></label><input id="lOil" type="range" min="1" max="10" step="1"></div>
     <p class="note" id="lHostNote">Only the host can change bots, devices, boosts, track and mode.</p>
     <button class="btn go" id="lStart">Start race</button>
@@ -299,6 +310,7 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
   <div id="extras"><div id="bln" class="hbox"></div><div id="bst" class="hbox"></div></div>
   <div id="hspd" class="hbox"><svg viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="spdG" x1="0" x2="1"><stop offset="0" stop-color="#ffc400"/><stop offset="1" stop-color="#ff4d1a"/></linearGradient></defs><path d="M38 150 A 78 78 0 1 1 162 150" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="13" stroke-linecap="round"/><path id="hArc" d="M38 150 A 78 78 0 1 1 162 150" fill="none" stroke="url(#spdG)" stroke-width="13" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><b id="hv">0</b><span>km/h</span></div>
   <canvas id="mini" width="260" height="260"></canvas>
+  <ol id="board" aria-label="Race positions"></ol>
   <div id="bal"><div class="tags"><span id="balT">Balance</span></div><div class="bar"><div class="fill" id="balF"></div></div></div>
   <div id="toasts"></div>
   <div id="rchat" aria-live="polite"></div>

@@ -645,7 +645,7 @@ function toMenu() {
 
 // ---------- input ----------
 const keys = {};
-const lobby = initLobby({ getTune: () => S.tune, onOpen: toMenu, onRace: onlineRace, getChar: () => (+S.char || 0) % 8, setChar: (c) => { S.char = String(c); save(); syncSeg(); }, onChat: (m) => roomChat(m) });
+const lobby = initLobby({ getTune: () => S.tune, onOpen: () => { leaveSumoView(); toMenu(); }, onRace: (o) => (o.game === 'bumpy' ? startSumoOnline(o) : onlineRace(o)), getBumpy, getChar: () => (+S.char || 0) % 8, setChar: (c) => { S.char = String(c); save(); syncSeg(); }, onChat: (m) => roomChat(m) });
 const typing = (e) => e.target instanceof HTMLElement && e.target.matches('input, textarea'); // typing a name or a chat message is not driving
 addEventListener('keydown', (e) => {
   if (lobby.isOpen() || typing(e)) return; // the lobby has text boxes: no game shortcuts there
@@ -669,7 +669,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Enter' && state === 'menu' && $('menu').style.display !== 'none') newRace();
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
-document.addEventListener('visibilitychange', () => { if (document.hidden) online?.release(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { online?.release(); sumo.online()?.release(); } });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; for (const k in tb) tb[k] = false; });
 const tb = { tL: false, tR: false, tB: false, tT: false, tH: false, tBo: false, tBk: false };
 let thrLatch = false, bstLatch = false; // throw and boost presses, kept until the next frame reads them
@@ -1711,19 +1711,32 @@ const sumo = createSumo({ scene, camera, $, toast, input: sumoInput, racers: sum
   bumper: (color) => buildBumperModel(color, !shiny()),
   showWorld: (on) => { world.visible = rocks.visible = trunks.visible = crowns.visible = on; } });
 const touchLabels = { tT: 'Tuck', tB: 'Brake' };
-function startSumo() {
+function sumoScreen() {
   AU.init(); stopSpec(); setupPowers(false); clearSays();
   for (const m of meshes) scene.remove(m); meshes = []; race = null; player = null; online = null; if (finishPlane) finishPlane.visible = false;
-  state = 'sumo'; for (const id of ['menu', 'home', 'bump']) $(id).style.display = 'none'; $('hud').style.display = 'none'; $('tools').style.display = 'none'; $('res').style.display = 'none'; $('mirror').style.visibility = 'hidden';
+  state = 'sumo'; for (const id of ['menu', 'home', 'bump', 'lobby']) $(id).style.display = 'none'; $('hud').style.display = 'none'; $('tools').style.display = 'none'; $('res').style.display = 'none'; $('mirror').style.visibility = 'hidden';
   if (isTouch) { $('touch').style.display = 'block'; $('tT').textContent = 'Drive'; $('tB').textContent = 'Reverse'; $('tBo').style.display = 'flex'; $('tBo').textContent = 'Dash'; $('tH').style.display = 'none'; }
-  sumo.start({ bots: Math.max(1, Math.min(7, +S.bBots || 5)), options: { size: S.bSize, shrink: S.bShrink === 'on', rounds: +S.bRounds || 2, floor: S.bFloor, difficulty: S.bDiff } });
+  for (const k in keys) keys[k] = false;
+}
+// The solo menu's choices; a Bumpy Karts room created from that menu starts with them
+function getBumpy() { return { bots: Math.max(1, Math.min(7, +S.bBots || 5)), options: { size: S.bSize, shrink: S.bShrink === 'on', rounds: +S.bRounds || 2, floor: S.bFloor, difficulty: S.bDiff } }; }
+function startSumo() { sumoScreen(); sumo.start(getBumpy()); }
+// Online Bumpy Karts: the room started a match (o is the OnlineSumo from client/sumo-net.js)
+function startSumoOnline(o) {
+  sumoScreen();
+  sumo.startOnline(o, o.roster.map((r) => ({ name: r.name, color: COLORS[r.color] || '#ff6a1a', char: r.char % 8, me: r.id === o.myId })));
+}
+function leaveSumoView() { // stop drawing the arena and put the touch buttons back as the race needs them
+  if (state !== 'sumo') return;
+  sumo.stop(); $('tT').textContent = touchLabels.tT; $('tB').textContent = touchLabels.tB; $('tBo').textContent = '🔥'; $('tBo').style.display = 'none'; $('mirror').style.visibility = '';
 }
 function exitSumo() {
-  sumo.stop(); $('tT').textContent = touchLabels.tT; $('tB').textContent = touchLabels.tB; $('tBo').textContent = '🔥'; $('tBo').style.display = 'none'; $('mirror').style.visibility = '';
-  toMenu(); showSection('bump'); // back to the Bumpy Karts menu
+  if (sumo.online()) { leaveSumoView(); lobby.quit(); return; } // online: leave the room
+  leaveSumoView(); toMenu(); showSection('bump'); // back to the Bumpy Karts menu
 }
 $('bPlay').addEventListener('click', startSumo);
-$('suExit').addEventListener('click', exitSumo); $('suMenu').addEventListener('click', exitSumo); $('suAgain').addEventListener('click', () => sumo.again());
+$('suExit').addEventListener('click', exitSumo); $('suMenu').addEventListener('click', exitSumo);
+$('suAgain').addEventListener('click', () => { if (sumo.online()) { leaveSumoView(); lobby.rematch(); } else sumo.again(); }); // online: back to the room, marked ready
 
 // ---------- home page: Gravity Karts or Bumpy Karts ----------
 function showSection(which) { for (const id of ['home', 'menu', 'bump']) $(id).style.display = id === which ? 'flex' : 'none'; if (which === 'menu') { setTrack(Number(S.track) || 0); trackText(); } }

@@ -1,4 +1,5 @@
 import { connect, OnlineRace } from './net.js';
+import { OnlineSumo } from './sumo-net.js';
 import { COLORS, C2S, S2C, cleanName, cleanCode, cleanChat, CHAT_MAX } from '../shared/protocol.js';
 import { TRACKS } from '../shared/tracks.js';
 import { drawPreview, trackFacts } from './preview.js';
@@ -10,13 +11,14 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
 };
 
-export function initLobby({ getTune, onOpen, onRace, getChar = () => 0, setChar = () => {}, onChat = () => {} }) {
+export function initLobby({ getTune, onOpen, onRace, getChar = () => 0, setChar = () => {}, onChat = () => {}, getBumpy = () => ({}) }) {
   let lobbyTrack = -1; // the track whose preview is drawn
   const device = matchMedia('(pointer: coarse)').matches ? 'phone' : 'pc';
   let profile = { name: '', color: Math.random() * COLORS.length | 0 };
   try { profile = { ...profile, ...JSON.parse(store.get('gk-profile') || '{}') }; } catch { /* keep default */ }
 
   let net = null, me = null, room = null, busy = false, isOpen = false;
+  let from = 'menu', wantGame = null; // the menu the lobby was opened from (Back goes there); the game a new room should be set to
   let online = null; // the race in progress; the lobby panel is hidden while it runs
 
   const say = (text = '', bad = true) => { const el = $('lMsg'); el.textContent = text; el.className = bad ? 'bad' : 'good'; };
@@ -26,7 +28,7 @@ export function initLobby({ getTune, onOpen, onRace, getChar = () => 0, setChar 
 
   function onMessage(m) {
     if (m.t === S2C.WELCOME) { me = m.you; store.set('gk-token', m.token); }
-    else if (m.t === S2C.LOBBY) { if (!room || room.code !== m.code) say(); room = m; setHash(m.code); render(); }
+    else if (m.t === S2C.LOBBY) { if (!room || room.code !== m.code) say(); room = m; setHash(m.code); pickGame(); render(); }
     else if (m.t === S2C.ERR) { say(m.msg); render(); }
     else if (m.t === S2C.NOTICE) say(m.msg, false);
     else if (m.t === S2C.START) startRace(m);
@@ -34,7 +36,7 @@ export function initLobby({ getTune, onOpen, onRace, getChar = () => 0, setChar 
     else online?.onMessage(m); // snapshots, events, results
   }
   function startRace(m) {
-    online = new OnlineRace(m, me, net);
+    online = m.game === 'bumpy' ? new OnlineSumo(m, me, net) : new OnlineRace(m, me, net);
     say(); document.activeElement?.blur(); // so Space and Enter don't press a hidden button
     $('lobby').style.display = 'none';
     onRace(online);
@@ -65,7 +67,14 @@ export function initLobby({ getTune, onOpen, onRace, getChar = () => 0, setChar 
     if (net && room) net.send(C2S.LEAVE);
     online = null; room = null; setHash(''); say(); render(); $('lChat').replaceChildren();
   }
-  function open(code = '') {
+  // Opened from the Bumpy Karts menu: a room we create starts as a Bumpy Karts room, with our solo menu choices
+  function pickGame() {
+    if (!wantGame || !room || room.host !== me) return;
+    if (room.settings.game !== wantGame) { const b = getBumpy(); net.send(C2S.SETTINGS, { game: wantGame, bumpy: b.options, bots: b.bots, tune: getTune() }); }
+    wantGame = null;
+  }
+  function open(code = '', { game = null } = {}) {
+    from = code ? 'home' : game === 'bumpy' ? 'bump' : 'menu'; wantGame = game;
     onOpen(); // stops a single-player race if a room link is opened during one
     isOpen = true; for (const id of ['menu', 'home', 'bump']) $(id).style.display = 'none'; $('lobby').style.display = 'flex'; // a room link skips the home page
     if (code) $('lCode').value = code;
@@ -73,7 +82,7 @@ export function initLobby({ getTune, onOpen, onRace, getChar = () => 0, setChar 
   }
   function back() {
     leaveRoom(); net?.close(); net = null; isOpen = false;
-    $('lobby').style.display = 'none'; $('menu').style.display = 'flex';
+    $('lobby').style.display = 'none'; $('menu').style.display = 'none'; $(from).style.display = 'flex';
   }
 
   function render() {
@@ -86,9 +95,16 @@ export function initLobby({ getTune, onOpen, onRace, getChar = () => 0, setChar 
       b.disabled = !!room && room.players.some((p) => p.color === i && p.id !== me);
     });
     [...$('lChars').children].forEach((b, i) => b.setAttribute('aria-pressed', String(i === (mine?.char ?? getChar()))));
+    $('lTitle').textContent = (room ? room.settings.game === 'bumpy' : from === 'bump') ? 'Play with friends' : 'Race with friends';
     if (!room) return;
+    const bumpy = room.settings.game === 'bumpy', B = room.settings.bumpy || {};
     $('lRoomCode').textContent = room.code;
-    $('lCount').textContent = `Racers ${room.players.length}/8 · bots ${room.settings.bots} · ${TRACKS[room.settings.track || 0].name}${room.settings.lanes ? ' (lanes)' : room.settings.narrow ? ' (narrow)' : ''}${room.settings.ghost && !room.settings.lanes ? ' · ghost karts' : ''}${(room.settings.length || 1) > 1 ? ` · ${room.settings.length}× long` : ''}${room.settings.mode === 'balloon' ? ' · water balloons' : room.settings.mode === 'oil' ? ` · oil ×${room.settings.oils || 3}` : ''}${room.settings.boosts ? ` · ${room.settings.boosts} boosts` : ''}`;
+    [...$('lGame').children].forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.game === (room.settings.game || 'kart'))); b.disabled = !host; });
+    $('lKartOpts').hidden = bumpy; $('lBumpOpts').hidden = !bumpy;
+    for (const seg of $('lBumpOpts').querySelectorAll('[data-b]')) [...seg.children].forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.v === String(B[seg.dataset.b]))); b.disabled = !host; });
+    $('lStart').textContent = bumpy ? 'Start match' : 'Start race';
+    if (bumpy) $('lCount').textContent = `Players ${room.players.length}/8 · bots ${room.settings.bots} · Bumpy Karts · ${B.size} ring${B.shrink ? ' (shrinks)' : ''} · first to ${B.rounds}${B.floor === 'icy' ? ' · icy' : ''}`;
+    else $('lCount').textContent = `Racers ${room.players.length}/8 · bots ${room.settings.bots} · ${TRACKS[room.settings.track || 0].name}${room.settings.lanes ? ' (lanes)' : room.settings.narrow ? ' (narrow)' : ''}${room.settings.ghost && !room.settings.lanes ? ' · ghost karts' : ''}${(room.settings.length || 1) > 1 ? ` · ${room.settings.length}× long` : ''}${room.settings.mode === 'balloon' ? ' · water balloons' : room.settings.mode === 'oil' ? ` · oil ×${room.settings.oils || 3}` : ''}${room.settings.boosts ? ` · ${room.settings.boosts} boosts` : ''}`;
     $('lList').replaceChildren(...room.players.map((p) => {
       const li = document.createElement('li');
       const dot = document.createElement('i'); dot.style.background = COLORS[p.color];
@@ -152,6 +168,12 @@ export function initLobby({ getTune, onOpen, onRace, getChar = () => 0, setChar 
   $('lOil').addEventListener('input', (e) => { $('lOilN').textContent = e.target.value; settings({ oils: +e.target.value }); });
   $('lBoost').addEventListener('input', (e) => { $('lBoostN').textContent = e.target.value; settings({ boosts: +e.target.value }); });
   $('lTrack').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { say(); settings({ track: +b.dataset.track }); } });
+  $('lGame').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { say(); settings({ game: b.dataset.game }); } });
+  $('lBumpOpts').addEventListener('click', (e) => {
+    const b = e.target.closest('button'), seg = b?.closest('[data-b]'); if (!b || !seg || !room) return;
+    const v = b.dataset.v, val = v === 'true' ? true : v === 'false' ? false : /^\d+$/.test(v) ? +v : v;
+    settings({ bumpy: { ...room.settings.bumpy, [seg.dataset.b]: val } });
+  });
   $('lMode').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { say(); settings({ mode: b.dataset.mode }); } });
   $('lCopy').addEventListener('click', async () => {
     const text = `Race me on Gravity Kart! Room ${room.code}: ${location.origin}${location.pathname}#${room.code}`;
@@ -160,6 +182,7 @@ export function initLobby({ getTune, onOpen, onRace, getChar = () => 0, setChar 
     catch { box.hidden = false; box.value = text; box.focus(); box.select(); say('Copy the text above and paste it into WhatsApp.', false); } // no clipboard on plain http
   });
   $('mOnline').addEventListener('click', () => open());
+  $('bOnline').addEventListener('click', () => open('', { game: 'bumpy' }));
 
   // A WhatsApp link (…/#ABCD) opens the lobby with the code filled in
   const fromHash = () => { const code = cleanCode(location.hash); if (/^#[a-z]{4}$/i.test(location.hash) && room?.code !== code) { if (room) leaveRoom(); open(code); setHash(code); } };

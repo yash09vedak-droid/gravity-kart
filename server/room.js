@@ -1,7 +1,8 @@
 import { TUNE_DEFAULT } from '../shared/core.js';
 import { TRACK_COUNT } from '../shared/tracks.js';
-import { MAX_PLAYERS, COLORS, DEVICE_RULES, MODES, S2C, msg, deviceAllowed, clockNow, cleanChat, CHAT_GAP_MS, CHAT_BURST, CHAT_BURST_MS, CHAT_KEEP } from '../shared/protocol.js';
+import { MAX_PLAYERS, COLORS, DEVICE_RULES, MODES, GAMES, cleanBumpy, S2C, msg, deviceAllowed, clockNow, cleanChat, CHAT_GAP_MS, CHAT_BURST, CHAT_BURST_MS, CHAT_KEEP } from '../shared/protocol.js';
 import { RaceRun } from './race.js';
+import { SumoRun } from './sumo.js';
 import { leaguePoints } from '../shared/awards.js';
 
 const TUNE_RANGE = { slope: [0.6, 2.2], grip: [0.5, 1.6], drag: [0.3, 2], brake: [0.4, 2], skill: [0.6, 1.1] };
@@ -17,7 +18,7 @@ export class Room {
     this.race = null; // RaceRun while a race is on
     this.league = new Map(); // night league: lowercase name -> { name, points, wins, races }; lives as long as the room
     this.players = []; // join order: the first one is the host
-    this.settings = { bots: 5, deviceRule: 'mixed', mode: 'basic', boosts: 0, oils: 3, narrow: false, lanes: false, ghost: false, length: 1, track: 0, tune: { ...TUNE_DEFAULT } };
+    this.settings = { game: 'kart', bumpy: cleanBumpy(), bots: 5, deviceRule: 'mixed', mode: 'basic', boosts: 0, oils: 3, narrow: false, lanes: false, ghost: false, length: 1, track: 0, tune: { ...TUNE_DEFAULT } };
   }
   get host() { return this.players[0] || null; }
   get botCount() { return Math.min(this.settings.bots, MAX_PLAYERS - this.players.length); }
@@ -27,7 +28,7 @@ export class Room {
     return taken.has(wanted) ? COLORS.findIndex((_, i) => !taken.has(i)) : wanted;
   }
   add(client) {
-    if (this.race) return 'That room is mid-race. Try again in a minute.';
+    if (this.race) return this.race.game === 'bumpy' ? 'That room is mid-match. Try again in a minute.' : 'That room is mid-race. Try again in a minute.';
     if (this.players.length >= MAX_PLAYERS) return 'That room is full (8 racers).';
     const rule = this.settings.deviceRule;
     if (!deviceAllowed(rule, client.device)) return `That room is ${RULE_NAME[rule]}.`;
@@ -61,6 +62,8 @@ export class Room {
   setSettings(client, m) {
     if (client !== this.host) return 'Only the host can change settings.';
     if (this.race) return 'Wait for the race to finish.';
+    if (GAMES.includes(m.game)) this.settings.game = m.game;
+    if (m.bumpy && typeof m.bumpy === 'object') this.settings.bumpy = cleanBumpy(m.bumpy, this.settings.bumpy);
     if (DEVICE_RULES.includes(m.deviceRule)) {
       const out = this.players.find((p) => !deviceAllowed(m.deviceRule, p.device));
       if (out) return `Can't set ${RULE_NAME[m.deviceRule]}: ${out.name} is on a ${out.device === 'pc' ? 'PC' : 'phone'}.`;
@@ -90,6 +93,11 @@ export class Room {
     if (waiting.length) return `Waiting for: ${waiting.map((p) => p.name).join(', ')}`;
     this.setTune(m.tune); // the host's sliders as they are right now
     this.broadcast();
+    if (this.settings.game === 'bumpy') {
+      this.race = new SumoRun({ players: [...this.players], bots: this.botCount, options: this.settings.bumpy, now: this.now, onDone: () => this.raceOver() });
+      this.race.begin();
+      return null;
+    }
     this.race = new RaceRun({ players: [...this.players], bots: this.botCount, tune: this.settings.tune, mode: this.settings.mode, boosts: this.settings.boosts, oils: this.settings.oils, narrow: this.settings.narrow, lanes: this.settings.lanes, ghost: this.settings.ghost, length: this.settings.length, track: this.settings.track, now: this.now, score: (rows) => this.scoreLeague(rows), onDone: () => this.raceOver() });
     this.race.begin();
     return null;

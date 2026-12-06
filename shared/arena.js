@@ -68,6 +68,29 @@ function botInput(A, c) {
   return { throttle: Math.abs(err) > 1.9 ? -0.4 : 1, steer: Math.max(-1, Math.min(1, -err * (1.2 + 1.4 * sk) + wobble)), dash: lined };
 }
 
+// One car's motor, steering and grip for one tick (no collisions, no edge). Returns true when a dash starts.
+// The server and the online client both use this, so a predicted car moves exactly like the real one.
+export function driveCar(c, S, dt, inp, live) {
+  const th = Math.max(-1, Math.min(1, inp.throttle || 0)), st = Math.max(-1, Math.min(1, inp.steer || 0));
+  c.cool = Math.max(0, c.cool - dt); c.dash = Math.max(0, c.dash - dt);
+  let dashed = false;
+  if (inp.dash && c.cool <= 0 && live) { c.dash = S.DASH_TIME; c.cool = S.DASH_COOL; c.v = Math.min(S.V_MAX + S.DASH_V, Math.max(c.v, 0) + S.DASH_V); dashed = true; }
+  // motor: speed along the heading
+  const top = c.dash > 0 ? S.V_MAX + S.DASH_V : S.V_MAX;
+  if (th > 0) c.v += (c.v < 0 ? S.BRAKE : S.ACCEL) * th * dt; else if (th < 0) c.v += (c.v > 0 ? S.BRAKE : S.ACCEL) * th * dt;
+  else c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), S.DRAG * 3 * dt);
+  c.v = Math.max(-S.V_REV, Math.min(top, c.v - c.v * S.DRAG * 0.15 * dt));
+  c.steer += (st - c.steer) * Math.min(1, dt * 10);
+  // steer +1 is a right turn: seen from above with +z ahead, the driver's right is toward -x
+  c.h = wrap(c.h - c.steer * S.TURN * dt * (c.v >= 0 ? 1 : -1) * (0.55 + 0.45 * Math.min(1, Math.abs(c.v) / 4)));
+  // velocity: blend toward the heading (grip); a shove leaves you sliding sideways for a moment
+  c.slide = Math.max(0, c.slide - dt);
+  const fx = Math.sin(c.h), fz = Math.cos(c.h), g = Math.min(1, S.GRIP * (c.slide > 0 ? S.SLIDE_GRIP : 1) * dt);
+  c.vx += (fx * c.v - c.vx) * g; c.vz += (fz * c.v - c.vz) * g;
+  c.x += c.vx * dt; c.z += c.vz * dt;
+  return dashed;
+}
+
 // One tick. inputs: car id -> { throttle -1..1, steer -1..1, dash }. Returns events: bump, dash, out, round, match.
 export function stepArena(A, dt, inputs) {
   const ev = [], S = A.cfg; A.t += dt;
@@ -80,22 +103,7 @@ export function stepArena(A, dt, inputs) {
   for (const c of A.cars) {
     if (c.out) { c.fall += dt; c.x += c.vx * dt; c.z += c.vz * dt; continue; } // tumbling off the edge
     const inp = live ? (c.isBot ? botInput(A, c) : inputs?.get(c.id) || {}) : {};
-    const th = Math.max(-1, Math.min(1, inp.throttle || 0)), st = Math.max(-1, Math.min(1, inp.steer || 0));
-    c.cool = Math.max(0, c.cool - dt); c.dash = Math.max(0, c.dash - dt);
-    if (inp.dash && c.cool <= 0 && live) { c.dash = S.DASH_TIME; c.cool = S.DASH_COOL; c.v = Math.min(S.V_MAX + S.DASH_V, Math.max(c.v, 0) + S.DASH_V); ev.push({ type: 'dash', id: c.id }); }
-    // motor: speed along the heading
-    const top = c.dash > 0 ? S.V_MAX + S.DASH_V : S.V_MAX;
-    if (th > 0) c.v += (c.v < 0 ? S.BRAKE : S.ACCEL) * th * dt; else if (th < 0) c.v += (c.v > 0 ? S.BRAKE : S.ACCEL) * th * dt;
-    else c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), S.DRAG * 3 * dt);
-    c.v = Math.max(-S.V_REV, Math.min(top, c.v - c.v * S.DRAG * 0.15 * dt));
-    c.steer += (st - c.steer) * Math.min(1, dt * 10);
-    // steer +1 is a right turn: seen from above with +z ahead, the driver's right is toward -x
-    c.h = wrap(c.h - c.steer * S.TURN * dt * (c.v >= 0 ? 1 : -1) * (0.55 + 0.45 * Math.min(1, Math.abs(c.v) / 4)));
-    // velocity: blend toward the heading (grip); a shove leaves you sliding sideways for a moment
-    c.slide = Math.max(0, c.slide - dt);
-    const fx = Math.sin(c.h), fz = Math.cos(c.h), g = Math.min(1, S.GRIP * (c.slide > 0 ? S.SLIDE_GRIP : 1) * dt);
-    c.vx += (fx * c.v - c.vx) * g; c.vz += (fz * c.v - c.vz) * g;
-    c.x += c.vx * dt; c.z += c.vz * dt;
+    if (driveCar(c, S, dt, inp, live)) ev.push({ type: 'dash', id: c.id });
   }
   // bumper against bumper: equal circles, momentum swapped along the line between them, a dashing car counts heavier
   const C = A.cars.filter((c) => !c.out);
@@ -135,3 +143,15 @@ export function stepArena(A, dt, inputs) {
   return finish(A, ev);
 }
 function finish(A, ev) { A.events = ev; return ev; }
+
+// ---------- online: what a snapshot carries ----------
+// A car as a short array: [id, x, z, h, vx, vz, v, steer, dash, cool, slide, fall, out, wins, pushes]
+const r3 = (x) => Math.round(x * 1000) / 1000;
+export const packCar = (c) => [c.id, r3(c.x), r3(c.z), r3(c.h), r3(c.vx), r3(c.vz), r3(c.v), r3(c.steer), r3(c.dash), r3(c.cool), r3(c.slide), r3(c.fall), c.out ? 1 : 0, c.wins, c.pushes];
+export function unpackCar(a, c) {
+  [, c.x, c.z, c.h, c.vx, c.vz, c.v, c.steer, c.dash, c.cool, c.slide, c.fall] = a;
+  c.out = a[12] === 1; c.wins = a[13]; c.pushes = a[14]; return c;
+}
+// The match itself: ring size, phase, clock, round, winners
+export const packMatch = (A) => ({ R: r3(A.R), ph: A.phase, t: r3(A.t), rd: A.round, w: A.winner, ch: A.champion });
+export function unpackMatch(m, A) { A.R = m.R; A.phase = m.ph; A.t = m.t; A.round = m.rd; A.winner = m.w; A.champion = m.ch; return A; }

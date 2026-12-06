@@ -6,7 +6,7 @@ const H = 1 / 120;
 // ctx: { scene, camera, $, toast, input(), racers(n) -> [{ name, color, char, me }], riderFor(char, color) -> Object3D|null, thump(mag), showWorld(on), onExit() }
 export function createSumo(ctx) {
   const { scene, camera, $ } = ctx;
-  let lastOpts = {}, A = null, R0 = SUMO.R0, me = -1, acc = 0, group = null, cars = [], info = [], zoneR = -1, zoneMesh = null, lineMesh = null, camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camInit = false, shake = 0, bannerT = 0, said = { shrink: false }, lastHud = 0;
+  let lastOpts = {}, net = null, A = null, R0 = SUMO.R0, me = -1, acc = 0, group = null, cars = [], info = [], zoneR = -1, zoneMesh = null, lineMesh = null, camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camInit = false, shake = 0, bannerT = 0, said = { shrink: false }, lastHud = 0;
 
   // ---------- the arena ----------
   function floorTex(icy) {
@@ -108,14 +108,24 @@ export function createSumo(ctx) {
     A = createArena({ humans: 1, bots: info.length - 1, seed: (Math.random() * 1e9) | 0, options: opts.options || {} }); R0 = A.cfg.R0; lastOpts = opts;
     // the arena puts bots first; line our names up the same way (player is the last car)
     const bots = info.filter((r) => !r.me), mine = info.find((r) => r.me); info = [...bots, mine]; me = info.length - 1;
+    show('Play again', 'Menu');
+  }
+  // Online: the server runs the match, `o` (client/sumo-net.js) keeps its copy of the arena up to date. people: one per car, in car order.
+  function startOnline(o, people) {
+    stop(); ctx.showWorld(false);
+    net = o; A = o.A; R0 = A.cfg.R0; me = o.myId; info = people;
+    show('Back to the room', 'Leave room');
+  }
+  function show(again, menu) {
     group = buildArena(); scene.add(group); zoneR = -1; setZone(R0);
     cars = info.map((r) => carMesh(r));
     acc = 0; camInit = false; said = { shrink: false };
+    $('suAgain').textContent = again; $('suMenu').textContent = menu;
     $('suHud').hidden = false; $('suEnd').hidden = true; hudList(); banner('Round 1', 2.4);
   }
   function stop() {
     if (!A) return;
-    for (const g of cars) scene.remove(g); cars = []; if (group) scene.remove(group); group = null; A = null;
+    for (const g of cars) scene.remove(g); cars = []; if (group) scene.remove(group); group = null; A = null; net = null;
     $('suHud').hidden = true; $('suEnd').hidden = true; ctx.showWorld(true);
   }
   function onEvents(ev) {
@@ -135,11 +145,11 @@ export function createSumo(ctx) {
   function frame(dt) {
     if (!A) return;
     const inp = ctx.input();
-    acc += dt; const inputs = new Map([[me, inp]]);
-    while (acc >= H) { acc -= H; onEvents(stepArena(A, H, inputs)); }
+    if (net) { net.update(dt, inp); onEvents(net.takeEvents()); } // online: the server's match, your car predicted
+    else { acc += dt; const inputs = new Map([[me, inp]]); while (acc >= H) { acc -= H; onEvents(stepArena(A, H, inputs)); } }
     if (A.phase === 'play' && A.R < R0 - 0.05 && !said.shrink) { said.shrink = true; banner('The ring is shrinking!', 1.8, false); }
     if (A.phase === 'count') { const n = Math.ceil(-A.t); if (n >= 1 && n <= 3) { $('suBanner').textContent = String(n); $('suBanner').className = 'big'; $('suBanner').style.opacity = 1; bannerT = 0.3; } }
-    if (A.phase === 'done' && $('suEnd').hidden) showEnd();
+    if ((A.phase === 'done' || net?.results) && $('suEnd').hidden) showEnd();
     setZone(A.R);
     // place the cars
     const t = performance.now() / 1000;
@@ -181,8 +191,8 @@ export function createSumo(ctx) {
   function showEnd() {
     const order = A.cars.map((c, i) => ({ i, wins: c.wins, pushes: c.pushes })).sort((a, b) => b.wins - a.wins || b.pushes - a.pushes);
     $('suTable').replaceChildren(...order.map((r, n) => { const tr = document.createElement('tr'); for (const v of [n + 1, who(r.i), '●'.repeat(r.wins) || '-', `${r.pushes} push-out${r.pushes === 1 ? '' : 's'}`]) { const td = document.createElement('td'); td.textContent = v; tr.appendChild(td); } if (r.i === me) tr.className = 'me'; return tr; }));
-    $('suWinner').textContent = A.champion === me ? 'You are the Sumo champion! 🏆' : `${info[A.champion].name} is the Sumo champion`;
+    $('suWinner').textContent = A.champion === null ? 'Time up: no champion' : A.champion === me ? 'You are the Sumo champion! 🏆' : `${info[A.champion].name} is the Sumo champion`;
     $('suEnd').hidden = false;
   }
-  return { start, stop, frame, active: () => !!A, again: () => start(lastOpts) };
+  return { start, startOnline, stop, frame, active: () => !!A, online: () => net, again: () => start(lastOpts) };
 }

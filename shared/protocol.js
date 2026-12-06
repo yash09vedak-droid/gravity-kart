@@ -5,6 +5,16 @@ export const COLORS = ['#2bb3c0', '#e8384f', '#ffb000', '#4a7bd8', '#8a5cf0', '#
 export const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O: too easy to misread
 export const DEVICE_RULES = ['mixed', 'phones', 'pc'];
 export const MODES = ['basic', 'balloon', 'oil', 'powers']; // balloon: aimed water balloons that knock the hit kart sideways; oil: drop slicks that take away grip
+export const GAMES = ['kart', 'bumpy']; // which game a room plays: Gravity Karts races or Bumpy Karts sumo
+// Bumpy Karts room options (the same five as the solo menu); anything else falls back to the first value
+export const BUMPY_OPTS = { size: ['medium', 'small', 'large'], shrink: [true, false], rounds: [2, 1, 3], floor: ['normal', 'icy'], difficulty: ['normal', 'easy', 'hard'] };
+export const cleanBumpy = (o = {}, base = {}) => Object.fromEntries(Object.entries(BUMPY_OPTS).map(([k, ok]) => [k, ok.includes(o?.[k]) ? o[k] : ok.includes(base[k]) ? base[k] : ok[0]]));
+// Bumpy Karts input: [tick, throttle, steer, dash]
+export const packSumoIn = (tick, i) => [tick, Math.round((i.throttle || 0) * 100) / 100, Math.round((i.steer || 0) * 100) / 100, i.dash ? 1 : 0];
+export function unpackSumoIn(a) {
+  if (!Array.isArray(a) || !Number.isInteger(a[0]) || a[0] < 0 || !Number.isFinite(a[1]) || !Number.isFinite(a[2])) return null;
+  return { tick: a[0], input: { throttle: unit(a[1], -1), steer: unit(a[2], -1), dash: a[3] === 1 } };
+}
 export const AIM_MAX = 0.6; // radians either side of straight ahead that a balloon can be aimed
 
 export const TICK_HZ = 120;       // server simulation and input sampling

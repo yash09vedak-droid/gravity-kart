@@ -260,7 +260,7 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
   <button class="btn back" id="bumpBack" type="button">← Home</button>
   <h1>Bumpy Karts<span>Bumper sumo</span></h1>
   <div class="kerb"></div>
-  <p class="sub">Shove the other bumper cars off the ring. The last car in wins the round. Solo against bots for now.</p>
+  <p class="sub">Shove the other bumper cars off the ring. The last car in wins the round. Play solo against bots, or with friends in a room.</p>
   <div class="row"><span class="lbl">Arena size</span>
     <div class="seg" data-k="bSize"><button data-v="small">Small: chaos</button><button data-v="medium">Medium</button><button data-v="large">Large: room to plan</button></div></div>
   <div class="row"><span class="lbl">Shrinking ring (starts shrinking after 20 s)</span>
@@ -273,6 +273,7 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
     <div class="seg" data-k="bDiff"><button data-v="easy">Easy</button><button data-v="normal">Normal</button><button data-v="hard">Hard</button></div></div>
   <div class="row"><span class="lbl">Bots: <b id="bBotN">5</b></span><input id="bBotR" type="range" min="1" max="7" step="1"></div>
   <button class="btn go" id="bPlay">Play Bumpy Karts</button>
+  <button class="btn" id="bOnline">Play with friends</button>
   <ul class="keys"><li><b>W / S</b> drive and reverse · <b>A / D</b> steer · <b>Space</b> dash (hits twice as hard)</li><li>Phones: Drive, Reverse, ◀ ▶ and Dash buttons · <b>Esc</b> leaves</li></ul>
 </div>
 <div id="menu" class="panel" style="display:none">
@@ -309,7 +310,7 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
 </div>
 
 <div id="lobby" class="panel">
-  <h1 style="font-size:30px">Race with friends</h1>
+  <h1 style="font-size:30px" id="lTitle">Race with friends</h1>
   <div class="kerb"></div>
   <div class="row"><label class="lbl" for="lName">Your name</label><input type="text" id="lName" maxlength="12" placeholder="Racer" autocomplete="off"></div>
   <div class="row"><span class="lbl">Kart colour</span><div id="lColors"></div></div>
@@ -328,9 +329,24 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
     <div class="row"><span class="lbl" id="lCount"></span><ul id="lList"></ul></div>
     <div class="row"><span class="lbl">Room chat</span><div id="lChat" aria-live="polite"></div>
       <form id="lChatF" class="chatf"><input type="text" id="lChatIn" placeholder="Say something to the room" autocomplete="off" aria-label="Chat message"><button class="btn" type="submit">Send</button></form></div>
+    <div class="row"><span class="lbl">Game</span>
+      <div class="seg" id="lGame"><button data-game="kart">Gravity Karts</button><button data-game="bumpy">Bumpy Karts</button></div></div>
     <div class="row"><label class="lbl" for="lBots">Bots: <b id="lBotN">5</b></label><input id="lBots" type="range" min="0" max="7" step="1"></div>
     <div class="row"><span class="lbl">Devices allowed</span>
       <div class="seg" id="lRule"><button data-rule="mixed">Mixed</button><button data-rule="phones">Phones only</button><button data-rule="pc">PC only</button></div></div>
+    <div id="lBumpOpts">
+      <div class="row"><span class="lbl">Arena size</span>
+        <div class="seg" data-b="size"><button data-v="small">Small: chaos</button><button data-v="medium">Medium</button><button data-v="large">Large</button></div></div>
+      <div class="row"><span class="lbl">Shrinking ring</span>
+        <div class="seg" data-b="shrink"><button data-v="true">On</button><button data-v="false">Off</button></div></div>
+      <div class="row"><span class="lbl">Rounds to win the match</span>
+        <div class="seg" data-b="rounds"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button></div></div>
+      <div class="row"><span class="lbl">Floor</span>
+        <div class="seg" data-b="floor"><button data-v="normal">Normal grip</button><button data-v="icy">Icy</button></div></div>
+      <div class="row"><span class="lbl">Bot difficulty</span>
+        <div class="seg" data-b="difficulty"><button data-v="easy">Easy</button><button data-v="normal">Normal</button><button data-v="hard">Hard</button></div></div>
+    </div>
+    <div id="lKartOpts">
     <div class="row"><label class="lbl" for="lBoost">Boosts per racer: <b id="lBoostN">0</b> (0 = off)</label><input id="lBoost" type="range" min="0" max="10" step="1"></div>
     <div class="row"><span class="lbl">Track</span>
       <div class="seg" id="lTrack"><button data-track="0">Hillside</button><button data-track="1">Long Haul</button><button data-track="2">Razor</button><button data-track="3">Straight Drop</button><button data-track="4">Slalom</button><button data-track="5">Hillside 3x</button></div>
@@ -341,7 +357,8 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
     <div class="row"><span class="lbl">Race mode</span>
       <div class="seg" id="lMode"><button data-mode="basic">Basic</button><button data-mode="balloon">Water balloons 💦</button><button data-mode="oil">Oil slicks 🛢</button><button data-mode="powers">Power-ups 🎁</button></div></div>
     <div class="row" id="lOilRow"><label class="lbl" for="lOil">Oil pouches per racer: <b id="lOilN">3</b></label><input id="lOil" type="range" min="1" max="10" step="1"></div>
-    <p class="note" id="lHostNote">Only the host can change bots, devices, boosts, track and mode.</p>
+    </div>
+    <p class="note" id="lHostNote">Only the host can change the game and its settings.</p>
     <button class="btn go" id="lStart">Start race</button>
     <button class="btn go" id="lReady">I'm ready</button>
     <button class="btn" id="lLeave">Leave room</button>

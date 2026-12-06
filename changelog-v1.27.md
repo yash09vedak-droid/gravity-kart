@@ -27,3 +27,8 @@
 
 ## Files
 `shared/powers.js` (new), `shared/balloons.js` (bounce, `flyBalloons`, `foldD`, shield block), `shared/protocol.js` (`MODES` + powers), `server/race.js`, `client/net.js`, `client/game.js`, `client/index.html`, `tests/powers.mjs` (new, 9 tests), `package.json` (1.27.0).
+
+# v1.27.1: Q to use powers, five rows of boxes
+
+- **Q uses your power** in power-ups mode (E and the 🎁 button still work too). Boost moves to **X** in this mode only; elsewhere Q still boosts. The HUD box says "press Q", and the menu's key list now names the online-mode keys.
+- **Five rows of boxes per race**, spread evenly from about 90 m after the start to 120 m before the finish, on every track and length (10× tracks too). Before, there was a row every 170 m.

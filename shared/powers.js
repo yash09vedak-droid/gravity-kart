@@ -15,7 +15,7 @@ export const POWERS = [
   { id: 'tailwind', icon: '💨', name: 'Tailwind', tip: 'a burst of speed' },
   { id: 'shield', icon: '🛡', name: 'Shield', tip: 'blocks the next hit' },
 ];
-export const PAD_EVERY = 170, PAD_FIRST = 90, PAD_RESPAWN = 5; // a row of pads every 170 m; a taken pad comes back after 5 s
+export const PAD_ROWS = 5, PAD_FIRST = 90, PAD_LAST = 120, PAD_RESPAWN = 5; // five rows of pads spread over the whole track (any length); a taken pad comes back after 5 s
 const PAD_S = 1.6, PAD_D = 1.3;                  // how close counts as driving over a pad
 export const SHIELD_TIME = 12, SHOCK_R = 9, SHOCK_SIDE = 5; // shield lasts 12 s; shockwave reaches 9 m along and 5 m across
 export const ZAP_ARM = 0.8, ZAP_LIFE = 5, ZAP_R = 1.6;     // a zap dome arms after 0.8 s, lasts 5 s, hits within 1.6 m
@@ -25,8 +25,9 @@ const alive = (k) => !k.finished && !(k.fallen > 0) && !(k.ghost > 0);
 // The pads: the same on the server and every client (seeded by the track), so only which are taken goes over the network.
 export function makePads(tr) {
   const fin = finishS(tr), w = tr.halfW || HALF_W, rng = makeRng(Math.round(tr.len)), lanes = w < 3 ? [-0.45, 0.45] : [-0.6, 0, 0.6], pads = [];
-  for (let s = PAD_FIRST; s < fin - 60; s += PAD_EVERY) {
-    const kinds = POWERS.map((_, i) => i).sort(() => rng() - 0.5); // a different mix each row: pick your lane for the power you want
+  const span = Math.max(0, fin - PAD_LAST - PAD_FIRST);
+  for (let r = 0; r < PAD_ROWS; r++) {
+    const s = PAD_FIRST + (span * r) / (PAD_ROWS - 1), kinds = POWERS.map((_, i) => i).sort(() => rng() - 0.5); // a different mix each row: pick your lane for the power you want
     lanes.forEach((f, i) => pads.push({ id: pads.length, s, d: f * w, kind: kinds[i], t: 0 }));
   }
   return pads;

@@ -28,7 +28,9 @@ test('a bouncing balloon hits a kart that gets in its way', () => {
 });
 test('pads: rows across the road, the same on every machine, inside the road', () => {
   const tr = trackFor(0), a = makePads(tr), b = makePads(trackFor(0));
-  assert.deepEqual(a, b); assert.ok(a.length >= 15); assert.ok(a.every((p) => Math.abs(p.d) < tr.halfW && p.kind >= 0 && p.kind < POWERS.length));
+  assert.deepEqual(a, b); assert.equal(a.length, 15, 'five rows of three');
+  const rows = [...new Set(a.map((p) => p.s))]; assert.equal(rows.length, 5); assert.ok(rows[4] - rows[0] > finishS(tr) * 0.75, 'spread over the whole track');
+  assert.equal(new Set(makePads(trackFor(0, { length: 10 })).map((p) => p.s)).size, 5, 'five rows on a 10x track too'); assert.ok(a.every((p) => Math.abs(p.d) < tr.halfW && p.kind >= 0 && p.kind < POWERS.length));
 });
 function setup(n = 2) { const tr = trackFor(3), race = createRace(tr, T, 0, { humans: n, seed: 2 }); race.time = 5; race.started = true; startPowers(race, tr); return { tr, race, K: race.karts }; }
 const press = (id, aim = 0) => new Map([[id, { throw: 1, aim }]]);

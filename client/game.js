@@ -646,7 +646,9 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyC') toggleView();
   if (/^Digit[1-6]$/.test(e.code) && (state === 'online' || state === 'race') && !e.repeat) sendEmote(+e.code.slice(5) - 1);
   if ((e.code === 'KeyE' || e.code === 'KeyF') && state === 'online') thrLatch = true; // throw a water balloon (balloon mode)
-  if ((e.code === 'KeyQ' || e.code === 'KeyX') && state === 'online') bstLatch = true; // boost
+  const pwrMode = state === 'online' && online?.mode === 'powers';
+  if (e.code === 'KeyQ' && pwrMode) thrLatch = true; // power-ups: Q uses the power you hold
+  else if ((e.code === 'KeyQ' || e.code === 'KeyX') && state === 'online') bstLatch = true; // boost (X in power-ups mode)
   if (e.code === 'KeyP') { netOn = !netOn; showNet(); }
   if (e.code === 'KeyO' && netOn && online) { S.others = online.others = online.others === 'ahead' ? 'behind' : 'ahead'; save(); netT = 0; } // compare how other karts are drawn
   if (state === 'online') AU.init(); // a guest's first key press may be what unlocks sound
@@ -702,9 +704,10 @@ function readInput() {
   } else { padPrevThrow = padPrevBoost = 0; }
   input.steer = st; input.brake = br; input.tuck = tk; const padLive = !!(pd && performance.now() - padAt < PAD_STALE_MS);
   input.assist = S.assist === 'on' && !padLive; input.analog = padLive || (tilt.on && S.tilt === 'on');
-  input.throw = keys.KeyE || keys.KeyF || thrLatch ? 1 : 0; thrLatch = false;
+  const pwrQ = online?.mode === 'powers'; // in power-ups mode Q is the power key, not boost
+  input.throw = keys.KeyE || keys.KeyF || (pwrQ && keys.KeyQ) || thrLatch ? 1 : 0; thrLatch = false;
   input.aim = online && online.mode === 'balloon' && mouseAim ? aimX * AIM_MAX : 0; // touch and keyboard-only: straight ahead
-  input.boost = keys.KeyQ || keys.KeyX || bstLatch || bo ? 1 : 0; bstLatch = false;
+  input.boost = (keys.KeyQ && !pwrQ) || keys.KeyX || bstLatch || bo ? 1 : 0; bstLatch = false;
 }
 
 // ---------- audio ----------
@@ -926,7 +929,7 @@ function updHud() {
   $('balT').textContent = p.tip > 0.6 ? 'Easing off or you fall!' : Math.abs(p.steer) > 1.02 ? 'Forcing the turn: losing speed' : 'Balance';
   race.karts.forEach((k) => { if (k.falls > (k._shownFalls || 0)) { k._shownFalls = k.falls; toast(k === player ? 'You fell! Respawning…' : `Bot ${k.id + 1} fell`, k === player); } });
   $('rush').style.opacity = Math.max(0, Math.min(0.9, (w.v - 14) / 16), boostFx * 0.6);
-  if (online && online.boostMax > 0) { const el = $('bst'); el.classList.toggle('on', p.boostT > 0); el.textContent = p.boostT > 0 ? '🔥 BOOST!' : `🔥 Boosts: ${p.boosts} (Q / button)`; }
+  if (online && online.boostMax > 0) { const el = $('bst'); el.classList.toggle('on', p.boostT > 0); el.textContent = p.boostT > 0 ? '🔥 BOOST!' : `🔥 Boosts: ${p.boosts} (${online.mode === 'powers' ? 'X' : 'Q'} / button)`; }
   const cd = $('cd');
   if (race.time < 0) { cd.style.display = 'flex'; cd.textContent = Math.ceil(-race.time); cd.classList.toggle('talk', race.time < -3); if (tilt.on) tilt.calibrate(); if (pad && pad.status === 'paired' && performance.now() - padCalAt > 200) { padCalAt = performance.now(); pad.send({ cal: 1 }); } } // hold the phone how you like during the countdown: that is straight
   else if (race.time < 0.8) { cd.style.display = 'flex'; cd.textContent = 'GO!'; }
@@ -1325,7 +1328,7 @@ function updBalloons() {
   const p = player, el = $('bln');
   if (online.mode === 'powers') {
     const P = POWERS[p.power]; el.classList.toggle('dazed', p.daze > 0 || p.oil > 0);
-    el.textContent = p.daze > 0 ? '💫 Hit! Steering wobbly' : p.oil > 0 ? '🛢 On oil! No grip' : P ? `${P.icon} ${P.name}: ${P.tip} (E / button)` : '🎁 Drive over a box to grab a power';
+    el.textContent = p.daze > 0 ? '💫 Hit! Steering wobbly' : p.oil > 0 ? '🛢 On oil! No grip' : P ? `${P.icon} ${P.name}: ${P.tip} (press Q / 🎁 button)` : '🎁 Drive over a box to grab a power';
     $('tH').textContent = P ? P.icon : '🎁'; $('tH').style.opacity = P ? 1 : 0.45;
     return;
   }

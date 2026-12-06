@@ -3,7 +3,7 @@ import { trackFor, createRace, stepRace, standings, packKart } from '../shared/c
 import { startBalloons, stepBalloons } from '../shared/balloons.js';
 import { startOil, stepOil } from '../shared/oil.js';
 import { computeAwards } from '../shared/awards.js';
-import { COLORS, S2C, TICK_HZ, SNAP_EVERY, COUNTDOWN_MS, START_LEAD_MS, msg, clockNow, unpackInput } from '../shared/protocol.js';
+import { COLORS, EMOTES, EMOTE_GAP, S2C, TICK_HZ, SNAP_EVERY, COUNTDOWN_MS, START_LEAD_MS, msg, clockNow, unpackInput } from '../shared/protocol.js';
 
 export const QUEUE_MAX = 6;         // inputs waiting per player; older ones are dropped to catch up
 export const RESULTS_AFTER = 10;    // race seconds after the first human finishes
@@ -77,6 +77,14 @@ export class RaceRun {
       || (this.firstHuman !== null && race.time - this.firstHuman >= RESULTS_AFTER * tl);
     if (over || race.tick % SNAP_EVERY === 0) this.snapshot();
     if (over) this.finish();
+  }
+  // A preset emote from a player in this race, shown to everybody (including them); at most one per EMOTE_GAP seconds
+  emote(client, e) {
+    const seat = this.seats.find((x) => x.client === client && !x.gone);
+    if (!seat || !Number.isInteger(e) || e < 0 || e >= EMOTES.length) return;
+    if (seat.emoteAt !== undefined && this.race.tick - seat.emoteAt < EMOTE_GAP * TICK_HZ) return;
+    seat.emoteAt = this.race.tick;
+    this.send(S2C.EV, { type: 'emote', id: seat.kart, e });
   }
   snapshot() {
     const k = this.race.karts.map(packKart);

@@ -26,7 +26,10 @@ export function unpackInput(a, assist) {
   return { tick: a[0], input: { steer: unit(a[1], -1), brake: unit(a[2], 0), tuck: a[3] ? 1 : 0, throw: a[4] ? 1 : 0, boost: a[5] ? 1 : 0, aim: Number.isFinite(a[6]) ? Math.max(-AIM_MAX, Math.min(AIM_MAX, a[6])) : 0, assist: !!assist } };
 }
 
-export const C2S = { HELLO: 'hello', CREATE: 'create', JOIN: 'join', LEAVE: 'leave', READY: 'ready', SETTINGS: 'settings', START: 'start', INPUT: 'input', PING: 'ping' };
+// Teasing emotes: a fixed set, no free text (rooms are friends only, and nothing can be typed at anyone)
+export const EMOTES = ['😜', '😂', '😎', '🐢', '👋', '😴'];
+export const EMOTE_GAP = 1.5; // seconds between emotes from one player
+export const C2S = { HELLO: 'hello', CREATE: 'create', JOIN: 'join', LEAVE: 'leave', READY: 'ready', SETTINGS: 'settings', START: 'start', INPUT: 'input', PING: 'ping', EMOTE: 'emote' };
 export const S2C = { WELCOME: 'welcome', LOBBY: 'lobby', NOTICE: 'notice', ERR: 'err', PONG: 'pong', START: 'start', SNAP: 'snap', EV: 'ev', RESULTS: 'results' };
 
 export const msg = (t, data = {}) => JSON.stringify({ ...data, t });

@@ -92,7 +92,7 @@ export const GO_TICK = (() => { let n = 0; for (let t = -COUNTDOWN_MS / 1000; t 
 const HISTORY_MAX = 180;     // 1.5 s without an answer: stop running ahead and wait
 const SMOOTH_TAU = 0.045;    // seconds; a correction is 96% gone after 150 ms
 export const SNAP_OVER = 3;  // metres; a bigger error jumps straight to the server's answer
-const DRAWN = ['v', 'steer', 'brake', 'tuck', 'assist', 'tip', 'fallen', 'fallSide', 'ghost', 'slip', 'yaw', 'sliding', 'wallHit', 'balloon', 'daze', 'boosts', 'boostT', 'oil', 'oils', 'h', 'vy']; // what gets copied onto the drawn kart
+const DRAWN = ['v', 'steer', 'brake', 'tuck', 'assist', 'tip', 'fallen', 'fallSide', 'ghost', 'slip', 'yaw', 'sliding', 'wallHit', 'balloon', 'daze', 'boosts', 'boostT', 'oil', 'oils', 'h', 'vy', 'out']; // what gets copied onto the drawn kart
 
 // Runs your kart from your own inputs at once. Each snapshot restarts it from the server's version
 // and replays the inputs the server has not used yet.
@@ -233,7 +233,7 @@ export class OnlineRace {
     this.mode = start.mode === 'balloon' || start.mode === 'oil' ? start.mode : 'basic';
     this.oilMax = start.oils | 0; this.slicks = []; // oil mode: pouches each racer started with; slicks on the road
     this.boostMax = start.boosts | 0; this.bst = 0; // boosts each racer started with; ticks left of a boost press
-    this.balloons = []; this.events = []; this.thr = 0; // balloons in the air, throw and hit events for the screen, ticks left of a throw press
+    this.balloons = []; this.events = []; this.emotes = []; this.thr = 0; // balloons in the air, throw and hit events for the screen, ticks left of a throw press
     this.lead = 0; this.arrivals = [];
     this.finishTimes = new Map();
     this.tick = 0; this.acc = 0; this.recent = []; this.ack = -1;
@@ -248,11 +248,13 @@ export class OnlineRace {
       this.pendingSnap = m; // the others are repositioned once per frame, from the newest snapshot
       this.arrivals.push(now); while (this.arrivals[0] < now - 1000) this.arrivals.shift();
     }
+    else if (m.t === S2C.EV && m.type === 'emote') { this.emotes.push(m); if (this.emotes.length > 12) this.emotes.shift(); }
     else if (m.t === S2C.EV && m.type === 'finish') this.finishTimes.set(m.id, m.time);
     else if (m.t === S2C.EV && (m.type === 'throw' || m.type === 'hit' || m.type === 'drop' || m.type === 'oiled')) { this.events.push(m); if (this.events.length > 20) this.events.shift(); }
     else if (m.t === S2C.RESULTS) { this.results = m.rows; this.awards = m.awards || []; this.league = m.league || null; }
   }
   // One input per 120 Hz tick, sent every second tick together with the one before
+  sendEmote(e) { this.link.send(C2S.EMOTE, { e }); }
   sendInputs(dt, input) {
     const h = 1 / TICK_HZ;
     // A press lasts for every tick of this frame plus a few more: a slow device sends many ticks at once, and the server

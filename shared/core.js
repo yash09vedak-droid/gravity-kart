@@ -14,6 +14,8 @@ export const TIP_G = 1.35;      // lateral g (plus banking) the rider can hold b
 export const FALL_TIME = 1.6, GHOST_TIME = 5;
 export const BOOST_TIME = 1.4, BOOST_ACCEL = 5; // a short push: about +7 m/s on top of what gravity gives
 export const DAZE_TIME = 2.5; // seconds of wobbly steering after a water balloon hit
+export const WALL_TOP = 0.55;  // barrier height: a kart flying higher than this goes over the wall, not into it
+export const OFF_TIME = 2.6;   // seconds lost when a kart lands outside the road and is put back on it
 export const AIR_H = 0.05;     // metres above the road at which a kart counts as airborne (no grip, no brake)
 export const OIL_GRIP = 0.15;   // fraction of grip left while a kart is on an oil slick (oil mode)
 export const LAND_HARD = 3;    // m/s of downward impact on landing before it costs speed
@@ -104,9 +106,17 @@ export function buildTrack(id = 0, { jumps = false, halfW = HALF_W, lanes = 0, l
   const bankRaw = new Float32Array(n);
   for (let i = 0; i < n; i++) bankRaw[i] = Math.max(-0.3, Math.min(0.3, kap[i] * 7));
   const bank = smooth(bankRaw, 10);
+  // Long tracks (5x, 10x): a kart ends up drag-limited, and its top speed follows the slope, so every shallow patch would
+  // slow it by several m/s until the road steepens again. Pull the slope toward its average and keep a floor under it.
+  let mean = 0, cnt = 0; const copy = lenBase / length;
+  for (let s = 60; s < copy; s += 4) { mean += Math.max(def.minGrade, def.grade(s)); cnt++; }
+  mean /= Math.max(1, cnt);
+  const K = def.longK ?? 0.3, FLOOR = def.longFloor ?? 0.06;
   for (let i = 0; i < n; i++) {
     const s = i * DS;
-    grade[i] = s > lenBase ? 0.03 : Math.max(def.minGrade, def.grade(s)); // run-off: nearly flat
+    let g = Math.max(def.minGrade, def.grade(s));
+    if (length > 1 && s > 60) g = Math.max(FLOOR, mean + (g - mean) * K);
+    grade[i] = s > lenBase ? 0.03 : g; // run-off: nearly flat
   }
   grade = smooth(grade, def.smooth);
   if (jumps) grade = smooth(grade, 4); // race tracks: no sudden changes of slope (jumps are added after, on purpose)
@@ -148,7 +158,7 @@ export function makeRng(seed) {
 
 export function makeKart(id, s, d, isBot, skill, rng = Math.random) {
   return { id, s, d, psi: 0, v: 0, steer: 0, brake: 0, tuck: 0, isBot, skill, assist: false, rng, overtakes: 0, ahead: new Map(),
-    offset: (rng() - 0.5) * 1.4, slip: 0, sliding: 0, wallHit: 0, bump: 0, tip: 0, fallen: 0, fallSide: 1, ghost: 0, falls: 0, latG: 0, maxAir: 0, airTime: 0, scrapeT: 0,
+    offset: (rng() - 0.5) * 1.4, slip: 0, sliding: 0, wallHit: 0, bump: 0, tip: 0, fallen: 0, fallSide: 1, ghost: 0, falls: 0, latG: 0, maxAir: 0, airTime: 0, scrapeT: 0, over: false, out: 0,
     finished: false, finishTime: 0, yaw: 0, maxV: 0, balloon: 0, reload: 0, daze: 0, boosts: 0, boostT: 0, boostHeld: 0, h: 0, vy: 0, oil: 0, oils: 0 };
 }
 
@@ -221,11 +231,18 @@ export function stepKart(k, tr, tune, dt, o) {
   if (tr.ramps && tr.ramps.length) rideRamps(k, tr, sdot, vRoad);
   const fin = finishS(tr);
   if (tr.ramps?.length && k.s > fin + 3) { // past the line the barriers stop: the landing area is open
+    k.over = false;
     if (Math.abs(k.d) > LAND_W) { k.d = Math.sign(k.d) * LAND_W; k.v *= 0.5; k.psi = 0; }
   } else {
     // lanes mode: each kart has its own lane walls; otherwise the road's
     const lane = k.laneC != null && k.s < fin, c = lane ? k.laneC : 0, wl = (lane ? k.laneW / 2 : tr.halfW || HALF_W) - 0.55;
-    if (Math.abs(k.d - c) > wl) wallHit(k, c, wl);
+    if (Math.abs(k.d - c) > wl) {
+      // Past the barrier. A kart that left the ground high enough goes over it (no invisible wall) and keeps flying on its
+      // heading; when it comes down outside the road it has left the track. In lane mode the dividers always hold.
+      if (k.over) { if (k.h <= AIR_H) offTrack(k); }
+      else if (!lane && k.h > WALL_TOP) k.over = true;
+      else wallHit(k, c, wl);
+    } else k.over = false;
   }
   if (k.s > tr.len - 1) { k.s = tr.len - 1; k.v = 0; }
   if (k.v > k.maxV) k.maxV = k.v;
@@ -247,6 +264,8 @@ function rideRamps(k, tr, sdot, vRoad) {
     return;
   }
 }
+// Landed outside the road: the kart tumbles, then is put back on the road where it left it (tickStatus does the putting back)
+function offTrack(k) { k.over = false; k.fallen = OFF_TIME; k.fallSide = Math.sign(k.d) || 1; k.falls++; k.tip = 0; k.out = 1; }
 // Against a wall (road edge or lane divider) at centre c, half-width wl: scrape, lose speed, bounce off
 function wallHit(k, c, wl) {
   const side = Math.sign(k.d - c); k.d = c + side * wl;
@@ -278,8 +297,18 @@ export function botControl(k, tr, tune, o, o2, dt = 0) {
   }
   // in a lane off the centre line a bend is tighter (inside) or wider (outside) than the centre line
   const inLane = k.laneC != null && k.s < finishS(tr), bend = (kap) => (inLane ? kap / Math.max(0.3, 1 - kap * k.laneC) : kap);
-  const psiDes = Math.atan2(target - k.d, look);
-  const yawDes = bend(o.kap) * k.v + (psiDes - k.psi) * 2.5;
+  // A kart in the air cannot steer and flies straight while the road may bend away beneath it. So a bot takes a jump in the middle
+  // of the road, aimed a little against the bend, so that it lands about where it started instead of flying off the side.
+  let psiAim = null, zone = false;
+  if (tr.jumps && !(k.laneC != null && k.s < finishS(tr))) for (const j of tr.jumps) if (k.s > j - 70 && k.s < j + 12) { // (lane dividers hold in the air, so lanes mode keeps its old line)
+    zone = true;
+    const kj = tr.kap[Math.min(tr.n - 1, Math.round(j / DS) + 8)], F = Math.max(10, k.v * 0.9); // F: about how far the flight is
+    target = (k.laneC != null && k.s < finishS(tr) ? k.laneC : 0) - kj * F * F / 12;
+    if (k.s > j - 28) psiAim = kj * F / 2;
+    break;
+  }
+  const psiDes = psiAim !== null ? psiAim : Math.atan2(target - k.d, zone ? look * 0.4 : look);
+  const yawDes = bend(o.kap) * k.v + (psiDes - k.psi) * (zone ? 4 : 2.5);
   const v = Math.max(k.v, 1);
   const lim = aLatMax(o, tune, Math.sign(yawDes) || 1);
   const sGeo = Math.atan(yawDes * 1.15 / v) / 0.5, sGrip = yawDes * v / (lim * STEER_OVER);
@@ -354,7 +383,7 @@ function tickStatus(k, dt, tr) {
   if (k.daze > 0) k.daze = Math.max(0, k.daze - dt);
   if (k.boostT > 0) k.boostT = Math.max(0, k.boostT - dt);
   if (k.oil > 0) k.oil = Math.max(0, k.oil - dt);
-  if (!(k.fallen > 0)) return false;
+  if (!(k.fallen > 0)) { k.out = 0; return false; }
   k.fallen -= dt; k.v *= Math.exp(-dt * 3); k.steer = 0; k.brake = 0; k.tuck = 0; k.h = 0; k.vy = 0;
   if (k.fallen <= 0) { k.fallen = 0; k.psi = 0; k.v = 2; k.ghost = GHOST_TIME; const c = k.laneC ?? 0, m = k.laneC != null ? k.laneW / 2 - 0.6 : Math.min(2.8, (tr?.halfW || HALF_W) - 0.9); k.d = Math.max(c - m, Math.min(c + m, k.d)); }
   return true;
@@ -452,13 +481,13 @@ export function standings(race) {
 const r2 = (x) => Math.round(x * 100) / 100, r3 = (x) => Math.round(x * 1000) / 1000;
 
 export function packKart(k) {
-  const flags = (k.tuck ? 1 : 0) | (k.finished ? 2 : 0) | (k.fallSide > 0 ? 4 : 0) | (k.assist ? 8 : 0) | (k.balloon ? 16 : 0) | (k.boostHeld ? 32 : 0);
+  const flags = (k.tuck ? 1 : 0) | (k.finished ? 2 : 0) | (k.fallSide > 0 ? 4 : 0) | (k.assist ? 8 : 0) | (k.balloon ? 16 : 0) | (k.boostHeld ? 32 : 0) | (k.out ? 64 : 0);
   return [k.id, r2(k.s), r2(k.d), r3(k.psi), r2(k.v), r3(k.steer), r2(k.brake), r3(k.tip), r3(k.fallen), r2(k.ghost), r3(k.slip), r3(k.yaw), flags, r2(k.daze), k.boosts, r2(k.boostT), r2(k.h), r2(k.vy), r2(k.oil), k.oils];
 }
 
 export function unpackKart(a, k) {
   const [id, s, d, psi, v, steer, brake, tip, fallen, ghost, slip, yaw, flags, daze = 0, boosts = 0, boostT = 0, h = 0, vy = 0, oil = 0, oils = 0] = a;
   Object.assign(k, { id, s, d, psi, v, steer, brake, tip, fallen, ghost, slip, yaw, daze, boosts, boostT, h, vy, oil, oils, boostHeld: flags & 32 ? 1 : 0,
-    tuck: flags & 1 ? 1 : 0, finished: !!(flags & 2), fallSide: flags & 4 ? 1 : -1, assist: !!(flags & 8), balloon: flags & 16 ? 1 : 0 });
+    tuck: flags & 1 ? 1 : 0, finished: !!(flags & 2), fallSide: flags & 4 ? 1 : -1, assist: !!(flags & 8), balloon: flags & 16 ? 1 : 0, out: flags & 64 ? 1 : 0 });
   return k;
 }

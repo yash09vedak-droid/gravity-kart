@@ -58,6 +58,11 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
 #lMsg.good{color:#7CFC5A}
 #lMsg:empty{display:none}
 #hud{position:fixed;inset:0;pointer-events:none;z-index:3;display:none}
+#emoBar{position:absolute;left:max(8px,env(safe-area-inset-left));top:34%;display:flex;flex-direction:column;gap:6px;pointer-events:auto}
+#emoBar button{position:relative;width:42px;height:42px;border-radius:50%;border:1px solid #fff4;background:rgba(10,14,18,.55);font-size:22px;line-height:1;padding:0;color:#fff;touch-action:manipulation}
+#emoBar button:active{transform:scale(.9);background:rgba(245,196,0,.6)}
+#emoBar small{position:absolute;right:-2px;bottom:-2px;font:700 10px Barlow,sans-serif;background:#000a;border-radius:6px;padding:0 3px}
+@media (pointer:coarse){#emoBar small{display:none}#emoBar button{width:38px;height:38px;font-size:20px}}
 .hbox{position:absolute;background:var(--glass);border-radius:12px;padding:8px 14px}
 #hpos{left:max(12px,env(safe-area-inset-left));top:12px;font:400 30px/1 Bungee,sans-serif;color:var(--y)}
 #hpos small{font:600 14px Barlow,sans-serif;color:#fff;display:block;margin-top:4px}
@@ -247,6 +252,7 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
   <canvas id="mini" width="260" height="260"></canvas>
   <div id="bal"><div class="tags"><span id="balT">Balance</span></div><div class="bar"><div class="fill" id="balF"></div></div></div>
   <div id="toasts"></div>
+  <div id="emoBar" aria-label="Emotes (keys 1 to 6)"></div>
   <div id="mom"><div class="tags"><span>Momentum</span><span id="slip">Slipstream</span></div><div class="bar"><div class="fill" id="momF"></div></div></div>
 </div>
 <div id="cd"></div>

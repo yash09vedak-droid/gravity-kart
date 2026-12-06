@@ -91,6 +91,7 @@ export class Room {
     this.race.begin();
     return null;
   }
+  emote(client, m) { this.race?.emote(client, m.e); return null; }
   input(client, m) { this.race?.input(client, m); return null; } // late inputs after the finish are ignored
   // Points by finishing place among all racers (bots take places but are not in the table); only finishers score.
   scoreLeague(rows) {

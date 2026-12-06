@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { HALF_W, FINISH_PAD, FALL_TIME, TUNE_DEFAULT, LANE_W, LAND_W, RAMP_L, RAMP_H, RAMP_AT, finishS, laneStarts, trackFor, sample, worldPos, createRace, stepRace, standings } from '../shared/core.js';
+import { HALF_W, FINISH_PAD, FALL_TIME, OFF_TIME, TUNE_DEFAULT, LANE_W, LAND_W, RAMP_L, RAMP_H, RAMP_AT, finishS, laneStarts, trackFor, sample, worldPos, createRace, stepRace, standings } from '../shared/core.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { COLORS, AIM_MAX } from '../shared/protocol.js';
+import { COLORS, AIM_MAX, EMOTES, EMOTE_GAP } from '../shared/protocol.js';
 import { BALLOON_SPEED } from '../shared/balloons.js';
 import { computeAwards } from '../shared/awards.js';
 import { TRACKS } from '../shared/tracks.js';
@@ -65,6 +65,23 @@ const skyGroup = new THREE.Group(); scene.add(skyGroup);
 const cloudTex = tex(256, 128, (g, w, h) => { for (let i = 0; i < 16; i++) { const x = 50 + Math.random() * 156, y = 46 + Math.random() * 30, r = 22 + Math.random() * 26, gr = g.createRadialGradient(x, y, 2, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,.95)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); } });
 const clouds = []; for (let i = 0; i < 14; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTex, transparent: true, depthWrite: false, fog: false, opacity: 0.9 })); const a = Math.random() * 6.283, d = 250 + Math.random() * 450; sp.position.set(Math.cos(a) * d, 120 + Math.random() * 140, Math.sin(a) * d); const w = 160 + Math.random() * 200; sp.scale.set(w, w * 0.45, 1); skyGroup.add(sp); clouds.push(sp); }
 function updSky(dt) { skyGroup.position.copy(camera.position); for (const c of clouds) { c.position.x += dt * 3; if (c.position.x > 700) c.position.x = -700; } } // the whole sky follows the camera; clouds drift
+// Reflections for the glossy kart materials (Medium and High): a small environment map made once from the sky itself
+let envTex = null;
+function setEnv() {
+  const on = S.quality !== 'low';
+  if (on && !envTex) {
+    const es = new THREE.Scene(), dome = skyGroup.children[0];
+    es.add(new THREE.Mesh(dome.geometry, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+    const sunM = new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff0cc').multiplyScalar(14) }), sd = new THREE.Mesh(new THREE.SphereGeometry(60, 12, 8), sunM); sd.position.copy(sun.position).normalize().multiplyScalar(780); es.add(sd);
+    const gnd = new THREE.Mesh(new THREE.CircleGeometry(900, 16), new THREE.MeshBasicMaterial({ color: '#7d775f' })); gnd.rotation.x = -Math.PI / 2; gnd.position.y = -30; es.add(gnd);
+    const pm = new THREE.PMREMGenerator(renderer); envTex = pm.fromScene(es, 0.04).texture; pm.dispose(); sunM.dispose(); gnd.material.dispose(); sd.geometry.dispose();
+  }
+  scene.environment = on ? envTex : null;
+  for (const m of [glossHi, metalHi, visorHi]) m.needsUpdate = true;
+}
+// A warm glow round the sun
+{ const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 2, 64, 64, 62); gr.addColorStop(0, 'rgba(255,244,214,1)'); gr.addColorStop(0.18, 'rgba(255,226,170,.7)'); gr.addColorStop(1, 'rgba(255,200,120,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, opacity: 0.85 })); glow.position.copy(sun.position).normalize().multiplyScalar(800); glow.scale.set(420, 420, 1); glow.renderOrder = -2; skyGroup.add(glow); }
 // Concrete: 1024 px across the road and 18 m along it (four 4.5 m slabs, the same joints the wheels clack over).
 // Fine aggregate, a little colour variation per slab, worn tyre lines, the odd crack and patch. Doubles as a bump map.
 const ROAD_TILE = 18;
@@ -124,8 +141,14 @@ let worldMats = [], worldTex = [], minX = 0, maxX = 0, minZ = 0, maxZ = 0, trees
 const wlam = (opts) => { const m = lam(opts); worldMats.push(m); return m; };
 const TREE_MAX = 650;
 const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.18, 0.25, 2, 5), lam({ color: '#5a4030' }), TREE_MAX);
-const crowns = new THREE.InstancedMesh(new THREE.ConeGeometry(1.8, 5, 7), lam({ color: '#2f6a35' }), TREE_MAX);
+const tier = (r, h, y) => new THREE.ConeGeometry(r, h, 8).translate(0, y, 0);
+const crowns = new THREE.InstancedMesh(mergeGeometries([tier(2.0, 3.4, -1.4), tier(1.55, 3.0, 0.15), tier(1.05, 2.6, 1.6)]), lam({ color: '#ffffff' }), TREE_MAX); // a pine in three tiers; each tree gets its own shade
+const ROCK_MAX = 150, rockGeo = new THREE.IcosahedronGeometry(1, 1);
+{ const p = rockGeo.attributes.position; for (let i = 0; i < p.count; i++) { const f = 0.78 + 0.34 * Math.abs(Math.sin(p.getX(i) * 5.1 + p.getY(i) * 3.7 + p.getZ(i) * 4.3)); p.setXYZ(i, p.getX(i) * f, p.getY(i) * f * 0.7, p.getZ(i) * f); } rockGeo.computeVertexNormals(); }
+const rocks = new THREE.InstancedMesh(rockGeo, lam({ color: '#ffffff' }), ROCK_MAX); rocks.castShadow = true; scene.add(rocks);
+const TREE_COL = ['#2b6433', '#2f6a35', '#376f38', '#2a5a35', '#40763a', '#4f7a34'].map((c) => new THREE.Color(c)), ROCK_COL = ['#8d8a82', '#7b7870', '#9a958a', '#6f6c66'].map((c) => new THREE.Color(c));
 trunks.castShadow = crowns.castShadow = true; scene.add(trunks, crowns);
+let rocksPlaced = 0; const rockCap = () => (S.quality === 'low' ? 40 : S.quality === 'medium' ? 90 : ROCK_MAX);
 const treeCap = () => (S.quality === 'low' ? 120 : S.quality === 'medium' ? 320 : TREE_MAX);
 function clearWorld() {
   for (const c of [...world.children]) { world.remove(c); c.geometry?.dispose(); }
@@ -264,9 +287,16 @@ function buildWorld() {
       const x = tr.px[i] + Math.cos(a) * dist, z = tr.pz[i] + Math.sin(a) * dist; const r = groundAt(x, z); // trees stand near the track, whatever its length
       if (r.d < 13) continue; const k = 0.7 + Math.random() * 0.8;
       sv.set(k, k, k); pv.set(x, r.y + k, z); m.compose(pv, q, sv); trunks.setMatrixAt(n, m);
-      pv.set(x, r.y + k * 4.2, z); m.compose(pv, q, sv); crowns.setMatrixAt(n, m); n++;
+      pv.set(x, r.y + k * 4.2, z); m.compose(pv, q, sv); crowns.setMatrixAt(n, m); crowns.setColorAt(n, TREE_COL[Math.floor(Math.random() * TREE_COL.length)]); n++;
     }
-    trunks.count = crowns.count = Math.min(n, treeCap()); trunks.instanceMatrix.needsUpdate = crowns.instanceMatrix.needsUpdate = true; treesPlaced = n;
+    let rn = 0; tries = 0; // boulders by the roadside, flat-bottomed
+    while (rn < ROCK_MAX && tries < 4000) {
+      tries++; const i = Math.floor(Math.random() * tr.n), a = Math.random() * 6.283, dist = 10 + Math.random() * 55;
+      const x = tr.px[i] + Math.cos(a) * dist, z = tr.pz[i] + Math.sin(a) * dist, r = groundAt(x, z); if (r.d < 9.5) continue;
+      const k = 0.4 + Math.random() * Math.random() * 1.8; q.setFromAxisAngle(UP, Math.random() * 6.283); sv.set(k * (0.8 + Math.random() * 0.6), k * (0.7 + Math.random() * 0.5), k * (0.8 + Math.random() * 0.6)); pv.set(x, r.y + k * 0.2, z); m.compose(pv, q, sv); rocks.setMatrixAt(rn, m); rocks.setColorAt(rn, ROCK_COL[rn % ROCK_COL.length]); rn++;
+    }
+    q.identity(); rocks.count = Math.min(rn, rockCap()); rocks.instanceMatrix.needsUpdate = true; if (rocks.instanceColor) rocks.instanceColor.needsUpdate = true; rocksPlaced = rn;
+    trunks.count = crowns.count = Math.min(n, treeCap()); trunks.instanceMatrix.needsUpdate = crowns.instanceMatrix.needsUpdate = true; if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true; treesPlaced = n;
   }
   buildTrackside(groundAt);
 }
@@ -349,7 +379,9 @@ const flat = (g) => { g.rotateX(-Math.PI / 2); return g; }; // extruded shapes s
 const geo = {
   hull: flat(soft(sledShape(), 0.1, 0.05)), lip: flat(soft(roundRect(0.7, 1.15, 0.18), 0.05, 0.03)),
   back: soft(roundRect(0.62, 0.4, 0.12), 0.05, 0.04), seat: flat(soft(roundRect(0.56, 0.5, 0.14), 0.05, 0.04)),
-  wheel: new THREE.CylinderGeometry(0.16, 0.16, 0.15, 18), hub: new THREE.CylinderGeometry(0.085, 0.085, 0.16, 14), band: new THREE.CapsuleGeometry(0.172, 0.05, 4, 12), ring: new THREE.TorusGeometry(0.2, 0.022, 6, 20, Math.PI),
+  wheel: new THREE.LatheGeometry([[0.1, -0.078], [0.15, -0.08], [0.17, -0.058], [0.176, -0.025], [0.176, 0.025], [0.17, 0.058], [0.15, 0.08], [0.1, 0.078]].map(([r, y]) => new THREE.Vector2(r, y)), 22), // rounded tyre
+  hub: mergeGeometries([new THREE.LatheGeometry([[0, 0.084], [0.07, 0.084], [0.11, 0.07], [0.11, -0.07], [0.07, -0.084], [0, -0.084]].map(([r, y]) => new THREE.Vector2(r, y)), 16), new THREE.CylinderGeometry(0.03, 0.03, 0.2, 6)]),
+  axle: new THREE.CylinderGeometry(0.022, 0.022, 1.0, 8), wing: new THREE.BoxGeometry(0.74, 0.025, 0.2), wingEnd: new THREE.BoxGeometry(0.025, 0.14, 0.22), wingLeg: new THREE.BoxGeometry(0.03, 0.26, 0.03), shoulder: new THREE.SphereGeometry(0.1, 10, 8), band: new THREE.CapsuleGeometry(0.172, 0.05, 4, 12), ring: new THREE.TorusGeometry(0.2, 0.022, 6, 20, Math.PI),
   bumper: new THREE.CapsuleGeometry(0.06, 0.62, 4, 8), plate: new THREE.PlaneGeometry(0.34, 0.2),
   torso: new THREE.CapsuleGeometry(0.17, 0.26, 4, 10), pelvis: new THREE.BoxGeometry(0.4, 0.16, 0.3), neck: new THREE.CylinderGeometry(0.06, 0.07, 0.08, 8),
   helmet: new THREE.SphereGeometry(0.2, 18, 14), visor: new THREE.CylinderGeometry(0.205, 0.205, 0.11, 14, 1, true, -0.95, 1.9), chin: new THREE.BoxGeometry(0.17, 0.07, 0.08), stripe: new THREE.BoxGeometry(0.05, 0.02, 0.4),
@@ -357,6 +389,37 @@ const geo = {
   tbar: new THREE.CylinderGeometry(0.018, 0.018, 0.62, 8), stem: new THREE.CylinderGeometry(0.022, 0.022, 0.26, 8), grip: new THREE.CylinderGeometry(0.032, 0.032, 0.13, 8), lever: new THREE.BoxGeometry(0.16, 0.015, 0.03), blob: new THREE.PlaneGeometry(1.8, 2.4),
 };
 geo.shoe.rotateX(-Math.PI / 2);
+// Cartoon riders (art pass 4): big heads, open-face helmets with goggles pushed up, round eyes, mitten gloves, chunky boots
+const SPH = (r, w = 12, h = 9) => new THREE.SphereGeometry(r, w, h);
+Object.assign(geo, {
+  head: SPH(0.27, 18, 14), shell: new THREE.SphereGeometry(0.305, 20, 10, 0, Math.PI * 2, 0, 1.2), rim: new THREE.TorusGeometry(0.288, 0.024, 6, 22).rotateX(Math.PI / 2),
+  cup: new THREE.CylinderGeometry(0.085, 0.085, 0.07, 12).rotateZ(Math.PI / 2), lens: new THREE.CylinderGeometry(0.085, 0.085, 0.045, 14).rotateX(Math.PI / 2), strap: new THREE.TorusGeometry(0.268, 0.014, 5, 22).rotateX(Math.PI / 2),
+  eye: SPH(0.078, 10, 8), pupil: SPH(0.043, 8, 6), brow: new THREE.BoxGeometry(0.1, 0.026, 0.026), nose: SPH(0.04, 8, 6), cheek: SPH(0.05, 8, 6), mouth: new THREE.TorusGeometry(0.062, 0.013, 5, 10, Math.PI).rotateZ(Math.PI),
+  mitt: SPH(0.1, 10, 8), limb2: new THREE.CylinderGeometry(0.078, 0.068, 1, 8), thigh2: new THREE.CylinderGeometry(0.108, 0.088, 1, 8), boot: soft(roundRect(0.16, 0.3, 0.06), 0.11, 0.03, 1),
+  spike: new THREE.ConeGeometry(0.06, 0.2, 5), tall: new THREE.ConeGeometry(0.075, 0.26, 5), ear: new THREE.ConeGeometry(0.085, 0.2, 4), fin: new THREE.ConeGeometry(0.13, 0.32, 3), pole: new THREE.CylinderGeometry(0.012, 0.012, 0.32, 5), pom: SPH(0.095, 10, 8), tail: new THREE.CapsuleGeometry(0.06, 0.2, 4, 8),
+  arch: new THREE.TorusGeometry(0.215, 0.03, 6, 14, Math.PI), kstripe: new THREE.BoxGeometry(0.11, 0.012, 1.0),
+});
+geo.boot.rotateX(-Math.PI / 2);
+// Eight original characters: skin, hair and a helmet extra. A racer's character follows its colour, so it is the same on every screen.
+const CHARS = [
+  { skin: '#e8b48a', hair: '#3a2418', extra: 'crest' }, { skin: '#c68a5e', hair: '#1f1a17', extra: 'ears' }, { skin: '#f2c9a5', hair: '#d9822b', extra: 'antenna' }, { skin: '#8d5a3b', hair: '#1b1b1b', extra: 'knot' },
+  { skin: '#e0a77d', hair: '#6b3b1f', extra: 'spikes' }, { skin: '#f6d3b3', hair: '#e6c24a', extra: 'tail' }, { skin: '#a3694a', hair: '#2a1a12', extra: 'fin' }, { skin: '#d79d78', hair: '#b02f2f', extra: 'pom' },
+];
+const pupilM = lam({ color: '#14161a' });
+// What the helmet carries, as baked parts in the upper body's frame (x, y, z of the head's top is about y 0.98)
+function helmetExtra(kind, hair, col) {
+  const T = 0.98, B = -0.05;
+  switch (kind) {
+    case 'crest': return [-0.14, 0, 0.14].map((z, i) => [geo.tall, hair, 0, T + 0.02 - i * 0.01, B + z - 0.02, 0.18 - i * 0.1, 0, 0]);
+    case 'ears': return [-1, 1].map((sx) => [geo.ear, hair, sx * 0.16, T - 0.04, B, 0, 0, -sx * 0.35]);
+    case 'antenna': return [[geo.pole, '#444', 0, T + 0.1, B], [geo.pom, hair, 0, T + 0.27, B]];
+    case 'knot': return [[geo.pom, hair, 0, T + 0.07, B + 0.1], [geo.rim, hair, 0, T - 0.02, B + 0.1, 0, 0, 0, 0.25, 0.4, 0.25]];
+    case 'spikes': return [0, 1, 2, 3, 4].map((i) => { const a = i * 1.2566; return [geo.spike, hair, Math.sin(a) * 0.12, T - 0.02, B + Math.cos(a) * 0.12, Math.cos(a) * 0.45, 0, -Math.sin(a) * 0.45]; });
+    case 'tail': return [[geo.tail, hair, 0, 0.76, B + 0.37, 0.5, 0, 0], [geo.pom, col, 0, 0.86, B + 0.3, 0, 0, 0, 0.55, 0.55, 0.55]];
+    case 'fin': return [[geo.fin, col, 0, T + 0.02, B + 0.08, 0.1, 0, 0, 0.3, 1, 1]];
+    default: return [[geo.pom, col, 0, T + 0.06, B]]; // 'pom'
+  }
+}
 const darkM = lam({ color: '#1b1b1b' }), rimM = lam({ color: '#d9d9d9' }), shoeM = lam({ color: '#f2f2f2' }), pantsM = lam({ color: '#23272c' }), skinM = lam({ color: '#c99a78' }), seatM = lam({ color: '#202428' });
 const visorM = lam({ color: '#0e1a24' }), helmetM = lam({ color: '#f4f4f4' }), glovM = lam({ color: '#15181b' }), whiteM = lam({ color: '#ffffff' });
 const blobM = new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false });
@@ -368,8 +431,8 @@ function numberPlate(n) { const t = tex(64, 40, (g) => { g.fillStyle = '#fff'; g
 // Static pieces are baked into one geometry per part group (colours stored per vertex), so a kart costs about 8 draw calls instead of 37.
 // Graphics build 3: clear-coated plastic for the sled body and helmet, metal rims, a glossy dark visor.
 // Low quality keeps the cheap matte material (phones).
-const glossHi = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.18 }), metalHi = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.85, roughness: 0.3 });
-const visorHi = new THREE.MeshPhysicalMaterial({ color: '#0e1620', metalness: 0.6, roughness: 0.06, clearcoat: 1 });
+const glossHi = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 0.75 }), metalHi = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.9, roughness: 0.22, envMapIntensity: 1.1 });
+const visorHi = new THREE.MeshPhysicalMaterial({ color: '#0e1620', metalness: 0.6, roughness: 0.05, clearcoat: 1, envMapIntensity: 1.6 });
 const shiny = () => S.quality !== 'low';
 const kartMat = lam({ vertexColors: true }), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _m = new THREE.Matrix4(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
 function bake(parts) {
@@ -389,29 +452,40 @@ function kartMesh(k, i, player) {
   const legs = [-1, 1].flatMap((sx) => {
     const hip = new THREE.Vector3(sx * 0.13, 0.42, 0.42), knee = new THREE.Vector3(sx * 0.14, 0.64, -0.08), foot = new THREE.Vector3(sx * 0.13, 0.5, -0.58), t = new THREE.Mesh(), u = new THREE.Mesh();
     setLimb(t, hip, knee); setLimb(u, knee, foot); const eul = (m) => new THREE.Euler().setFromQuaternion(m.quaternion);
-    return [[geo.thigh, '#23272c', t.position.x, t.position.y, t.position.z, eul(t).x, eul(t).y, eul(t).z, 1, t.scale.y, 1], [geo.limb, '#23272c', u.position.x, u.position.y, u.position.z, eul(u).x, eul(u).y, eul(u).z, 1, u.scale.y, 1], [geo.shoe, '#f2f2f2', sx * 0.13, 0.43, -0.66]];
+    return [[geo.thigh2, '#23272c', t.position.x, t.position.y, t.position.z, eul(t).x, eul(t).y, eul(t).z, 1, t.scale.y, 1], [geo.limb2, '#23272c', u.position.x, u.position.y, u.position.z, eul(u).x, eul(u).y, eul(u).z, 1, u.scale.y, 1], [geo.boot, '#f6f6f6', sx * 0.13, 0.4, -0.66]];
   });
   const WP = [[-0.56, -0.62], [0.56, -0.62], [-0.56, 0.64], [0.56, 0.64]], hi = shiny();
-  const tyres = WP.map(([x, z]) => [geo.wheel, '#191919', x, 0.16, z, 0, 0, R]), hubs = WP.map(([x, z]) => [geo.hub, '#cfd3d8', x, 0.16, z, 0, 0, R]);
-  const bodyParts = [[geo.hull, col, 0, 0.12, 0], [geo.back, col, 0, 0.55, 0.78, 0.28]];
-  const matteParts = [[geo.lip, '#1b1b1b', 0, 0.2, 0.1], [geo.seat, '#202428', 0, 0.27, 0.4], [geo.bumper, '#1b1b1b', 0, 0.24, -0.97, 0, 0, R], [geo.pelvis, '#23272c', 0, 0.4, 0.42], ...tyres, ...legs];
+  const tyres = WP.map(([x, z]) => [geo.wheel, '#191919', x, 0.17, z, 0, 0, R, 1.1, 1.15, 1.1]), hubs0 = WP.map(([x, z]) => [geo.hub, '#cfd3d8', x, 0.17, z, 0, 0, R, 1.1, 1.15, 1.1]);
+  const hubs = [...hubs0, [geo.bumper, '#d5d9de', 0, 0.24, -0.97, 0, 0, R]]; // chrome front bumper with the rims
+  const arches = WP.map(([x, z]) => [geo.arch, col, x, 0.17, z, 0, R, 0]); // wheel arches in the body colour
+  const bodyParts = [[geo.hull, col, 0, 0.12, 0], [geo.back, col, 0, 0.55, 0.78, 0.28], [geo.kstripe, '#ffffff', 0, 0.272, -0.4], ...arches];
+  const wing = [[geo.wing, '#1b1b1b', 0, 0.86, 0.95, -0.12], [geo.wingEnd, col, -0.38, 0.84, 0.95], [geo.wingEnd, col, 0.38, 0.84, 0.95], [geo.wingLeg, '#1b1b1b', -0.2, 0.73, 0.9], [geo.wingLeg, '#1b1b1b', 0.2, 0.73, 0.9]]; // rear wing
+  const axles = [[geo.axle, '#4a4d52', 0, 0.16, -0.62, 0, 0, R], [geo.axle, '#4a4d52', 0, 0.16, 0.64, 0, 0, R]];
+  bodyParts.push(...wing);
+  const matteParts = [...axles, [geo.lip, '#1b1b1b', 0, 0.2, 0.1], [geo.seat, '#202428', 0, 0.27, 0.4], [geo.pelvis, '#23272c', 0, 0.4, 0.42], ...tyres, ...legs];
   if (hi) { mesh(bake(bodyParts), glossHi); mesh(bake(matteParts)); mesh(bake(hubs), metalHi); } // glossy body, matte rubber and seat, metal rims
   else mesh(bake([...bodyParts, ...matteParts, ...hubs]));
   const plate = new THREE.Mesh(geo.plate, numberPlate(i + 1)); plate.position.set(0, 0.36, -0.94); plate.rotation.set(-0.5, Math.PI, 0); g.add(plate);
   // rider: hip is the pivot of `upper`, so the body leans and tucks as one
   const upper = new THREE.Group(); upper.position.set(0, 0.46, 0.44); g.add(upper);
-  const jacket = [[geo.torso, col, 0, 0.26, 0.02, -0.25, 0, 0, 1.15, 1, 0.8], [geo.band, '#ffffff', 0, 0.3, 0.0, -0.25, 0, 0, 1.17, 1, 0.82], [geo.neck, '#c99a78', 0, 0.56, -0.05]]; // jacket with a white chest stripe
-  const lid = [[geo.helmet, '#f4f4f4', 0, 0.7, -0.07, 0, 0, 0, 0.95, 0.92, 1.08], [geo.chin, '#f4f4f4', 0, 0.59, -0.24], [geo.stripe, col, 0, 0.89, -0.07], [geo.ring, col, 0, 0.72, -0.07, 0, R, 0, 0.97, 0.95, 1.1]]; // helmet with stripes in the kart colour
-  const visor = [[geo.visor, '#0e1a24', 0, 0.72, -0.07, 0, Math.PI, 0, 0.95, 1, 1.05]];
-  if (hi) { mesh(bake(jacket), kartMat, upper); mesh(bake(lid), glossHi, upper); const v = mesh(bake(visor), visorHi, upper); v.geometry.deleteAttribute('color'); }
-  else mesh(bake([...jacket, ...lid, ...visor]), kartMat, upper);
+  const ch = CHARS[(k.color !== undefined ? k.color : i) % CHARS.length], HY = 0.68, HZ = -0.05;
+  const suit = [[geo.shoulder, col, -0.21, 0.4, -0.04, 0, 0, 0, 1.15, 1, 1.1], [geo.shoulder, col, 0.21, 0.4, -0.04, 0, 0, 0, 1.15, 1, 1.1], [geo.torso, col, 0, 0.27, 0.02, -0.25, 0, 0, 1.3, 1, 0.95], [geo.band, '#ffffff', 0, 0.3, 0.0, -0.25, 0, 0, 1.32, 1, 0.97]];
+  const face = [[geo.head, ch.skin, 0, HY, HZ], [geo.nose, ch.skin, 0, HY - 0.04, HZ - 0.265, 0, 0, 0, 1, 1, 1], [geo.cheek, '#f08c7c', -0.17, HY - 0.06, HZ - 0.19, 0, 0, 0, 1, 0.7, 0.5], [geo.cheek, '#f08c7c', 0.17, HY - 0.06, HZ - 0.19, 0, 0, 0, 1, 0.7, 0.5],
+    [geo.eye, '#ffffff', -0.095, HY + 0.02, HZ - 0.245, 0, 0, 0, 1, 1.15, 0.6], [geo.eye, '#ffffff', 0.095, HY + 0.02, HZ - 0.245, 0, 0, 0, 1, 1.15, 0.6],
+    [geo.brow, ch.hair, -0.1, HY + 0.115, HZ - 0.235, 0, 0, 0.28], [geo.brow, ch.hair, 0.1, HY + 0.115, HZ - 0.235, 0, 0, -0.28], [geo.mouth, '#7a2b2b', 0, HY - 0.105, HZ - 0.245, 0.15, 0, 0],
+    ...helmetExtra(ch.extra, ch.hair, col)];
+  const lid = [[geo.shell, col, 0, HY, HZ], [geo.rim, '#f4f4f4', 0, HY + 0.1105, HZ], [geo.cup, col, -0.285, HY - 0.01, HZ], [geo.cup, col, 0.285, HY - 0.01, HZ], [geo.strap, '#262a30', 0, HY + 0.15, HZ],
+    [geo.lens, '#ffb21e', -0.11, HY + 0.17, HZ - 0.255, -0.5, 0, 0], [geo.lens, '#ffb21e', 0.11, HY + 0.17, HZ - 0.255, -0.5, 0, 0]]; // helmet in the kart colour, goggles pushed up on the forehead
+  if (hi) { mesh(bake(suit), kartMat, upper); mesh(bake(face), kartMat, upper); mesh(bake(lid), glossHi, upper); }
+  else { mesh(bake([...suit, ...face, ...lid]), kartMat, upper); }
+  const pupils = [-1, 1].map((sx) => { const m = new THREE.Mesh(geo.pupil, pupilM); m.position.set(sx * 0.095, HY + 0.02, HZ - 0.292); m.userData.bx = sx * 0.095; upper.add(m); return m; }); // they look the way you steer
   // steering bar and arms: the arms stretch between the shoulders and the gloves every frame
   const bar = new THREE.Group(); bar.position.set(0, 0.62, -0.08); g.add(bar);
-  mesh(bake([[geo.tbar, '#c9ccd1', 0, 0, 0, 0, 0, R], [geo.stem, '#c9ccd1', 0, -0.13, 0], ...[-1, 1].flatMap((sx) => [[geo.grip, '#1b1b1b', sx * 0.36, 0, 0, 0, 0, R], [geo.glove, '#15181b', sx * 0.36, 0.03, 0.02]])]), kartMat, bar);
-  const armGeo = bake([[geo.limb, col, 0, 0, 0]]);
+  mesh(bake([[geo.tbar, '#c9ccd1', 0, 0, 0, 0, 0, R], [geo.stem, '#c9ccd1', 0, -0.13, 0], ...[-1, 1].flatMap((sx) => [[geo.grip, '#1b1b1b', sx * 0.36, 0, 0, 0, 0, R], [geo.mitt, '#ffffff', sx * 0.36, 0.03, 0.02]])]), kartMat, bar);
+  const armGeo = bake([[geo.limb2, col, 0, 0, 0]]);
   const arms = [-1, 1].map((sx) => ({ arm: mesh(armGeo), shoulder: new THREE.Vector3(sx * 0.21, 0.4, -0.05), glove: { position: new THREE.Vector3(sx * 0.36, 0.03, 0.02) } }));
   const lever = new THREE.Mesh(geo.lever, lam({ color: '#888' })); lever.position.set(0.3, 0.02, -0.07); lever.rotation.y = 0.25; bar.add(lever);
-  g.userData.bar = bar; g.userData.lever = lever; g.userData.upper = upper; g.userData.arms = arms;
+  g.userData.bar = bar; g.userData.lever = lever; g.userData.upper = upper; g.userData.arms = arms; g.userData.pupils = pupils;
   const blob = new THREE.Mesh(geo.blob, blobM); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.03; g.add(blob); g.userData.blob = blob;
   if (k.name && !player) g.userData.label = nameLabel(k.name, col, g);
   scene.add(g); return g;
@@ -445,11 +519,13 @@ function placeKart(k, mesh, t) {
   mB.makeBasis(vX, vN, vF.clone().negate()); mesh.quaternion.setFromRotationMatrix(mB);
   mesh.position.copy(vP);
   // body roll: leans outward as balance load builds; tips onto its side when the rider falls
-  const roll = k.fallen > 0 ? k.fallSide * Math.min(1.45, (FALL_TIME - k.fallen) * 5) : -Math.sign(k.yaw) * Math.min(1, k.tip) * 0.22;
-  if (roll) { mesh.rotateZ(-roll); if (k.fallen > 0) mesh.position.addScaledVector(vN, 0.35 * Math.min(1, (FALL_TIME - k.fallen) * 3)); }
+  const fallAge = (k.out ? OFF_TIME : FALL_TIME) - k.fallen; // seconds since the kart went over (a fall off the road lasts longer)
+  const roll = k.fallen > 0 ? k.fallSide * Math.min(1.45, fallAge * 5) : -Math.sign(k.yaw) * Math.min(1, k.tip) * 0.22;
+  if (roll) { mesh.rotateZ(-roll); if (k.fallen > 0) mesh.position.addScaledVector(vN, 0.35 * Math.min(1, fallAge * 3)); }
   mesh.visible = !(k.ghost > 0 && Math.floor(t * 10) % 2 === 0 && !(k === player && S.view === 'pov'));
   const lean = -k.steer * 0.12 * Math.min(1, k.v / 10);
-  const up = mesh.userData.upper; up.rotation.z = lean; up.rotation.x += ((k.tuck ? 0.6 : 0) - up.rotation.x) * 0.15;
+  const up = mesh.userData.upper; up.rotation.z = lean; up.rotation.x += ((k.tuck && !(k.fallen > 0) ? -0.85 : 0) - up.rotation.x) * 0.15; up.position.set(0, 0.46 + up.rotation.x * 0.06, 0.44 + up.rotation.x * 0.06); // tuck: negative x leans the rider FORWARD (the kart faces -z): chest down over the knees, head low over the bar
+  for (const pu of mesh.userData.pupils) pu.position.x = pu.userData.bx + Math.max(-1, Math.min(1, k.steer)) * 0.03;
   mesh.userData.bar.rotation.y = -k.steer * 0.45; mesh.userData.lever.position.z = -0.07 + k.brake * 0.05;
   const bar = mesh.userData.bar; bar.updateMatrix(); up.updateMatrix(); // arms follow the shoulders and the steering gloves
   for (const a of mesh.userData.arms) { vArmA.copy(a.shoulder).applyMatrix4(up.matrix); vArmB.copy(a.glove.position).applyMatrix4(bar.matrix); setLimb(a.arm, vArmA, vArmB); }
@@ -516,6 +592,7 @@ addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
   if (e.code === 'KeyC') toggleView();
+  if (/^Digit[1-6]$/.test(e.code) && (state === 'online' || state === 'race') && !e.repeat) sendEmote(+e.code.slice(5) - 1);
   if ((e.code === 'KeyE' || e.code === 'KeyF') && state === 'online') thrLatch = true; // throw a water balloon (balloon mode)
   if ((e.code === 'KeyQ' || e.code === 'KeyX') && state === 'online') bstLatch = true; // boost
   if (e.code === 'KeyP') { netOn = !netOn; showNet(); }
@@ -668,7 +745,8 @@ function applyQuality() {
   basePR = Math.min(dpr, q === 'low' ? 1 : q === 'medium' ? 1.5 : 2); resScale = 1; slowT = fastT = 0; ftEma = 16; warm = 0; renderer.setPixelRatio(basePR);
   const sh = q !== 'low'; renderer.shadowMap.enabled = sh; sun.castShadow = sh; // medium too, at a smaller shadow map
   const ms = q === 'high' ? 2048 : 1024; if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); sun.shadow.map?.dispose(); sun.shadow.map = null; }
-  trunks.count = crowns.count = Math.min(treesPlaced, treeCap());
+  trunks.count = crowns.count = Math.min(treesPlaced, treeCap()); rocks.count = Math.min(rocksPlaced, rockCap());
+  setEnv();
   scene.fog.far = q === 'low' ? 260 : 420;
   for (const m of mats) m.needsUpdate = true;
   renderer.setSize(innerWidth, innerHeight);
@@ -1024,6 +1102,51 @@ function updBalloons() {
   el.textContent = p.daze > 0 ? '💦 Splashed! Steering wobbly' : p.balloon ? (mouseAim ? '💦 Ready: aim with the mouse, click or E' : '💦 Balloon ready (E / button)') : '💦 Reloading…';
 }
 
+// ---------- teasing emotes: preset pictures that float over a kart ----------
+const emoTex = [], emoLive = []; let emoLast = -9;
+function emoTexture(i) {
+  if (emoTex[i]) return emoTex[i];
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  g.font = '92px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(EMOTES[i], 64, 70);
+  return (emoTex[i] = new THREE.CanvasTexture(c));
+}
+function showEmote(id, i) {
+  const k = race?.karts[id]; if (!k || !EMOTES[i]) return;
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: emoTexture(i), transparent: true, depthTest: false })); spr.renderOrder = 20;
+  scene.add(spr); emoLive.push({ spr, k, t: 0 });
+  if (id !== (state === 'online' ? online.myId : player.id)) toast(`${k.name || `Bot ${id + 1}`} ${EMOTES[i]}`, false);
+}
+function updEmotes(dt) {
+  for (let n = emoLive.length - 1; n >= 0; n--) {
+    const e = emoLive[n]; e.t += dt;
+    if (e.t > 2.6) { scene.remove(e.spr); e.spr.material.dispose(); emoLive.splice(n, 1); continue; }
+    kartFrame(e.k); e.spr.position.copy(vP).addScaledVector(vN, 2.1 + e.t * 0.45);
+    const pop = Math.min(1, e.t * 7), sz = (1.5 + 0.35 * Math.sin(e.t * 9) * Math.max(0, 1 - e.t)) * pop; // bounces in
+    e.spr.scale.set(sz, sz, 1); e.spr.material.opacity = e.t < 2 ? 1 : Math.max(0, (2.6 - e.t) / 0.6);
+  }
+}
+function sendEmote(i) {
+  const now = performance.now() / 1000; if (now - emoLast < EMOTE_GAP) return; emoLast = now;
+  if (state === 'online' && online) online.sendEmote(i); // shown when the server echoes it, so everybody sees the same
+  else if (state === 'race' && race) showEmote(player.id, i);
+}
+for (let i = 0; i < EMOTES.length; i++) {
+  const b = document.createElement('button'), n = document.createElement('small'); b.textContent = EMOTES[i]; n.textContent = i + 1; b.append(n);
+  b.setAttribute('aria-label', 'Emote ' + (i + 1)); b.addEventListener('pointerdown', (e) => { e.preventDefault(); sendEmote(i); }); $('emoBar').appendChild(b);
+}
+// Solo: the bots tease too, when they pass you or you pass them
+function botTease() {
+  for (const k of race.karts) {
+    if (!k.isBot) continue;
+    const gap = k.s - player.s, side = gap > 3 ? 1 : gap < -3 ? -1 : (k.tz || 0);
+    if (side !== (k.tz || 0) && k.tz !== undefined && k.tz !== 0 && race.time > 4 && race.time - (k.tzAt ?? -99) > 9 && Math.abs(player.v - k.v) < 40) {
+      if (side === 1 && Math.random() < 0.55) { showEmote(k.id, [0, 1, 2][Math.floor(Math.random() * 3)]); k.tzAt = race.time; } // it passed you
+      else if (side === -1 && Math.random() < 0.3) { showEmote(k.id, [3, 5][Math.floor(Math.random() * 2)]); k.tzAt = race.time; }
+    }
+    k.tz = side;
+  }
+}
+
 // ---------- finish sequence: watch your ramp jump, then the results ----------
 let finSeq = null; // { t, done } once you have crossed the line
 function finishSequence(dt) {
@@ -1050,7 +1173,7 @@ function landDust(k) {
 }
 
 // ---------- replay: every race is recorded; watch it back with slow motion and a free camera ----------
-const REC_F = ['s', 'd', 'psi', 'h', 'vy', 'v', 'steer', 'tuck', 'tip', 'fallen', 'fallSide', 'ghost', 'brake', 'yaw', 'boostT'], NF = REC_F.length, REC_HZ = 30;
+const REC_F = ['s', 'd', 'psi', 'h', 'vy', 'v', 'steer', 'tuck', 'tip', 'fallen', 'fallSide', 'ghost', 'brake', 'yaw', 'boostT', 'out'], NF = REC_F.length, REC_HZ = 30;
 let rec = null;
 function recStart() { rec = { frames: [], times: [], next: -0.5, stopAt: Infinity, n: race.karts.length }; }
 function recStep() {
@@ -1188,6 +1311,7 @@ function frame(now) {
   if (race && state === 'online') {
     readInput(); online.update(real, input); // our kart is predicted, the server has the final word
     drawRace(dt, t); updNet(dt);
+    for (const m of online.emotes.splice(0)) showEmote(m.id, m.e);
     if (online.mode !== 'basic') updBalloons(); else aimLine.visible = false;
     finishSequence(dt);
     if (online.results && $('res').style.display !== 'flex' && (!player.finished || (finSeq && finSeq.done))) showOnlineResults();
@@ -1195,12 +1319,12 @@ function frame(now) {
     readInput(); acc += dt * slowMo(); const h = 1 / 120;
     inputs.clear(); inputs.set(player.id, input);
     while (acc >= h) { stepRace(race, tr, S.tune, h, inputs); acc -= h; }
-    drawRace(dt, t);
+    drawRace(dt, t); botTease();
     finishSequence(dt);
     if (finSeq && finSeq.done) { resTimer += dt; if ($('res').style.display !== 'flex') showResults(); else if (Math.floor(resTimer * 2) !== Math.floor((resTimer - dt) * 2)) showResults(); }
   } else if (state === 'replay') replayFrame(dt, t);
   else AU.update(null);
-  updCamera(dt, t); updSky(dt);
+  updCamera(dt, t); updSky(dt); updEmotes(dt);
   renderer.render(scene, camera);
   if (state !== 'replay') drawMirror();
 }

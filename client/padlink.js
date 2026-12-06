@@ -5,7 +5,7 @@ import { C2S, S2C, msg, parse, PAD_CODE_LEN } from '../shared/protocol.js';
 const ICE = [{ urls: 'stun:stun.l.google.com:19302' }];
 const RETRY_MS = 1500;
 
-export function padLink(role, { code, url, onStatus = () => {}, onInput = () => {}, onCode = () => {}, rtc = true } = {}) {
+export function padLink(role, { code, url, onStatus = () => {}, onInput = () => {}, onCode = () => {}, onCal = () => {}, rtc = true } = {}) {
   const target = url || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
   const L = { role, status: 'connecting', direct: false, rtt: 0, code: code || '', error: '' };
   let ws = null, pc = null, dc = null, stopped = false, retry = 0, pingTimer = 0, rtcTimer = 0;
@@ -18,6 +18,7 @@ export function padLink(role, { code, url, onStatus = () => {}, onInput = () => 
   const handle = (d) => {
     if (!d || typeof d !== 'object') return;
     if (d.i) onInput(d.i);
+    else if (d.cal) onCal();                                // the PC says the countdown is on: take the way the phone is held as straight
     else if (d.p != null) L.send({ q: d.p });             // the PC answers a ping so the phone can show the round trip
     else if (d.q != null) { L.rtt = Math.round(performance.now() - d.q); onStatus(L); }
     else if (d.sdp) signalIn(d.sdp);

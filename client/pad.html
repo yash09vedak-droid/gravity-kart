@@ -30,6 +30,7 @@ p{margin:0;color:#cfe3d7;max-width:32ch}
 #bBoost{left:32%}#bThrow{right:32%}
 #bLeft,#bRight{display:none;top:20%;width:24%;height:30%}
 #bLeft{left:max(12px,env(safe-area-inset-left))}#bRight{right:max(12px,env(safe-area-inset-right))}
+#angle{position:absolute;left:0;right:0;top:calc(50% - min(17vmin,100px) - 30px);text-align:center;font:700 15px ui-monospace,monospace;color:#cfe3d7}
 #lvl{position:absolute;left:50%;top:calc(50% + min(17vmin,100px) + 22px);transform:translateX(-50%)}
 @media (orientation:portrait){#bBrake,#bTuck{height:34%;width:44%}#bBoost,#bThrow{width:44%;height:12%;bottom:calc(34% + 24px)}#bBoost{left:max(12px,env(safe-area-inset-left))}#bThrow{right:max(12px,env(safe-area-inset-right));left:auto}}
 </style>
@@ -45,6 +46,7 @@ p{margin:0;color:#cfe3d7;max-width:32ch}
 <div id="pad">
   <div id="top"><span id="dot"></span><span id="stat">Connecting…</span></div>
   <div id="wheel"></div>
+  <div id="angle"></div>
   <button class="btn ghost" id="lvl">Set straight</button>
   <div class="b" id="bLeft">◀</div><div class="b" id="bRight">▶</div>
   <div class="b" id="bBrake">Brake</div>

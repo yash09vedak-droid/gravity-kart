@@ -23,8 +23,10 @@ function show(code, tiltOk) {
   try { navigator.wakeLock?.request('screen').then((w) => { wake = w; }).catch(() => {}); } catch {}
   link = padLink('pad', {
     code,
+    onCal: () => tilt.calibrate(), // the game sends this all through the countdown, so "straight" is however you hold it at GO
     onStatus: (L) => {
       $('dot').classList.toggle('ok', L.status === 'paired');
+      if (L.status === 'paired' && !L._cal) { L._cal = 1; setTimeout(() => tilt.calibrate(), 2500); } // a first guess; the countdown sets it properly
       $('stat').textContent = L.status === 'paired' ? `Connected · ${L.direct ? 'direct' : 'via server'}${L.rtt ? ` · ${L.rtt} ms` : ''}`
         : L.status === 'closed' ? (L.error || 'Disconnected') : L.status === 'waiting' ? 'Waiting for the game page…' : 'Connecting…';
       if (L.status === 'closed' && L.error) { clearInterval(loop); backToJoin(L.error); }
@@ -36,7 +38,8 @@ function backToJoin(err) { $('pad').style.display = 'none'; $('join').style.disp
 
 function tick() {
   const steer = tilt.on ? tilt.steer : btn.right - btn.left;
-  $('wheel').style.transform = `rotate(${(steer * 70).toFixed(1)}deg)`;
+  $('wheel').style.transform = `rotate(${(tilt.on ? tilt.tilt() * 180 / Math.PI : steer * 40).toFixed(1)}deg)`; // the wheel shows the real tilt angle
+  $('angle').textContent = tilt.on ? `${Math.round(tilt.tilt() * 180 / Math.PI)}°  ·  steer ${Math.round(steer * 100)}%` : '';
   if (!link || link.status !== 'paired') return;
   const now = performance.now();
   const s = { steer, brake: btn.brake, tuck: btn.tuck, throw: now < holdThrow ? 1 : 0, boost: now < holdBoost ? 1 : 0 };

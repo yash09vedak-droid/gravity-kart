@@ -628,7 +628,7 @@ addEventListener('pointerdown', (e) => {
 });
 // Tilt steering (this phone) and a paired phone controller (see padlink.js)
 const tilt = createTilt();
-let padIn = null, padAt = 0, padPrevThrow = 0, padPrevBoost = 0, pad = null;
+let padCalAt = 0, padIn = null, padAt = 0, padPrevThrow = 0, padPrevBoost = 0, pad = null;
 const input = { steer: 0, brake: 0, tuck: 0, assist: false, throw: 0, boost: 0, aim: 0 };
 const inputs = new Map(); // kart id -> input, as stepRace expects
 function readInput() {
@@ -862,7 +862,7 @@ function updHud() {
   $('rush').style.opacity = Math.max(0, Math.min(0.9, (p.v - 14) / 16), boostFx * 0.6);
   if (online && online.boostMax > 0) { const el = $('bst'); el.classList.toggle('on', p.boostT > 0); el.textContent = p.boostT > 0 ? '🔥 BOOST!' : `🔥 Boosts: ${p.boosts} (Q / button)`; }
   const cd = $('cd');
-  if (race.time < 0) { cd.style.display = 'flex'; cd.textContent = Math.min(3, Math.ceil(-race.time)); if (tilt.on) tilt.calibrate(); } // hold the phone how you like during the countdown: that is straight
+  if (race.time < 0) { cd.style.display = 'flex'; cd.textContent = Math.min(3, Math.ceil(-race.time)); if (tilt.on) tilt.calibrate(); if (pad && pad.status === 'paired' && performance.now() - padCalAt > 200) { padCalAt = performance.now(); pad.send({ cal: 1 }); } } // hold the phone how you like during the countdown: that is straight
   else if (race.time < 0.8) { cd.style.display = 'flex'; cd.textContent = 'GO!'; }
   else cd.style.display = 'none';
   drawMini();

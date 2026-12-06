@@ -24,3 +24,11 @@
 
 ## Not tested on real hardware
 - Real phone sensors (axis signs were checked by maths and a four-orientation test, not on a phone), iPhone permission flow, WebRTC over mobile data, real Wi-Fi latency (the 25 to 117 ms seen in the headless browser test is the software-rendered PC page's frame time, not the network).
+
+## v1.22.1: tilt steering is now proportional (fix)
+- **Bug:** "straight" was set once when you tapped Connect (usually in portrait). Turning the phone to landscape shifted every reading by about 90 degrees, so steering sat at full left or full right until you tapped "Set straight".
+- **Fix 1:** whenever the screen turns (portrait/landscape, either direction) the phone waits 0.35 s for you to settle and takes that pose as straight.
+- **Fix 2:** during the PC's countdown the game tells the phone to re-take "straight" every 0.2 s, so straight is however you hold it at GO.
+- **Fix 3:** the curve is proportional: 2 degrees dead zone, then the angle maps straight onto steering up to 40 degrees (= 0.94, just under the 0.95 where the sim forces a drift). Turning well past 40 degrees (up to 54) reaches 1.0 on purpose. Measured in a browser: 10/20/30/40 degrees gave 17/41/67/94% steering.
+- The phone page shows the live wheel angle and steering percentage, and the wheel graphic turns with your real angle.
+- New test: portrait -> landscape keeps steering centred, then 10/20/35 degrees give in-between values.

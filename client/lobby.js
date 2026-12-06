@@ -1,5 +1,5 @@
 import { connect, OnlineRace } from './net.js';
-import { COLORS, C2S, S2C, cleanName, cleanCode } from '../shared/protocol.js';
+import { COLORS, C2S, S2C, cleanName, cleanCode, cleanChat, CHAT_MAX } from '../shared/protocol.js';
 import { TRACKS } from '../shared/tracks.js';
 import { drawPreview, trackFacts } from './preview.js';
 import { CHAR_NAMES } from './models.js';
@@ -10,7 +10,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
 };
 
-export function initLobby({ getTune, onOpen, onRace, getChar = () => 0, setChar = () => {} }) {
+export function initLobby({ getTune, onOpen, onRace, getChar = () => 0, setChar = () => {}, onChat = () => {} }) {
   let lobbyTrack = -1; // the track whose preview is drawn
   const device = matchMedia('(pointer: coarse)').matches ? 'phone' : 'pc';
   let profile = { name: '', color: Math.random() * COLORS.length | 0 };
@@ -30,6 +30,7 @@ export function initLobby({ getTune, onOpen, onRace, getChar = () => 0, setChar 
     else if (m.t === S2C.ERR) { say(m.msg); render(); }
     else if (m.t === S2C.NOTICE) say(m.msg, false);
     else if (m.t === S2C.START) startRace(m);
+    else if (m.t === S2C.CHAT) { chatLine(m); onChat(m, m.id === me); }
     else online?.onMessage(m); // snapshots, events, results
   }
   function startRace(m) {
@@ -62,7 +63,7 @@ export function initLobby({ getTune, onOpen, onRace, getChar = () => 0, setChar 
 
   function leaveRoom() {
     if (net && room) net.send(C2S.LEAVE);
-    online = null; room = null; setHash(''); say(); render();
+    online = null; room = null; setHash(''); say(); render(); $('lChat').replaceChildren();
   }
   function open(code = '') {
     onOpen(); // stops a single-player race if a room link is opened during one
@@ -168,5 +169,16 @@ export function initLobby({ getTune, onOpen, onRace, getChar = () => 0, setChar 
   const quit = () => { showRoom(); back(); };
   // Rematch: straight back to the room with the same settings; guests are marked ready, so the host only has to press Start
   const rematch = () => { showRoom(); if (net && room && me !== room.host) net.send(C2S.READY, { on: true }); };
-  return { isOpen: () => isOpen && !online, openFromLink: fromHash, showRoom, rematch, quit };
+  // ---------- room chat ----------
+  function chatLine(m) { // names and text come from other players: text nodes only
+    const row = document.createElement('div'), b = document.createElement('b');
+    b.textContent = (m.id === me ? 'You' : m.name) + ' '; b.style.color = COLORS[m.color] || '#fff';
+    row.append(b, document.createTextNode(m.text)); $('lChat').appendChild(row);
+    while ($('lChat').children.length > 30) $('lChat').firstChild.remove();
+    $('lChat').scrollTop = $('lChat').scrollHeight;
+  }
+  const sendChat = (raw) => { const text = cleanChat(raw); if (!text || !net || !room) return false; net.send(C2S.CHAT, { text }); return true; };
+  $('lChatIn').maxLength = CHAT_MAX;
+  $('lChatF').addEventListener('submit', (e) => { e.preventDefault(); if (sendChat($('lChatIn').value)) $('lChatIn').value = ''; });
+  return { isOpen: () => isOpen && !online, openFromLink: fromHash, showRoom, rematch, quit, sendChat, inRoom: () => !!room };
 }

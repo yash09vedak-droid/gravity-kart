@@ -220,7 +220,7 @@ export class OnlineRace {
     this.link = link; this.startAt = start.startAt; this.tune = start.tune; this.results = null; this.awards = []; this.league = null;
     const bots = start.karts.filter((r) => r.bot).length;
     this.race = createRace(null, start.tune, bots, { humans: start.karts.length - bots, seed: 1 }); // same grid as the server
-    for (const r of start.karts) Object.assign(this.race.karts[r.id], { name: r.name, color: r.color, char: r.char }, Number.isFinite(r.s) ? { s: r.s, d: r.d } : {}, r.lane != null ? { laneC: r.lane, laneW: LANE_W } : {}); // the server's grid (and lanes)
+    for (const r of start.karts) Object.assign(this.race.karts[r.id], { name: r.name, color: r.color, char: r.char, pid: r.pid }, Number.isFinite(r.s) ? { s: r.s, d: r.d } : {}, r.lane != null ? { laneC: r.lane, laneW: LANE_W } : {}); // the server's grid (and lanes)
     this.myId = start.karts.find((r) => r.pid === me).id;
     this.interp = new Interpolator();
     this.trackId = Number.isInteger(start.track) ? start.track : 0; this.narrow = !!start.narrow; this.lanes = start.lanes | 0; this.race.ghost = !!start.ghost; this.length = start.length || 1; this.tr = trackFor(this.trackId, { narrow: this.narrow, lanes: this.lanes, length: this.length });

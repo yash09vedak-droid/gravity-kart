@@ -28,9 +28,12 @@ export function unpackInput(a, assist) {
 
 // Teasing emotes: a fixed set, no free text (rooms are friends only, and nothing can be typed at anyone)
 export const EMOTES = ['😜', '😂', '😎', '🐢', '👋', '😴'];
+// Room text chat: friends in the same room only. Shown with textContent everywhere, never as HTML.
+export const CHAT_MAX = 80, CHAT_GAP_MS = 900, CHAT_BURST = 5, CHAT_BURST_MS = 10000, CHAT_KEEP = 20;
+export const cleanChat = (t) => (typeof t === 'string' ? t.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX).trim() : '');
 export const EMOTE_GAP = 1.5; // seconds between emotes from one player
-export const C2S = { HELLO: 'hello', CREATE: 'create', JOIN: 'join', LEAVE: 'leave', READY: 'ready', SETTINGS: 'settings', START: 'start', INPUT: 'input', PING: 'ping', EMOTE: 'emote', PAD_HOST: 'padhost', PAD_JOIN: 'padjoin', PAD_RELAY: 'padrelay' };
-export const S2C = { WELCOME: 'welcome', LOBBY: 'lobby', NOTICE: 'notice', ERR: 'err', PONG: 'pong', START: 'start', SNAP: 'snap', EV: 'ev', RESULTS: 'results', PAD: 'pad' };
+export const C2S = { HELLO: 'hello', CREATE: 'create', JOIN: 'join', LEAVE: 'leave', READY: 'ready', SETTINGS: 'settings', START: 'start', INPUT: 'input', PING: 'ping', EMOTE: 'emote', CHAT: 'chat', PAD_HOST: 'padhost', PAD_JOIN: 'padjoin', PAD_RELAY: 'padrelay' };
+export const S2C = { WELCOME: 'welcome', LOBBY: 'lobby', NOTICE: 'notice', ERR: 'err', PONG: 'pong', START: 'start', SNAP: 'snap', EV: 'ev', RESULTS: 'results', PAD: 'pad', CHAT: 'chat' };
 
 export const msg = (t, data = {}) => JSON.stringify({ ...data, t });
 export function parse(raw) {

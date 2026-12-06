@@ -48,6 +48,11 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
 #lobby #lCode{text-transform:uppercase;letter-spacing:.3em}
 #lRoomCode{font:400 44px/1 Bungee,sans-serif;letter-spacing:.12em;color:var(--y);-webkit-user-select:text;user-select:text}
 #lList{list-style:none;margin:0;padding:0}
+#lChat{max-height:150px;overflow-y:auto;font-size:15px;display:flex;flex-direction:column;gap:3px;margin-bottom:6px}
+#lChat b{font-weight:800}
+.chatf{display:flex;gap:6px}.chatf input{flex:1;min-width:0;font:600 16px Barlow,sans-serif;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.35);color:#fff}
+#chatBox{position:absolute;left:50%;bottom:22%;transform:translateX(-50%);width:min(520px,92vw);z-index:30}
+#chatBox[hidden]{display:none}
 #lList li{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.12)}
 #lList i{width:16px;height:16px;border-radius:50%;flex:none}
 #lList b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -101,7 +106,7 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
 #bal .bar{height:10px;border-radius:5px;background:rgba(255,255,255,.18);overflow:hidden}
 #bal .fill{height:100%;width:0;background:#ff3b2f}
 #bal .tags{font-size:13px;font-weight:700;text-align:center;margin-bottom:4px;text-shadow:0 1px 2px #000}
-#rchat{position:absolute;left:50%;top:9%;transform:translateX(-50%);width:min(560px,92vw);display:flex;flex-direction:column;gap:4px;pointer-events:none}
+#rchat{position:absolute;left:50%;top:max(9%,64px);transform:translateX(-50%);width:min(560px,92vw);display:flex;flex-direction:column;gap:4px;pointer-events:none}
 #rchat div{background:rgba(15,20,22,.72);color:#fff;font:600 15px Barlow,sans-serif;padding:6px 12px;border-radius:10px;animation:rcin .25s ease-out}
 #rchat b{font-weight:800}@keyframes rcin{from{opacity:0;transform:translateY(-6px)}}
 #cd.talk{font-size:min(14vw,96px);opacity:.85}
@@ -251,6 +256,8 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
     <button class="btn" id="lCopy">Copy WhatsApp link</button>
     <input type="text" id="lLink" readonly hidden aria-label="Invite message">
     <div class="row"><span class="lbl" id="lCount"></span><ul id="lList"></ul></div>
+    <div class="row"><span class="lbl">Room chat</span><div id="lChat" aria-live="polite"></div>
+      <form id="lChatF" class="chatf"><input type="text" id="lChatIn" placeholder="Say something to the room" autocomplete="off" aria-label="Chat message"><button class="btn" type="submit">Send</button></form></div>
     <div class="row"><label class="lbl" for="lBots">Bots: <b id="lBotN">5</b></label><input id="lBots" type="range" min="0" max="7" step="1"></div>
     <div class="row"><span class="lbl">Devices allowed</span>
       <div class="seg" id="lRule"><button data-rule="mixed">Mixed</button><button data-rule="phones">Phones only</button><button data-rule="pc">PC only</button></div></div>
@@ -271,7 +278,7 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
   </div>
 </div>
 
-<div id="tools"><button class="btn" id="bView">Camera</button><button class="btn" id="bRestart">Restart</button><button class="btn" id="bTune">Tuning</button><button class="btn" id="bPhys">Stats</button><button class="btn" id="bMenu">Menu</button></div>
+<div id="tools"><button class="btn" id="bView">Camera</button><button class="btn" id="bRestart">Restart</button><button class="btn" id="bTune">Tuning</button><button class="btn" id="bPhys">Stats</button><button class="btn" id="bChat" hidden aria-label="Chat">💬</button><button class="btn" id="bMenu">Menu</button></div>
 
 <div id="tune" class="panel">
   <span class="lbl">Physics tuning (saved on this device; bots and gravity apply instantly)</span>
@@ -291,6 +298,7 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
   <div id="bal"><div class="tags"><span id="balT">Balance</span></div><div class="bar"><div class="fill" id="balF"></div></div></div>
   <div id="toasts"></div>
   <div id="rchat" aria-live="polite"></div>
+  <form id="chatBox" class="chatf" hidden><input type="text" id="chatIn" placeholder="Message the room (Enter to send, Esc to close)" autocomplete="off" aria-label="Chat message"><button class="btn" type="submit">Send</button></form>
   <div id="emoBar" aria-label="Emotes (keys 1 to 6)"></div>
   <div id="phys" aria-label="Air drag and slipstream (G hides)">
     <div class="pt"><span>Air drag</span><small>grows with speed²</small></div>

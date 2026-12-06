@@ -82,6 +82,7 @@ export function startServer({ port = 8787, emptyRoomMs = 60000, heartbeatMs = 10
     if (m.t === C2S.START) return c.room.start(c, m);
     if (m.t === C2S.INPUT) return c.room.input(c, m);
     if (m.t === C2S.EMOTE) return c.room.emote(c, m);
+    if (m.t === C2S.CHAT) return c.room.chat(c, m);
   }
 
   wss.on('connection', (ws) => {

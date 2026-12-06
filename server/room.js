@@ -1,6 +1,6 @@
 import { TUNE_DEFAULT } from '../shared/core.js';
 import { TRACK_COUNT } from '../shared/tracks.js';
-import { MAX_PLAYERS, COLORS, DEVICE_RULES, MODES, S2C, msg, deviceAllowed, clockNow } from '../shared/protocol.js';
+import { MAX_PLAYERS, COLORS, DEVICE_RULES, MODES, S2C, msg, deviceAllowed, clockNow, cleanChat, CHAT_GAP_MS, CHAT_BURST, CHAT_BURST_MS, CHAT_KEEP } from '../shared/protocol.js';
 import { RaceRun } from './race.js';
 import { leaguePoints } from '../shared/awards.js';
 
@@ -36,6 +36,7 @@ export class Room {
     client.ready = false;
     this.players.push(client);
     this.broadcast();
+    for (const line of this.chatLog || []) client.send(line); // a late joiner sees the last few messages
     return null;
   }
   remove(client) {
@@ -94,6 +95,17 @@ export class Room {
     return null;
   }
   emote(client, m) { this.race?.emote(client, m.e); return null; }
+  // Text chat to everyone in the room (lobby, race and results alike). A short gap between messages and at most a few per 10 s.
+  chat(client, m, now = Date.now()) {
+    const text = cleanChat(m.text); if (!text) return null;
+    const recent = (client.chatAt || []).filter((t) => now - t < CHAT_BURST_MS);
+    if (recent.length && now - recent[recent.length - 1] < CHAT_GAP_MS) return null; // too quick: dropped quietly
+    if (recent.length >= CHAT_BURST) return 'Slow down a little: chat is limited to a few messages every 10 seconds.';
+    client.chatAt = [...recent, now];
+    const line = msg(S2C.CHAT, { id: client.id, name: client.name, color: client.color, text });
+    (this.chatLog || (this.chatLog = [])).push(line); if (this.chatLog.length > CHAT_KEEP) this.chatLog.shift();
+    this.send(line); return null;
+  }
   input(client, m) { this.race?.input(client, m); return null; } // late inputs after the finish are ignored
   // Points by finishing place among all racers (bots take places but are not in the table); only finishers score.
   scoreLeague(rows) {

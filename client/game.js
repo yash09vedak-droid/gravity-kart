@@ -581,6 +581,7 @@ let race = null, player = null, online = null, meshes = [], state = 'menu', acc 
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camUp = new THREE.Vector3(0, 1, 0);
 // Common setup for a single-player or online race, once race and player are set
 function showRace(mode) {
+  $('bChat').hidden = mode !== 'online'; closeChat();
   for (const m of meshes) scene.remove(m);
   meshes = race.karts.map((k, i) => kartMesh(k, i, k === player));
   if (race.ghost) meshes.forEach((m, i) => { if (race.karts[i] !== player) ghostLook(m); }); // ghost mode: the others are see-through
@@ -623,15 +624,18 @@ function onlineRace(o) {
   showRace('online');
 }
 function toMenu() {
+  $('bChat').hidden = true; closeChat();
   state = 'menu'; online = null; showNet(); $('menu').style.display = 'flex'; $('hud').style.display = 'none'; $('tools').style.display = 'none';
   $('touch').style.display = 'none'; $('res').style.display = 'none'; $('cd').style.display = 'none'; $('tune').style.display = 'none';
 }
 
 // ---------- input ----------
 const keys = {};
-const lobby = initLobby({ getTune: () => S.tune, onOpen: toMenu, onRace: onlineRace, getChar: () => (+S.char || 0) % 8, setChar: (c) => { S.char = String(c); save(); syncSeg(); } });
+const lobby = initLobby({ getTune: () => S.tune, onOpen: toMenu, onRace: onlineRace, getChar: () => (+S.char || 0) % 8, setChar: (c) => { S.char = String(c); save(); syncSeg(); }, onChat: (m) => roomChat(m) });
+const typing = (e) => e.target instanceof HTMLElement && e.target.matches('input, textarea'); // typing a name or a chat message is not driving
 addEventListener('keydown', (e) => {
-  if (lobby.isOpen()) return; // the lobby has text boxes: no game shortcuts there
+  if (lobby.isOpen() || typing(e)) return; // the lobby has text boxes: no game shortcuts there
+  if (e.code === 'Enter' && state === 'online' && !e.repeat) { e.preventDefault(); openChat(); return; }
   keys[e.code] = true;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
@@ -934,7 +938,7 @@ function updatePhys(p) {
   const side = Math.abs(d.dd) >= DRAFT.SIDE ? (d.dd > 0 ? 'steer right' : 'steer left') : '';
   n.textContent = `${d.gap.toFixed(1)} m ahead · ` + (d.inZone ? 'in the draft' : d.gap <= DRAFT.MIN ? 'too close' : [d.gap >= DRAFT.MAX ? 'close in' : '', side].filter(Boolean).join(', '));
 }
-addEventListener('keydown', (e) => { if (e.code === 'KeyG' && !e.repeat && !lobby.isOpen()) $('phys').classList.toggle('off'); });
+addEventListener('keydown', (e) => { if (e.code === 'KeyG' && !e.repeat && !lobby.isOpen() && !typing(e)) $('phys').classList.toggle('off'); });
 $('bPhys').addEventListener('click', () => $('phys').classList.toggle('off'));
 function toast(msg, me) {
   const el = document.createElement('div'); el.className = 'toast' + (me ? ' me' : ''); el.textContent = msg; $('toasts').appendChild(el);
@@ -1311,10 +1315,29 @@ function bubbleTex(name, text, col) {
 function showSay(k, text, life = 3.2) {
   const col = kartColor(k, k.id, false), spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTex(k.name, text, col), transparent: true, depthTest: false }));
   spr.renderOrder = 21; scene.add(spr); says.push({ spr, k, t: 0, life });
-  const row = document.createElement('div'); const b = document.createElement('b'); b.textContent = k.name + ' '; b.style.color = col;
-  row.append(b, document.createTextNode(text)); $('rchat').appendChild(row); while ($('rchat').children.length > 3) $('rchat').firstChild.remove();
-  setTimeout(() => row.remove(), 6500);
+  feedLine(k.name, col, text, life > 4 ? 8000 : 6500);
 }
+// a line in the chat feed at the top of the race screen (names and text as text nodes: they can come from other players)
+function feedLine(name, col, text, ms = 6500) {
+  const row = document.createElement('div'); const b = document.createElement('b'); b.textContent = name + ' '; b.style.color = col;
+  row.append(b, document.createTextNode(text)); $('rchat').appendChild(row); while ($('rchat').children.length > 3) $('rchat').firstChild.remove();
+  setTimeout(() => row.remove(), ms);
+}
+// ---------- room chat in a race ----------
+function roomChat(m) {
+  if (lobby.isOpen() || state !== 'online' || !race) return; // in the lobby the chat list shows it
+  const k = race.karts.find((x) => x.pid === m.id);
+  if (k) showSay(k, m.text, 4.5); else feedLine(m.name, COLORS[m.color] || '#fff', m.text, 8000);
+}
+function openChat() {
+  if (state !== 'online' || !lobby.inRoom()) return;
+  for (const c in keys) keys[c] = false; // don't keep steering while typing
+  $('chatBox').hidden = false; $('chatIn').value = ''; $('chatIn').focus();
+}
+function closeChat() { $('chatBox').hidden = true; $('chatIn').blur(); }
+$('chatBox').addEventListener('submit', (e) => { e.preventDefault(); lobby.sendChat($('chatIn').value); closeChat(); });
+$('chatIn').addEventListener('keydown', (e) => { if (e.code === 'Escape') { e.preventDefault(); closeChat(); } });
+$('bChat').addEventListener('click', () => ($('chatBox').hidden ? openChat() : closeChat()));
 function updSays(dt) {
   for (let n = says.length - 1; n >= 0; n--) {
     const e = says[n]; e.t += dt;

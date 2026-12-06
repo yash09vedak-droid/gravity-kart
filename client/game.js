@@ -528,7 +528,7 @@ const vP = new THREE.Vector3(), vT = new THREE.Vector3(), vR = new THREE.Vector3
 function kartFrame(k) {
   sample(tr, k.s, O); worldPos(O, k.d, vP);
   const fly = (k.h || 0) > 0.05; if (k.h > 0) vP.y += k.h; // airborne: above the road, nose following the flight path
-  vT.set(O.tx, fly ? k.vy / Math.max(k.v, 1) : -O.grade, O.tz).normalize();
+  vT.set(O.tx, fly ? -O.grade + (k.vy / Math.max(k.v, 1) + O.grade) * 0.45 : -O.grade, O.tz).normalize(); // in the air: mostly the flight path, nose leaning toward the slope it will land on
   const cb = Math.cos(O.bank), sb = Math.sin(O.bank);
   vR.set(-O.tz * cb, -sb, O.tx * cb).normalize();
   vN.crossVectors(vR, vT).normalize();
@@ -536,9 +536,29 @@ function kartFrame(k) {
   vX.crossVectors(vF, vN).normalize();
 }
 const vArmA = new THREE.Vector3(), vArmB = new THREE.Vector3();
+// Four-wheel fit (looks only; the sim is still one point): find the road under each wheel, banking included, and sit the kart
+// on those four points. It pitches up a kicker and down a drop, rolls with a camber change, and no wheel floats or sinks.
+const WHEELS = [[-0.56, -0.62], [0.56, -0.62], [-0.56, 0.64], [0.56, 0.64]]; // x right, z back (the kart faces -z)
+const wO = {}, wP = [0, 1, 2, 3].map(() => new THREE.Vector3()), wF = new THREE.Vector3(), wB = new THREE.Vector3(), wL = new THREE.Vector3(), wR = new THREE.Vector3(), wC = new THREE.Vector3(), qT = new THREE.Quaternion();
+function wheelFit(k) {
+  const c = Math.cos(k.psi), s = Math.sin(k.psi);
+  WHEELS.forEach(([x, z], n) => { const f = -z; sample(tr, k.s + f * c - x * s, wO); worldPos(wO, k.d + f * s + x * c, wP[n]); });
+  wF.addVectors(wP[0], wP[1]).multiplyScalar(0.5); wB.addVectors(wP[2], wP[3]).multiplyScalar(0.5);
+  wL.addVectors(wP[0], wP[2]).multiplyScalar(0.5); wR.addVectors(wP[1], wP[3]).multiplyScalar(0.5);
+  vF.subVectors(wF, wB).normalize(); vX.subVectors(wR, wL).normalize();
+  vN.crossVectors(vX, vF).normalize(); vF.crossVectors(vN, vX).normalize(); // square the frame up
+  wC.copy(wP[0]).add(wP[1]).add(wP[2]).add(wP[3]).multiplyScalar(0.25);
+  const lift = Math.max(0, _d.subVectors(vP, wC).dot(vN)); // on a crest the middle of the kart must not sink into the road
+  vP.copy(wC).addScaledVector(vN, lift);
+}
 function placeKart(k, mesh, t) {
   kartFrame(k);
-  mB.makeBasis(vX, vN, vF.clone().negate()); mesh.quaternion.setFromRotationMatrix(mB);
+  const air = (k.h || 0) > 0.05 || k.fallen > 0;
+  if (!air) wheelFit(k); // in the air it keeps following its flight path
+  mB.makeBasis(vX, vN, vF.clone().negate()); qT.setFromRotationMatrix(mB);
+  const ud = mesh.userData, dt = ud.lastT ? Math.min(0.1, Math.max(0, t - ud.lastT)) : 1; ud.lastT = t;
+  if (!ud.q || dt >= 1 || dt === 0 && !ud.q) ud.q = qT.clone(); else ud.q.slerp(qT, 1 - Math.exp(-dt * (air ? 6 : 22))); // eased, so a lip or a landing never snaps
+  mesh.quaternion.copy(ud.q);
   mesh.position.copy(vP);
   // body roll: leans outward as balance load builds; tips onto its side when the rider falls
   const fallAge = (k.out ? OFF_TIME : FALL_TIME) - k.fallen; // seconds since the kart went over (a fall off the road lasts longer)
@@ -871,8 +891,9 @@ function updHud() {
   $('hpos').firstChild.textContent = `P${pos}/${st.length}`;
   $('htime').textContent = fmt(p.finished ? p.finishTime : race.time);
   if (p.overtakes !== shownOT) { shownOT = p.overtakes; const el = $('hot'); el.querySelector('b').textContent = shownOT; el.classList.remove('pop'); void el.offsetWidth; if (shownOT) el.classList.add('pop'); }
-  $('hv').textContent = Math.round(p.v * 3.6);
-  $('hArc').setAttribute('stroke-dashoffset', String(100 - Math.min(100, p.v * 3.6 / 1.3))); // dial: full at 130 km/h
+  const spd = (p.h || 0) > 0.05 ? Math.hypot(p.v, p.vy || 0) : p.v; // in the air the fall counts too, so the needle does not dip over a jump
+  $('hv').textContent = Math.round(spd * 3.6);
+  $('hArc').setAttribute('stroke-dashoffset', String(100 - Math.min(100, spd * 3.6 / 1.3))); // dial: full at 130 km/h
   $('momF').style.width = Math.min(100, p.v / 30 * 100) + '%';
   updatePhys(p);
   $('slip').style.opacity = p.slip > 0.05 ? 1 : 0;

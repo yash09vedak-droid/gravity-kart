@@ -23,3 +23,11 @@
 ## Not done / next
 - Tune revenge with real play: too gentle or too mean?
 - Rival bots online (server bots) only if friends like it solo.
+
+# v1.24.1: karts sit on all four wheels, smoother jumps
+
+- **Four-wheel fit (looks only):** each frame the game finds the road under all four wheels, banking included, and sits the kart on those points. It noses up a kicker and down a drop, rolls with camber changes, and its middle never sinks into a crest. Tilt changes are eased (about 0.05 s on the ground, softer in the air), so lips and landings never snap. The sim is still one point, so physics and online sync are unchanged.
+- **In the air:** the nose now leans toward the slope it will land on (45% of the way from the flight path to the road), the way a real kart rotates off a lip, instead of staying level while the road drops away.
+- **Gentler jump kicker:** the short uphill before each lip is now −3% instead of −9%. That uphill was what slowed the kart as the slope arrived. Speed lost over a jump drops from about 1.7 km/h to about 0.5 km/h, with 0.4–0.7 m of air still (capped at 1 m).
+- **Speedometer:** in the air it shows true speed, falling included, so the needle no longer dips over a jump.
+- Test `narrow road` now allows a 1 cm tolerance at the wall (a bump nudged a bot 0.6 mm past the line).

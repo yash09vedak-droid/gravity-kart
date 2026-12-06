@@ -58,7 +58,7 @@ function makeRamps(fin, halfW) {
 // Jumps: a short ramp that rises (KICK_UP), a sharp lip, then a steeper drop (KICK_DROP) before the normal slope returns.
 // Only on long straights, so nobody lands into a wall. Up to three per track, spread out.
 export const JUMP_H_MAX = 1.0; // a jump never lifts a kart more than this above the road (about the barrier top), however fast it goes
-const KICK_UP = -0.09, KICK_DROP = 0.21, KICK_RAMP = 6, KICK_FALL = 10, LIP_ROUND = 1;
+const KICK_UP = -0.03, KICK_DROP = 0.21, KICK_RAMP = 6, KICK_FALL = 10, LIP_ROUND = 1;
 function addJumps(kap, grade, n, finI, parts = 3) {
   const straight = (i) => { for (let j = i - 12; j <= i + 40; j++) if (j < 0 || j >= n || Math.abs(kap[j]) > 0.012) return false; return true; };
   const jumps = [], from = 170, to = finI - 90, third = (to - from) / parts;

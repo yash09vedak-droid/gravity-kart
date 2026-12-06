@@ -40,7 +40,7 @@ const alive = (A) => A.cars.filter((c) => !c.out);
 function botInput(A, c) {
   const R = A.R, me = Math.hypot(c.x, c.z);
   if (me > R - 2.2) { // too close to the edge: head back toward the middle
-    const want = Math.atan2(-c.x, -c.z); return { throttle: 1, steer: Math.max(-1, Math.min(1, wrap(want - c.h) * 2)), dash: false };
+    const want = Math.atan2(-c.x, -c.z); return { throttle: 1, steer: Math.max(-1, Math.min(1, -wrap(want - c.h) * 2)), dash: false };
   }
   let best = null, bestScore = -Infinity;
   for (const q of A.cars) {
@@ -56,7 +56,7 @@ function botInput(A, c) {
   const tx = best.x - ox * 1.6 * lead + best.vx * 0.25, tz = best.z - oz * 1.6 * lead + best.vz * 0.25; // a point just inside it, then straight through it
   const want = Math.atan2(tx - c.x, tz - c.z), err = wrap(want - c.h);
   const lined = Math.abs(err) < 0.25 && d < 5.5 && c.cool <= 0 && c.rng() < 0.08 * c.skill;
-  return { throttle: Math.abs(err) > 1.9 ? -0.4 : 1, steer: Math.max(-1, Math.min(1, err * 2.2)), dash: lined };
+  return { throttle: Math.abs(err) > 1.9 ? -0.4 : 1, steer: Math.max(-1, Math.min(1, -err * 2.2)), dash: lined };
 }
 
 // One tick. inputs: car id -> { throttle -1..1, steer -1..1, dash }. Returns events: bump, dash, out, round, match.
@@ -80,7 +80,8 @@ export function stepArena(A, dt, inputs) {
     else c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), S.DRAG * 3 * dt);
     c.v = Math.max(-S.V_REV, Math.min(top, c.v - c.v * S.DRAG * 0.15 * dt));
     c.steer += (st - c.steer) * Math.min(1, dt * 10);
-    c.h = wrap(c.h + c.steer * S.TURN * dt * (c.v >= 0 ? 1 : -1) * (0.55 + 0.45 * Math.min(1, Math.abs(c.v) / 4)));
+    // steer +1 is a right turn: seen from above with +z ahead, the driver's right is toward -x
+    c.h = wrap(c.h - c.steer * S.TURN * dt * (c.v >= 0 ? 1 : -1) * (0.55 + 0.45 * Math.min(1, Math.abs(c.v) / 4)));
     // velocity: blend toward the heading (grip); a shove leaves you sliding sideways for a moment
     c.slide = Math.max(0, c.slide - dt);
     const fx = Math.sin(c.h), fz = Math.cos(c.h), g = Math.min(1, S.GRIP * (c.slide > 0 ? S.SLIDE_GRIP : 1) * dt);

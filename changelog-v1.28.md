@@ -16,3 +16,8 @@
   - **End screen:** a results table (round wins, push-outs) with Play again or Menu.
 - Files: `shared/arena.js` (new), `client/sumo.js` (new), `client/game.js` (menu button, input, state "sumo"), `client/index.html` (HUD, end screen, styles), `tests/arena.mjs` (new, 7 tests), `package.json` (1.28.0).
 - Next: online Bumper Sumo with friends (server runs `shared/arena.js`), if solo play is fun.
+
+# v1.28.1: sumo steering fixed
+
+- **Bug:** in Bumper Sumo, A / left arrow turned right and D / right arrow turned left. The heading turned the wrong way for positive steer (the bots used the same flipped rule, so they looked fine). Now steer +1 (D, right arrow, stick right, the right touch button) is a right turn for you and the bots alike.
+- Test: `tests/arena.mjs` checks that steer +1 moves a car facing ahead to its right.

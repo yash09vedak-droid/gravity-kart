@@ -53,3 +53,11 @@ test('car number 0 winning the match still ends it', () => {
   A.cars[1].x = SUMO.R0 + 1; let t = 0; while (A.phase !== 'done' && t < 20) { stepArena(A, H, new Map()); t += H; }
   assert.equal(A.champion, 0); assert.equal(A.phase, 'done');
 });
+test('steering: D / right arrow (steer +1) turns the car to the driver\'s right', () => {
+  const A = createArena({ humans: 2, bots: 0, seed: 1 }); play(A); const c = A.cars[0];
+  Object.assign(c, { x: 0, z: 0, h: 0, v: 0, vx: 0, vz: 0 }); // facing +z; the driver's right is -x (y up)
+  const inp = new Map([[0, { throttle: 1, steer: 1 }]]); for (let i = 0; i < 90; i++) stepArena(A, H, inp);
+  assert.ok(c.x < -0.3, `right turn went to x=${c.x.toFixed(2)}`);
+  Object.assign(c, { x: 0, z: 0, h: 0, v: 0, vx: 0, vz: 0 }); inp.set(0, { throttle: 1, steer: -1 }); for (let i = 0; i < 90; i++) stepArena(A, H, inp);
+  assert.ok(c.x > 0.3, 'left turn goes to +x');
+});

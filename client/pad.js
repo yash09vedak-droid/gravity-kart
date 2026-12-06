@@ -13,10 +13,16 @@ $('go').addEventListener('click', async () => {
   const code = $('code').value.trim();
   if (!padCodeOk(code)) { $('err').textContent = 'The code has 5 digits.'; return; }
   $('err').textContent = '';
+  goLandscape();
   const ok = await tilt.enable(); // this tap is what lets an iPhone ask for tilt permission
   show(code, ok);
 });
 
+// Android: full screen, locked to landscape (only allowed from a tap, in full screen). iPhone has neither: the page asks to turn it.
+function goLandscape() {
+  try { const p = document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); p?.then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); } catch {}
+}
+$('anyway').addEventListener('click', () => $('pad').classList.add('anyway'));
 function show(code, tiltOk) {
   $('join').style.display = 'none'; $('pad').style.display = 'block';
   if (!tiltOk) { $('bLeft').style.display = $('bRight').style.display = 'flex'; $('wheel').style.opacity = '.25'; $('lvl').style.display = 'none'; }

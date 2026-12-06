@@ -5,7 +5,6 @@ export const TILT_RANGE = 40 * RAD;  // wheel angle for full steering (just unde
 export const TILT_DEAD = 2 * RAD;    // ignored around the neutral position
 export const STEER_TOP = 0.94;       // steering at TILT_RANGE: the sim forces a drift above 0.95, so only turning well past the range does that
 export const TILT_OVER = 0.35;       // extra turn, as a share of the range, from STEER_TOP to 1 (deliberate over-steer)
-const SETTLE_MS = 350;               // after the screen turns, wait for the phone to stop moving, then take that pose as straight
 export const TILT_SMOOTH = 0.55;     // share of each new reading used per sensor event: light, so it adds under a frame of delay
 const FLAT = 0.35;                   // phone lying nearly flat: no wheel angle can be read
 
@@ -34,27 +33,34 @@ export function steerCurve(rel) {
   return Math.sign(rel) * s;
 }
 
+// Wheel angle of the phone body itself (clockwise positive), from gravity in device coordinates. The screen's own rotation
+// plays no part, so auto-rotate flipping the picture mid-turn cannot move "straight".
+export const deviceAngle = (up) => ({ theta: Math.atan2(-up[0], up[1]), upright: Math.hypot(up[0], up[1]) });
+const QUARTER = Math.PI / 2;
+const REGRIP = 70 * RAD, REGRIP_MS = 500; // turned this far for this long is not steering (full lock is ~54 deg): the phone was re-gripped
+const TRIM_MAX = 30 * RAD;                // "Set straight" can shift straight by this much from the nearest landscape/portrait pose
 export function createTilt() {
-  const T = { on: false, steer: 0, theta: 0, neutral: 0, flat: false, lastAt: 0, supported: null, error: '', settleAt: 0, lastAngle: null };
-  const screenAngle = () => (screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : window.orientation || 0);
+  const T = { on: false, steer: 0, theta: 0, neutral: 0, base: 0, flat: false, lastAt: 0, supported: null, error: '', farSince: 0 };
+  // straight = the nearest held pose (landscape either way, or portrait) plus a small trim
+  const setNeutral = () => { T.base = Math.round(T.theta / QUARTER) * QUARTER; T.neutral = T.base + Math.max(-TRIM_MAX, Math.min(TRIM_MAX, wrap(T.theta - T.base))); };
   const onEvent = (e) => {
     if (e.beta == null || e.gamma == null) return;
     T.supported = true; T.lastAt = performance.now();
-    const sa = normAngle(screenAngle());
-    // The screen turned (portrait <-> landscape, or flipped): every angle shifts, so the old "straight" means nothing.
-    // Wait for the phone to settle, then take however it is held as straight.
-    if (T.lastAngle !== null && sa !== T.lastAngle) T.settleAt = T.lastAt + SETTLE_MS;
-    T.lastAngle = sa;
-    const w = wheelAngle(upFromBetaGamma(e.beta, e.gamma), sa);
-    if (T.settleAt) { T.steer = 0; T.theta = w.theta; if (T.lastAt < T.settleAt) return; T.settleAt = 0; if (!w.upright || w.upright >= FLAT) T.neutral = w.theta; }
+    const w = deviceAngle(upFromBetaGamma(e.beta, e.gamma));
     T.flat = w.upright < FLAT;
-    if (T.flat) { T.steer *= 0.8; return; } // lying flat: ease back to straight
+    if (T.flat) { T.steer *= 0.8; T.farSince = 0; return; } // lying flat: ease back to straight
     T.theta = w.theta;
-    const target = steerCurve(wrap(w.theta - T.neutral));
-    T.steer += (target - T.steer) * TILT_SMOOTH;
+    const rel = wrap(w.theta - T.neutral);
+    if (Math.abs(rel) > REGRIP) { // far past full lock: the player changed grip (portrait to landscape, or flipped it)
+      if (!T.farSince) T.farSince = T.lastAt;
+      else if (T.lastAt - T.farSince > REGRIP_MS) { setNeutral(); T.farSince = 0; }
+      T.steer *= 0.8; return;
+    }
+    T.farSince = 0;
+    T.steer += (steerCurve(rel) - T.steer) * TILT_SMOOTH;
   };
   T.tilt = () => wrap(T.theta - T.neutral); // the wheel angle now, in radians, relative to straight
-  T.calibrate = () => { if (!T.flat) { T.neutral = T.theta; T.steer = 0; } };
+  T.calibrate = () => { if (!T.flat) { setNeutral(); T.steer = 0; } };
   // Must be called from a tap: iPhones ask the player for permission, and only if it comes from a gesture
   T.enable = async () => {
     T.error = '';

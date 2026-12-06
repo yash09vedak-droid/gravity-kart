@@ -43,24 +43,51 @@ test('steering curve: proportional to the angle, dead zone, drift only when turn
 // A phone as the page sees it: events with beta and gamma, and a screen that can turn
 const bgFor = (u) => ({ beta: Math.asin(u[1]) * 180 / Math.PI, gamma: Math.atan2(-u[0], u[2]) * 180 / Math.PI });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-test('turning the phone from portrait to landscape does not leave steering stuck at one end', async () => {
+function phone() {
   let listener = null;
   Object.assign(globalThis, { DeviceOrientationEvent: function () {}, screen: { orientation: { angle: 0 } }, addEventListener: (t, f) => { if (t === 'deviceorientation') listener = f; }, removeEventListener: () => { listener = null; } });
-  const feed = (u) => listener(bgFor(u));
-  const T = createTilt();
-  const enabling = T.enable();
-  for (let i = 0; i < 12; i++) { feed([0, 1, 0]); await sleep(90); }   // held upright in portrait while connecting
-  assert.equal(await enabling, true);
-  // the player turns the phone to landscape: the screen angle changes, gravity now lies along the device x axis
-  screen.orientation.angle = 90;
-  for (let i = 0; i < 30; i++) { feed([1, 0, 0]); await sleep(20); }
-  assert.ok(Math.abs(T.steer) < 0.03, `landscape, held straight: steer ${T.steer} (was pinned to an end before the fix)`);
-  const turn = (deg) => { const a = deg * Math.PI / 180; return [Math.cos(a), Math.sin(a), 0]; }; // clockwise by deg, landscape angle 90
-  const at = async (deg) => { for (let i = 0; i < 25; i++) { feed(turn(deg)); await sleep(8); } return T.steer; };
-  const s10 = await at(10), s20 = await at(20), s35 = await at(35), m20 = await at(-20);
-  assert.ok(s10 > 0.1 && s10 < 0.35 && s20 > 0.35 && s20 < 0.6 && s35 > 0.7 && s35 < 0.95, `10/20/35 deg gave ${s10.toFixed(2)} ${s20.toFixed(2)} ${s35.toFixed(2)}`);
-  assert.ok(m20 < -0.35 && m20 > -0.6, `anticlockwise mirrors it: ${m20}`);
-  assert.ok(Math.abs(T.tilt() * 180 / Math.PI + 20) < 1, 'the live wheel angle is available');
+  return (u) => listener && listener(bgFor(u));
+}
+// landscape (screen angle 90) turned clockwise by deg: gravity in device coordinates
+const land = (deg) => { const a = deg * Math.PI / 180; return [Math.cos(a), Math.sin(a), 0]; };
+const hold = async (feed, u, n = 25, ms = 8) => { for (let i = 0; i < n; i++) { feed(u); await sleep(ms); } };
+
+test('landscape controller: proportional both ways, and back to straight after every turn (no sticking)', async () => {
+  const feed = phone(), T = createTilt(), en = T.enable();
+  await hold(feed, land(0), 12, 90); assert.equal(await en, true);
+  for (const d of [10, 20, 35, 0, -20, 0, 40, 0, -40, 0]) {
+    await hold(feed, land(d));
+    if (d === 0) assert.ok(Math.abs(T.steer) < 0.03, `back to straight after a turn: steer ${T.steer}`);
+  }
+  await hold(feed, land(20)); const s20 = T.steer; await hold(feed, land(-20));
+  assert.ok(s20 > 0.35 && s20 < 0.6 && T.steer < -0.35 && T.steer > -0.6, `20 deg each way: ${s20} ${T.steer}`);
+  T.disable();
+});
+
+test('auto-rotate flipping the screen mid-turn does not move straight', async () => {
+  const feed = phone(), T = createTilt(), en = T.enable();
+  await hold(feed, land(0), 12, 90); assert.equal(await en, true);
+  await hold(feed, land(30)); const before = T.steer;
+  screen.orientation.angle = 0; // the phone's auto-rotate turns the picture to portrait while the player is turning
+  await hold(feed, land(30)); assert.ok(Math.abs(T.steer - before) < 0.02, 'same steering after the screen turned');
+  await hold(feed, land(0)); assert.ok(Math.abs(T.steer) < 0.03, `straight again: ${T.steer}`);
+  T.disable();
+});
+
+test('connecting in portrait, then turning the phone sideways: straight follows the new grip', async () => {
+  const feed = phone(), T = createTilt(), en = T.enable();
+  await hold(feed, [0, 1, 0], 12, 90); assert.equal(await en, true); // tapped Connect holding it upright
+  await hold(feed, land(0), 40, 20);                                  // then turned it to landscape
+  assert.ok(Math.abs(T.steer) < 0.03, `landscape, held straight: ${T.steer}`);
+  await hold(feed, land(20)); assert.ok(T.steer > 0.35, 'steers after the re-grip');
+  T.disable();
+});
+
+test('"Set straight" trims a slightly crooked grip but snaps to the landscape pose', async () => {
+  const feed = phone(), T = createTilt(), en = T.enable();
+  await hold(feed, land(8), 12, 90); assert.equal(await en, true);
+  assert.ok(Math.abs(T.tilt()) < 1e-6, 'held 8 deg crooked becomes straight');
+  await hold(feed, land(8 + 20)); assert.ok(T.steer > 0.35 && T.steer < 0.6);
   T.disable();
 });
 

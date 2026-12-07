@@ -2,6 +2,8 @@
 
 Paste this whole file into a new Claude chat to continue. It is written to be enough on its own.
 
+> **Latest (7 Dec 2026): v1.34.0 Bridge Basket Blast** (third Chaos Club game, formerly "Wall Crossing"), solo vs bots, on its own page `/bridge` (`client/bridge.html`, `client/bridge.js`, `client/bridge-audio.js`, sim `shared/bridge.js`, tests `tests/bridge.mjs`). Built on v1.31.0 because v1.32.0/v1.33.0 (Chaos Club home + anthem) were never pushed; see `changelog-v1.34.md`. The fuller, newer handoff is `claude/HANDOFF.md` in the Claude Project "Chaos Club – Party Game Pack". Next: hook the page to the home card (`#goWall`) once v1.32 is in, then online rooms for Bridge Basket Blast.
+
 ## 1. What it is
 A browser game for a friend group (Yash Vedak, Mumbai), one link for phone and PC, two games behind a home page:
 - **Gravity Karts**: downhill gravity-kart racing (no engine; gravity, brake, tuck, slipstream). Solo vs bots, or online in friends-only rooms (4-letter code). Modes: basic, water balloons, oil slicks, power-ups.

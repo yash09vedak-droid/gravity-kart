@@ -15,7 +15,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 async function serveFile(req, res) {
   try {
     const url = decodeURIComponent(req.url.split('?')[0]);
-    const file = path.join(DIST, url === '/' ? 'index.html' : url === '/pad' ? 'pad.html' : url);
+    const file = path.join(DIST, url === '/' ? 'index.html' : url === '/pad' ? 'pad.html' : url === '/bridge' ? 'bridge.html' : url);
     if (!file.startsWith(DIST + path.sep)) throw new Error('outside dist');
     const body = await readFile(file);
     res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' }).end(body);

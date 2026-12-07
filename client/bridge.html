@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Bridge Basket Blast · Chaos Club</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Barlow:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* Bridge Basket Blast (Chaos Club). Blue game theme, like its home card: --wc / --wc2. */
+:root{--wc:#2f8cff;--wc2:#1747a6;--y:#ffc21a;--o:#ff7a1a;--glass:rgba(10,20,48,.8);color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#2a1f4a;font:16px/1.45 Barlow,system-ui,sans-serif;color:#fff;-webkit-user-select:none;user-select:none;touch-action:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.panel{position:fixed;z-index:5;background:var(--glass);border:2px solid rgba(47,140,255,.45);border-radius:18px;padding:20px 22px;backdrop-filter:blur(6px)}
+#menu{left:max(16px,env(safe-area-inset-left));top:16px;bottom:16px;width:min(390px,calc(100% - 32px));overflow:auto;display:flex;flex-direction:column;gap:13px}
+h1{font:400 clamp(26px,4.4vw,34px)/1.02 Bungee,sans-serif;margin:0;color:var(--y);text-shadow:0 3px 0 var(--wc2)}
+h1 span{color:var(--wc);text-shadow:0 3px 0 #0b1c40}
+.sub{margin:-4px 0 0;opacity:.85;font-size:15px}
+label.f{display:flex;flex-direction:column;gap:6px;font-weight:700;font-size:14px;letter-spacing:.02em}
+input[type=text]{font:inherit;padding:10px 12px;border-radius:10px;border:2px solid rgba(255,255,255,.2);background:rgba(0,0,0,.35);color:#fff}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button,.btn{font:700 15px Barlow,sans-serif;padding:9px 13px;border-radius:10px;border:2px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:#fff;cursor:pointer;min-height:42px}
+.seg button.on{background:var(--wc);border-color:var(--wc);color:#fff}
+.go{font:400 21px Bungee,sans-serif;background:var(--o);border:0;color:#16110a;border-radius:14px;min-height:58px;cursor:pointer;box-shadow:0 4px 0 #a8460a}
+.go:active{transform:translateY(2px);box-shadow:0 2px 0 #a8460a}
+.riders{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.riders button{font:700 13px Barlow,sans-serif;padding:8px 2px;border-radius:10px;border:2px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:#fff;cursor:pointer}
+.riders button.on{border-color:var(--y);background:rgba(255,194,26,.2)}
+.how{font-size:14px;opacity:.9;background:rgba(0,0,0,.25);border-radius:12px;padding:10px 12px;margin:0}
+.how b{color:var(--y)}
+a.back{color:#9cc6ff;font-weight:700;text-decoration:none}
+/* HUD */
+#hud{position:fixed;inset:0;z-index:4;pointer-events:none;display:none}
+.logo{position:absolute;left:max(12px,env(safe-area-inset-left));top:10px;font:400 18px/0.95 Bungee,sans-serif;color:var(--y);text-shadow:0 2px 0 #7a2f00,0 0 10px rgba(0,0,0,.5)}
+.logo i{font-style:normal;color:#fff;display:block}
+.pill{position:absolute;top:10px;background:rgba(14,18,40,.86);border:2px solid rgba(160,120,255,.5);border-radius:14px;padding:6px 16px;font:400 22px Bungee,sans-serif;white-space:nowrap}
+#hRound{left:50%;transform:translateX(-50%)}#hRound em{font-style:normal;color:var(--y)}
+#hTime{right:max(12px,env(safe-area-inset-right))}#hTime.low{color:#ff5a4a}
+#hProg{position:absolute;left:50%;transform:translateX(-50%);top:58px;width:min(300px,50vw);height:8px;border-radius:5px;background:rgba(0,0,0,.45);overflow:hidden}
+#hProg i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--wc),var(--y))}
+#hStrip{position:absolute;left:50%;transform:translateX(-50%);bottom:max(10px,env(safe-area-inset-bottom));display:flex;gap:8px;flex-wrap:wrap;justify-content:center;width:calc(100% - 300px);min-width:300px}
+.chip{display:flex;align-items:center;gap:7px;background:rgba(14,18,40,.88);border:2px solid var(--c);border-radius:11px;padding:4px 10px 4px 4px;font:700 14px Barlow,sans-serif}
+.chip b{background:var(--c);color:#111;border-radius:7px;padding:1px 7px;font:400 13px Bungee,sans-serif}
+.chip.run{background:var(--y);color:#111;border-color:#fff}.chip.run b{background:#111;color:var(--y)}
+.chip .s{font:400 14px Bungee,sans-serif;opacity:.95}
+#hMsg{position:absolute;left:50%;top:30%;transform:translate(-50%,-50%);font:400 clamp(26px,5vw,46px) Bungee,sans-serif;text-align:center;color:#fff;text-shadow:0 3px 0 #111,0 0 18px rgba(0,0,0,.6);opacity:0;transition:opacity .2s;white-space:nowrap}
+#hMsg small{display:block;font:700 18px Barlow,sans-serif;text-shadow:0 2px 6px #000}
+#hHint{position:absolute;left:50%;transform:translateX(-50%);bottom:64px;font:700 15px Barlow,sans-serif;background:rgba(0,0,0,.45);padding:4px 12px;border-radius:9px;white-space:nowrap}
+#hReload{position:absolute;left:50%;transform:translateX(-50%);bottom:96px;width:120px;height:9px;border-radius:5px;background:rgba(0,0,0,.5);overflow:hidden;display:none}
+#hReload i{display:block;height:100%;background:var(--o)}
+#quit{position:fixed;z-index:6;right:max(12px,env(safe-area-inset-right));top:62px;display:none;pointer-events:auto;width:40px;height:40px;border-radius:10px;border:0;background:rgba(0,0,0,.45);color:#fff;font:700 18px Barlow,sans-serif;cursor:pointer}
+/* touch buttons */
+#touch{position:fixed;inset:auto 0 0 0;z-index:5;display:none;pointer-events:none}
+#touch button{pointer-events:auto;position:absolute;bottom:max(70px,calc(env(safe-area-inset-bottom) + 60px));width:78px;height:78px;border-radius:50%;border:3px solid rgba(255,255,255,.55);background:rgba(10,20,48,.55);color:#fff;font:400 15px Bungee,sans-serif;touch-action:none}
+#tL{left:16px}#tR{left:104px}#tB{right:104px}#tJ{right:16px;background:rgba(255,122,26,.7)!important}
+/* results */
+#res{left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,calc(100% - 24px));display:none;text-align:center;max-height:calc(100% - 24px);overflow:auto}
+#res h2{font:400 28px Bungee,sans-serif;color:var(--y);margin:0 0 4px}
+#res table{width:100%;border-collapse:collapse;margin:12px 0;font-weight:700}
+#res td{padding:6px 4px;border-bottom:1px solid rgba(255,255,255,.12);text-align:left}
+#res td.n{text-align:right;font:400 16px Bungee,sans-serif}
+#res .row{display:flex;gap:10px;justify-content:center}
+#load{position:fixed;inset:0;z-index:9;display:grid;place-items:center;font:400 22px Bungee,sans-serif;color:var(--y);background:#1d1638}
+@media (max-width:700px){#hStrip{width:calc(100% - 20px);bottom:auto;top:66px;gap:5px}.chip{font-size:12px;padding:2px 7px 2px 2px;gap:4px}.chip b{font-size:11px;padding:0 5px}.chip .s{font-size:12px}#quit{top:auto;bottom:max(170px,calc(env(safe-area-inset-bottom) + 160px));right:12px}.logo{font-size:14px}.pill{font-size:17px;padding:4px 10px}#hRound{top:10px}#hTime{top:10px}#hProg{top:46px}#hHint{bottom:170px}#hReload{bottom:200px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="load">Loading…</div>
+
+<div id="menu" class="panel">
+  <a class="back" href="/">← Chaos Club</a>
+  <h1>BRIDGE <span>BASKET</span><br>BLAST</h1>
+  <p class="sub">One runner crosses the bridge. Everyone else fires basketballs. Everyone runs once; most points wins.</p>
+  <label class="f">Your name<input id="mName" type="text" maxlength="12" placeholder="rookie"></label>
+  <div class="f"><label class="f">Rider</label><div id="mRider" class="riders"></div></div>
+  <div class="f"><label class="f">Bots</label><div id="mBots" class="seg"></div></div>
+  <div class="f"><label class="f">Bot skill</label><div id="mDiff" class="seg"></div></div>
+  <div class="f"><label class="f">Bridge</label><div id="mLen" class="seg"></div></div>
+  <div class="f"><label class="f">Graphics</label><div id="mQual" class="seg"></div></div>
+  <p class="how"><b>Runner:</b> you run on your own. A/D or ◀ ▶ to step, S to brake, Space to jump. Watch the <b>orange rings</b>: a ball lands there.<br><b>Cannon:</b> mouse or drag to aim, click or let go to fire. Hit = 1 point, knock-off = 3.</p>
+  <button id="mPlay" class="go">PLAY</button>
+</div>
+
+<div id="hud">
+  <div class="logo">BRIDGE BASKET<i>BLAST 🏀</i></div>
+  <div id="hRound" class="pill">ROUND <em>1</em> / 5</div>
+  <div id="hProg"><i></i></div>
+  <div id="hTime" class="pill">⏱ 00:45</div>
+  <div id="hMsg"></div>
+  <div id="hReload"><i></i></div>
+  <div id="hHint"></div>
+  <div id="hStrip"></div>
+</div>
+<button id="quit" title="Back to menu">✕</button>
+<div id="touch"><button id="tL">◀</button><button id="tR">▶</button><button id="tB">BRAKE</button><button id="tJ">JUMP</button></div>
+
+<div id="res" class="panel">
+  <h2 id="rTitle">RESULTS</h2>
+  <div id="rSub"></div>
+  <table id="rTable"></table>
+  <div class="row"><button id="rAgain" class="go">PLAY AGAIN</button><button id="rMenu" class="btn">Menu</button></div>
+</div>
+<script type="module" src="./bridge.js"></script>
+</body>
+</html>

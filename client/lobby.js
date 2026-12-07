@@ -73,8 +73,8 @@ export function initLobby({ getTune, onOpen, onRace, getChar = () => 0, setChar 
     if (room.settings.game !== wantGame) { const b = getBumpy(); net.send(C2S.SETTINGS, { game: wantGame, bumpy: b.options, bots: b.bots, tune: getTune() }); }
     wantGame = null;
   }
-  function open(code = '', { game = null } = {}) {
-    from = code ? 'home' : game === 'bumpy' ? 'bump' : 'menu'; wantGame = game;
+  function open(code = '', { game = null, back: to = null } = {}) {
+    from = code ? 'home' : to || (game === 'bumpy' ? 'bump' : 'menu'); wantGame = game;
     onOpen(); // stops a single-player race if a room link is opened during one
     isOpen = true; for (const id of ['menu', 'home', 'bump']) $(id).style.display = 'none'; $('lobby').style.display = 'flex'; // a room link skips the home page
     if (code) $('lCode').value = code;
@@ -176,7 +176,7 @@ export function initLobby({ getTune, onOpen, onRace, getChar = () => 0, setChar 
   });
   $('lMode').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { say(); settings({ mode: b.dataset.mode }); } });
   $('lCopy').addEventListener('click', async () => {
-    const text = `Race me on Gravity Kart! Room ${room.code}: ${location.origin}${location.pathname}#${room.code}`;
+    const text = `Come play Chaos Club with me! Room ${room.code}: ${location.origin}${location.pathname}#${room.code}`;
     const box = $('lLink');
     try { await navigator.clipboard.writeText(text); box.hidden = true; say('Copied. Paste it into WhatsApp.', false); }
     catch { box.hidden = false; box.value = text; box.focus(); box.select(); say('Copy the text above and paste it into WhatsApp.', false); } // no clipboard on plain http
@@ -203,5 +203,5 @@ export function initLobby({ getTune, onOpen, onRace, getChar = () => 0, setChar 
   const sendChat = (raw) => { const text = cleanChat(raw); if (!text || !net || !room) return false; net.send(C2S.CHAT, { text }); return true; };
   $('lChatIn').maxLength = CHAT_MAX;
   $('lChatF').addEventListener('submit', (e) => { e.preventDefault(); if (sendChat($('lChatIn').value)) $('lChatIn').value = ''; });
-  return { isOpen: () => isOpen && !online, openFromLink: fromHash, showRoom, rematch, quit, sendChat, inRoom: () => !!room };
+  return { open, game: () => room?.settings.game, isOpen: () => isOpen && !online, openFromLink: fromHash, showRoom, rematch, quit, sendChat, inRoom: () => !!room };
 }

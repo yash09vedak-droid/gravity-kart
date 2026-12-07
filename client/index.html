@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Gravity Kart test</title>
+<title>Chaos Club: party games for friends</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Barlow:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Barlow:wght@400;600;700&family=Rubik:ital,wght@0,700;0,800;1,800;1,900&display=swap" rel="stylesheet">
 <style>
 /*
 VOICE: loud trackside signage, quick to read mid-race
@@ -19,7 +19,7 @@ LAYOUT: game fills the screen; menu panel left (full width on phones); HUD at co
 html,body{margin:0;height:100%;overflow:hidden;background:#9fc3d8;font:16px/1.45 Barlow,system-ui,sans-serif;color:var(--ink);-webkit-user-select:none;user-select:none;touch-action:none}
 canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 .panel{position:fixed;z-index:5;background:var(--glass);border-radius:16px;padding:22px 24px;backdrop-filter:blur(6px)}
-#menu,#lobby,#home,#bump{left:max(16px,env(safe-area-inset-left));top:16px;bottom:16px;width:min(380px,calc(100% - 32px));overflow:auto;display:flex;flex-direction:column;gap:14px}
+#menu,#lobby,#bump{left:max(16px,env(safe-area-inset-left));top:16px;bottom:16px;width:min(380px,calc(100% - 32px));overflow:auto;display:flex;flex-direction:column;gap:14px}
 h1{font:400 clamp(30px,5vw,42px)/1.02 Bungee,sans-serif;margin:0;color:var(--y)}
 h1 span{color:#fff;display:block;font-size:.55em;margin-top:4px}
 .sub{margin:0;color:#cfe3d7;font-size:15px}
@@ -71,12 +71,6 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
 #suKeys{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);margin:0;font:600 13px Barlow,sans-serif;opacity:.75;white-space:nowrap}
 #suTable{width:100%;border-collapse:collapse;margin:8px 0 14px}#suTable td{padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.12)}#suTable tr.me td{color:var(--y);font-weight:700}
 @media (pointer:coarse){#suKeys{display:none}#suDash{bottom:auto;top:56px}}
-#home .logo{font:400 34px Bungee,sans-serif;color:var(--y);margin:4px 0 0}
-.cards{display:flex;flex-direction:column;gap:10px}
-.card{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:16px 18px;border-radius:16px;border:2px solid transparent;cursor:pointer;color:#fff;font:600 14px/1.35 Barlow,sans-serif;min-height:96px}
-.card b{font:400 22px Bungee,sans-serif}.card .ci{font-size:28px}
-.card.gk{background:linear-gradient(135deg,#0f6b45,#174d33)}.card.bk{background:linear-gradient(135deg,#c2410c,#7c2d12)}
-.card:hover,.card:focus-visible{border-color:var(--y);outline:none}
 .btn.back{align-self:flex-start;min-height:38px;padding:0 12px;font-size:14px}
 #bump h1 span,#menu h1 span{display:block;font:600 14px Barlow,sans-serif;opacity:.75}
 #chatBox{position:absolute;left:50%;bottom:22%;transform:translateX(-50%);width:min(520px,92vw);z-index:30}
@@ -138,13 +132,15 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
 #rchat{position:absolute;left:50%;top:max(9%,64px);transform:translateX(-50%);width:min(560px,92vw);display:flex;flex-direction:column;gap:4px;pointer-events:none}
 #rchat div{background:rgba(15,20,22,.72);color:#fff;font:600 15px Barlow,sans-serif;padding:6px 12px;border-radius:10px;animation:rcin .25s ease-out}
 #rchat b{font-weight:800}@keyframes rcin{from{opacity:0;transform:translateY(-6px)}}
-#cd.talk{font-size:min(14vw,96px);opacity:.85}
+#cd.talk #cdN{font-size:min(14vw,96px);opacity:.85}#cd.talk #lights{visibility:hidden}
 #mName{font:600 17px Barlow,sans-serif;width:100%;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.3);color:#fff}
 #toasts{position:absolute;left:50%;top:22%;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center}
 .toast{background:var(--glass);padding:6px 14px;border-radius:10px;font-weight:700;font-size:15px;animation:tin .25s}
 .toast.me{background:#c0261a;font:400 22px Bungee,sans-serif;padding:10px 18px}
 @keyframes tin{from{transform:translateY(-8px);opacity:0}}
-#cd{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:4;pointer-events:none;font:400 min(28vw,180px)/1 Bungee,sans-serif;color:var(--y);text-shadow:0 6px 0 #111}
+#cd{position:fixed;inset:0;display:none;flex-direction:column;gap:2vh;align-items:center;justify-content:center;z-index:4;pointer-events:none;font:400 min(28vw,180px)/1 Bungee,sans-serif;color:var(--y);text-shadow:0 6px 0 #111}
+#cdN{font-weight:400}#lights{display:flex;gap:min(3vw,18px);padding:min(2vw,12px) min(3vw,18px);background:#111d;border-radius:999px;box-shadow:0 4px 0 #0008}
+#lights i{width:min(9vw,54px);aspect-ratio:1;border-radius:50%;background:#333;box-shadow:inset 0 -4px 0 #0006}#lights i.red{background:#ff2a1a;box-shadow:0 0 22px #ff2a1a,inset 0 -4px 0 #0004}#lights i.go{background:#2bff5a;box-shadow:0 0 22px #2bff5a,inset 0 -4px 0 #0004}
 #rush{position:fixed;inset:0;pointer-events:none;z-index:2;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(0,0,0,.55) 100%)}
 #tools{position:fixed;z-index:6;top:12px;left:50%;transform:translateX(-50%);display:none;gap:6px}
 #tools .btn{min-height:38px;padding:0 10px;background:var(--glass);font-size:14px}
@@ -232,22 +228,124 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
 @media (max-width:600px){#mini{width:96px;height:96px;top:88px}#hspd b{font-size:32px}#mom{bottom:140px}#bal{bottom:184px}}
 @media (max-height:500px){#mom{bottom:10px;width:40vw}#mini{display:none}}
 @media (prefers-reduced-motion:reduce){#rush{display:none}}
+
+/* ===== Chaos Club home (v1.32): navy glass over the live hillside, one colour per game ===== */
+:root{--navy:#141c2e;--navy2:#1d2740;--cy:#ffc81e;--gk:#3fd64f;--gk2:#0f6b45;--bk:#ff7a1a;--bk2:#b8360c;--wc:#2f8cff;--wc2:#1747a6}
+body[data-theme=bk]{--y:#ffb627;--o:#ff5a1f;--glass:rgba(46,18,8,.82)}
+body[data-theme=bk] .kerb{background:repeating-linear-gradient(90deg,var(--y) 0 18px,#7a1c06 18px 36px)}
+body[data-theme=bk] .sub,body[data-theme=bk] .lbl{color:#ffe0c7}
+body[data-theme=gk] h1,body[data-theme=bk] h1{font-family:Rubik,Barlow,sans-serif;font-weight:900;font-style:italic;letter-spacing:.5px}
+#home{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;overflow-y:auto;overflow-x:hidden;font-family:Barlow,system-ui,sans-serif;
+  background:linear-gradient(180deg,rgba(12,18,32,.55) 0%,rgba(12,18,32,.05) 22%,rgba(12,18,32,.05) 42%,rgba(12,18,32,.72) 70%,rgba(12,18,32,.9) 100%)}
+#home svg{width:22px;height:22px;fill:currentColor;flex:none}
+.hbar{display:flex;align-items:center;gap:18px;padding:12px max(18px,env(safe-area-inset-left));}
+.brand{display:flex;align-items:center;gap:8px;text-decoration:none;transform:rotate(-4deg)}
+.bt{font:900 italic 30px/0.88 Rubik,sans-serif;color:#fff;letter-spacing:1px;text-shadow:0 3px 0 #c2410c,0 6px 0 #111,0 0 14px #0006;-webkit-text-stroke:1px #111}
+.bt em{color:var(--cy);font-style:inherit}
+.btag{background:var(--bk);color:#fff;font:800 italic 11px Rubik,sans-serif;padding:3px 7px;border-radius:6px;box-shadow:0 2px 0 #0007;align-self:flex-end}
+.hnav{display:flex;gap:4px;margin:0 auto;background:rgba(20,28,46,.82);padding:6px;border-radius:16px;box-shadow:0 6px 20px #0005}
+.hnav button{display:flex;align-items:center;gap:8px;background:none;border:0;color:#dfe6f3;font:700 16px Barlow,sans-serif;padding:10px 18px;border-radius:12px;cursor:pointer;min-height:44px}
+.hnav button:hover{background:#ffffff14}.hnav button.on{background:linear-gradient(180deg,#ffd84a,#e8a800);color:#2a1a00;box-shadow:inset 0 -3px 0 #a86f00}
+.who{display:flex;align-items:center;gap:10px;background:rgba(20,28,46,.85);border:2px solid #ffffff22;color:#fff;border-radius:999px;padding:5px 14px 5px 5px;font:700 17px Barlow,sans-serif;cursor:pointer;min-height:44px}
+.who i{width:36px;height:36px;border-radius:50%;background:var(--o);display:flex;align-items:center;justify-content:center;font:900 normal 17px Rubik,sans-serif}
+.who svg{width:18px!important;height:18px!important}
+.hero{text-align:center;padding:2vh 16px 1vh;display:flex;flex-direction:column;align-items:center;gap:1.2vh}
+.pick{margin:0;font:900 italic clamp(38px,7.2vw,96px)/0.95 Rubik,sans-serif;color:#fff;letter-spacing:1px;text-shadow:0 4px 0 #1b2333,0 8px 18px #0008;-webkit-text-stroke:2px #1b2333;transform:skew(-4deg)}
+.pick em{color:var(--cy);font-style:inherit}
+.tagl{margin:0;display:flex;align-items:center;gap:14px;font:700 clamp(16px,2vw,26px) Barlow,sans-serif;color:#fff;text-shadow:0 2px 6px #000a}
+.zap{width:clamp(40px,8vw,120px);height:6px;background:linear-gradient(90deg,transparent,#ff8a1a);clip-path:polygon(0 40%,70% 30%,62% 0,100% 50%,62% 100%,70% 70%,0 60%)}
+.zap.r{transform:scaleX(-1)}
+.cta{display:flex;align-items:center;gap:14px;margin-top:.6vh;background:linear-gradient(180deg,#ffe04a,#ffbf00);color:#1a1200;border:0;border-radius:999px;padding:14px 46px;font:800 clamp(20px,2.2vw,30px) Barlow,sans-serif;cursor:pointer;box-shadow:inset 0 -5px 0 #c88a00,0 8px 24px #0007}
+.cta svg{width:30px!important;height:30px!important}
+.cta:hover{filter:brightness(1.06)}.cta:active{transform:translateY(2px)}
+.coll{padding:1vh max(18px,env(safe-area-inset-left)) 0;margin-top:auto}
+.ctop{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.ctop h2{display:flex;align-items:center;gap:12px;margin:0;font:800 clamp(20px,2.2vw,30px) Barlow,sans-serif;color:#fff;text-shadow:0 2px 6px #000a}
+.slash{width:12px;height:26px;background:var(--cy);transform:skew(-20deg);border-radius:2px}
+.cnav{display:flex;align-items:center;gap:6px;background:rgba(20,28,46,.8);border-radius:999px;padding:4px 8px;font:700 15px Barlow,sans-serif}
+.cnav button{background:none;border:0;color:#fff;font:700 22px/1 Barlow,sans-serif;width:30px;height:30px;cursor:pointer;border-radius:50%}
+.cnav button:hover{background:#ffffff1a}
+#home .cards{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding:6px 4px 14px;scrollbar-width:none}
+#home .cards::-webkit-scrollbar{display:none}
+#home .card{--c1:#555;--c2:#333;position:relative;flex:0 0 clamp(200px,calc((100vw - 132px) / 6),280px);aspect-ratio:3/3.9;scroll-snap-align:start;display:flex;flex-direction:column;justify-content:flex-end;padding:0;border-radius:18px;overflow:hidden;border:3px solid var(--c1);
+  background:var(--c2);color:#fff;text-align:left;cursor:pointer;box-shadow:0 10px 26px #0007,inset 0 0 0 2px #ffffff22;transition:transform .15s,box-shadow .15s;font:600 14px/1.3 Barlow,sans-serif}
+#home .card.nudge{animation:nudge .4s}@keyframes nudge{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+#home .card:hover,#home .card:focus-visible{transform:translateY(-6px);box-shadow:0 0 0 3px #fff,0 16px 30px #0009;outline:none}
+#home .card.gk{--c1:var(--gk);--c2:var(--gk2)}#home .card.bk{--c1:var(--bk);--c2:var(--bk2)}#home .card.wc{--c1:var(--wc);--c2:var(--wc2)}
+#home .card.soon{--c1:#5b6475;--c2:#2a3040;cursor:default}#home .card.soon:hover{transform:none;box-shadow:0 10px 26px #0007}
+.card .art,#home .card svg.art{position:absolute;inset:0 0 auto 0;width:100%;height:58%;object-fit:cover;display:block}
+.card .qm{display:flex;align-items:center;justify-content:center;font:900 italic 90px Rubik,sans-serif;color:#ffffff24;background:repeating-linear-gradient(135deg,#323a4c 0 16px,#2c3344 16px 32px)}
+.cbody{position:relative;height:52%;display:flex;flex-direction:column;gap:6px;padding:24px 14px 12px;background:linear-gradient(180deg,color-mix(in srgb,var(--c2) 55%,transparent) 0,var(--c2) 26%);box-shadow:0 -10px 18px -6px color-mix(in srgb,var(--c2) 60%,transparent)}
+.cic{position:absolute;left:14px;top:-20px;width:40px;height:40px;border-radius:10px;background:var(--c1);display:flex;align-items:center;justify-content:center;box-shadow:0 3px 0 #0006}
+.cic svg{width:24px!important;height:24px!important}
+.card.wc b{font-size:clamp(15px,1.15vw,19px);white-space:nowrap}
+.card b{font:900 italic clamp(20px,1.7vw,27px)/0.95 Rubik,sans-serif;padding-left:46px;margin-top:-18px;min-height:2em;letter-spacing:.5px;text-shadow:0 2px 0 #0008}
+.cd{color:#eef3ff;font-size:14px;overflow:hidden}
+.cft{display:flex;justify-content:space-between;align-items:center;margin-top:auto}
+.cft i{font-style:normal;display:flex;align-items:center;gap:5px;font:700 14px Barlow,sans-serif}
+.cft svg{width:16px!important;height:16px!important}
+.tag{background:var(--c1);padding:3px 10px;border-radius:999px;box-shadow:0 2px 0 #0005}
+.card.gk .tag{color:#08310f}
+.ribbon{position:absolute;top:22px;right:-38px;transform:rotate(35deg);background:var(--cy);color:#1a1200;font:800 11px Barlow,sans-serif;padding:3px 0;width:170px;text-align:center;text-transform:uppercase;letter-spacing:.5px;box-shadow:0 2px 6px #0006}
+.feats{display:flex;justify-content:center;margin:6px auto 14px;background:rgba(20,28,46,.88);border-radius:22px;padding:12px 10px;box-shadow:0 8px 24px #0006;max-width:calc(100% - 32px)}
+.feats div{display:flex;align-items:center;gap:12px;padding:2px 26px;color:#fff}.feats div+div{border-left:1px solid #ffffff24}
+.feats svg{width:36px!important;height:36px!important;color:#e9eef8}.feats div:nth-child(2) svg{color:var(--cy)}.feats div:nth-child(4) svg{color:var(--cy)}
+.feats p{margin:0;font:600 14px/1.25 Barlow,sans-serif;color:#b9c3d6}.feats b{display:block;color:#fff;font:700 17px Barlow,sans-serif}
+.modal{left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;display:flex;flex-direction:column;gap:14px;z-index:12;background:rgba(20,28,46,.96)}
+.modal[hidden]{display:none}
+.mtop{display:flex;justify-content:space-between;align-items:center}
+.modal h2{margin:0;font:900 italic 28px Rubik,sans-serif;color:var(--cy)}
+.modal h3{margin:4px 0 -6px;font:900 italic 19px Rubik,sans-serif}.hgk{color:var(--gk)}.hbk{color:var(--bk)}.hwc{color:#6fb0ff}
+.modal .seg button[aria-pressed=true]{background:var(--cy);border-color:var(--cy)}
+@media (max-width:1100px){.hnav span{display:none}.hnav button{padding:10px 12px}}
+@media (max-width:700px){.hbar{gap:8px;padding:8px 10px}.bt{font-size:22px}.btag{display:none}.who b{display:none}.who{padding:4px}.who svg{display:none}.hnav{margin:0 0 0 auto}
+  #home .card{flex-basis:min(62vw,240px)}.feats{flex-wrap:wrap;gap:8px;padding:10px 8px}.feats div{padding:2px 8px;flex:1 1 40%;gap:8px}.feats div+div{border-left:0}.feats p{font-size:0}.feats b{font-size:14px}.feats svg{width:26px!important;height:26px!important}.cta{padding:12px 30px}}
+@media (max-height:620px){.hero{padding-top:0;gap:6px}.pick{font-size:clamp(30px,6vw,56px)}.feats{display:none}#home .card{flex-basis:clamp(170px,22vw,220px)}#home .card{aspect-ratio:3/3.2}.cd{display:none}}
+@media (max-height:420px){.tagl{display:none}.hbar{padding:4px 10px}.ctop{margin-bottom:4px}.hero{gap:4px}.cta{padding:8px 28px;font-size:18px}#home .card{flex-basis:170px;aspect-ratio:3/2.7}.card b{font-size:18px}.cft{display:none}}
 </style>
 </head>
 <body>
-<div id="load">Loading track…</div>
+<div id="load">Chaos Club…</div>
 <canvas id="c"></canvas>
 <div id="rush"></div>
 
-<div id="home" class="panel">
-  <h1 class="logo">Gravity Kart</h1>
-  <p class="sub">Two games, one link. Pick one.</p>
-  <div class="cards">
-    <button class="card gk" id="goGravity" type="button"><span class="ci">🏁</span><b>Gravity Karts</b><span>No engine. Race downhill on gravity and slipstream. Solo or with friends.</span></button>
-    <button class="card bk" id="goBumpy" type="button"><span class="ci">💥</span><b>Bumpy Karts</b><span>Bumper cars on a ring. Shove everyone off. Last one in wins. Solo vs bots.</span></button>
-  </div>
-  <div class="kerb"></div>
-  <span class="lbl" style="font-size:13px;opacity:.8">You (both games)</span>
+<div id="home">
+  <header class="hbar">
+    <a class="brand" href="#" id="hLogo" aria-label="Chaos Club home"><span class="bt">CHAOS<br><em>CLUB</em></span><span class="btag">PARTY GAME PACK</span></a>
+    <nav class="hnav" aria-label="Main">
+      <button type="button" class="on" id="nHome"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></button>
+      <button type="button" id="nGames"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10a5 5 0 0 1 4.8 6.4l-1.2 4A2.5 2.5 0 0 1 16.3 18L14 15h-4l-2.3 3a2.5 2.5 0 0 1-4.3-.6l-1.2-4A5 5 0 0 1 7 7zm1 3v2H6v2h2v2h2v-2h2v-2h-2v-2zm8 .5a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zm-2 3a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z"/></svg><span>Games</span></button>
+      <button type="button" id="nHow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg><span>How to Play</span></button>
+      <button type="button" id="nSet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7 7 0 0 0-1.7-1L15 3h-4l-.4 2.9a7 7 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.2 1.6 2 3.5 2.5-1a7 7 0 0 0 1.7 1L11 21h4l.4-2.9a7 7 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg><span>Settings</span></button>
+    </nav>
+    <button type="button" class="who" id="hWho"><i id="hAv">R</i><b id="hName">Racer</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.5"/></svg></button>
+  </header>
+  <section class="hero">
+    <h1 class="pick">PICK YOUR <em>CHAOS!</em></h1>
+    <p class="tagl"><span class="zap"></span>A Party Game Pack for Friends<span class="zap r"></span></p>
+    <button type="button" class="cta" id="hPlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>Play with Friends</button>
+  </section>
+  <section class="coll" id="games" aria-label="Game collection">
+    <div class="ctop"><h2><span class="slash"></span>Game Collection</h2><div class="cnav"><button type="button" id="cPrev" aria-label="Scroll back">‹</button><span id="cPage">1 / 1</span><button type="button" id="cNext" aria-label="Scroll on">›</button></div></div>
+    <div class="cards" id="cardRow">
+      <button class="card gk" id="goGravity" type="button"><img class="art" src="/cards/gravity.jpg" alt="" loading="lazy"><span class="cbody"><span class="cic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h2v18H4zM7 4h13v10H7zm0 0v5h3.25V4zm6.5 0v5h3.25V4zm-3.25 5v5h3.25V9zm6.5 0v5H20V9z"/></svg></span><b>GRAVITY<br>KARTS</b><span class="cd">Race downhill on pure gravity. Beat your friends!</span><span class="cft"><i class="tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h2v18H4zM7 4h13v10H7zm0 0v5h3.25V4zm6.5 0v5h3.25V4zm-3.25 5v5h3.25V9zm6.5 0v5H20V9z"/></svg>Racing</i><i class="ppl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg>1–8</i></span></span></button>
+      <button class="card bk" id="goBumpy" type="button"><img class="art" src="/cards/bumpy.jpg" alt="" loading="lazy"><span class="cbody"><span class="cic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.2 5.3 5.6-1.6-2.6 5.2 4.8 3.3-5.7.8.4 5.8-4.7-3.4-4.7 3.4.4-5.8-5.7-.8 4.8-3.3-2.6-5.2 5.6 1.6z"/></svg></span><b>BUMPY<br>KARTS</b><span class="cd">Bump, dodge and knock everyone off the arena!</span><span class="cft"><i class="tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.2 5.3 5.6-1.6-2.6 5.2 4.8 3.3-5.7.8.4 5.8-4.7-3.4-4.7 3.4.4-5.8-5.7-.8 4.8-3.3-2.6-5.2 5.6 1.6z"/></svg>Battle</i><i class="ppl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg>1–8</i></span></span></button>
+      <button class="card wc" id="goWall" type="button"><svg class="art" viewBox="0 0 300 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="wsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5fb4ff"/><stop offset="1" stop-color="#bfe3ff"/></linearGradient></defs><rect width="300" height="180" fill="url(#wsky)"/><path d="M0 120 L300 120 300 180 0 180z" fill="#3c7bd9"/><path d="M110 120 L190 120 240 180 60 180z" fill="#cfe6ff"/><path d="M118 120 L182 120 186 126 114 126z" fill="#fff"/><g fill="#1d4fa0"><rect x="0" y="40" width="96" height="80" rx="6"/><rect x="204" y="40" width="96" height="80" rx="6"/></g><g fill="#2f6fd6"><rect x="6" y="46" width="40" height="18" rx="3"/><rect x="50" y="46" width="40" height="18" rx="3"/><rect x="6" y="70" width="18" height="18" rx="3"/><rect x="28" y="70" width="40" height="18" rx="3"/><rect x="72" y="70" width="18" height="18" rx="3"/><rect x="6" y="94" width="40" height="20" rx="3"/><rect x="50" y="94" width="40" height="20" rx="3"/><rect x="210" y="46" width="40" height="18" rx="3"/><rect x="254" y="46" width="40" height="18" rx="3"/><rect x="210" y="70" width="18" height="18" rx="3"/><rect x="232" y="70" width="40" height="18" rx="3"/><rect x="276" y="70" width="18" height="18" rx="3"/><rect x="210" y="94" width="40" height="20" rx="3"/><rect x="254" y="94" width="40" height="20" rx="3"/></g><g fill="#111"><rect x="128" y="96" width="44" height="6"/><rect x="128" y="96" width="6" height="6" fill="#fff"/><rect x="140" y="96" width="6" height="6" fill="#fff"/><rect x="152" y="96" width="6" height="6" fill="#fff"/><rect x="164" y="96" width="6" height="6" fill="#fff"/></g><rect x="124" y="96" width="3" height="26" fill="#ddd"/><rect x="173" y="96" width="3" height="26" fill="#ddd"/><g><circle cx="86" cy="64" r="13" fill="#2b2b2b"/><circle cx="82" cy="60" r="4" fill="#666"/><circle cx="222" cy="88" r="11" fill="#2b2b2b"/><circle cx="219" cy="85" r="3.5" fill="#666"/></g><g stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".7"><path d="M60 64h-22M54 72h-14"/><path d="M246 88h22M250 96h14"/></g><g><ellipse cx="150" cy="168" rx="16" ry="4" fill="#0003"/><rect x="142" y="134" width="16" height="22" rx="7" fill="#ffc21a"/><circle cx="150" cy="126" r="9" fill="#ffd9b0"/><path d="M141 124a9 9 0 0 1 18 0z" fill="#3a2a1a"/><rect x="143" y="154" width="5" height="12" rx="2" fill="#2a3b78"/><rect x="152" y="154" width="5" height="12" rx="2" fill="#2a3b78"/><path d="M142 138l-9 8M158 138l9-6" stroke="#ffc21a" stroke-width="5" stroke-linecap="round"/></g></svg><span class="ribbon">New!</span><span class="cbody"><span class="cic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3zm0 6h8v4H3zm10 0h8v4h-8zM3 16h18v4H3z"/></svg></span><b>BRIDGE<br>BASKET BLAST</b><span class="cd">Cross the bridge. Your friends fire basketballs!</span><span class="cft"><i class="tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3zm0 6h8v4H3zm10 0h8v4h-8zM3 16h18v4H3z"/></svg>Obstacle</i><i class="ppl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg>1–6</i></span></span></button>
+      <div class="card soon"><span class="art qm">?</span><span class="cbody"><span class="cic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V8a3 3 0 0 0-6 0z"/></svg></span><b>COMING<br>SOON</b><span class="cd">A new game is on its way.</span></span></div>
+      <div class="card soon"><span class="art qm">?</span><span class="cbody"><span class="cic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V8a3 3 0 0 0-6 0z"/></svg></span><b>COMING<br>SOON</b><span class="cd">A new game is on its way.</span></span></div>
+      <div class="card soon"><span class="art qm">?</span><span class="cbody"><span class="cic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V8a3 3 0 0 0-6 0z"/></svg></span><b>COMING<br>SOON</b><span class="cd">A new game is on its way.</span></span></div>
+    </div>
+  </section>
+  <footer class="feats">
+    <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg><p><b>1 – 8 Players</b>Solo vs bots or with friends</p></div>
+    <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h6l-1 8 9-12h-6z"/></svg><p><b>Quick Rounds</b>Fast, fun and chaotic</p></div>
+    <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10a5 5 0 0 1 4.8 6.4l-1.2 4A2.5 2.5 0 0 1 16.3 18L14 15h-4l-2.3 3a2.5 2.5 0 0 1-4.3-.6l-1.2-4A5 5 0 0 1 7 7zm1 3v2H6v2h2v2h2v-2h2v-2h-2v-2zm8 .5a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zm-2 3a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z"/></svg><p><b>Multiple Games</b>Different challenges</p></div>
+    <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v2h3v3a4 4 0 0 1-4 4h-.3A5 5 0 0 1 13 14.9V18h3v3H8v-3h3v-3.1A5 5 0 0 1 8.3 12H8a4 4 0 0 1-4-4V5h3zm0 4H6v1a2 2 0 0 0 1.2 1.8A5 5 0 0 1 7 9zm10 0v2a5 5 0 0 1-.2 1.8A2 2 0 0 0 18 8V7z"/></svg><p><b>Party Ready</b>Perfect for friend groups</p></div>
+  </footer>
+</div>
+<div id="setBox" class="panel modal" role="dialog" aria-label="Settings" hidden>
+  <div class="mtop"><h2>Settings</h2><button type="button" class="btn" id="setClose">Done</button></div>
+  <span class="lbl" style="opacity:.8">You (every game)</span>
   <div class="row"><label class="lbl" for="mName">Your name</label><input type="text" id="mName" maxlength="12" placeholder="Racer" autocomplete="off"></div>
   <div class="row"><span class="lbl">Your rider</span>
     <div class="seg" data-k="char"><button data-v="0">Rex</button><button data-v="1">Mochi</button><button data-v="2">Zippy</button><button data-v="3">Koa</button><button data-v="4">Blaze</button><button data-v="5">Pixie</button><button data-v="6">Finn</button><button data-v="7">Pom</button></div></div>
@@ -257,6 +355,14 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
     <div class="seg" data-k="tilt"><button data-v="on">On</button><button data-v="off">Off</button></div><div id="tiltMsg" class="pvinfo"></div></div>
   <div class="row"><label class="lbl" for="musR">Music: <b id="musN">60%</b></label><input id="musR" type="range" min="0" max="100" step="5"></div>
   <div class="row"><label class="lbl" for="sfxR">Sound effects: <b id="sfxN">100%</b> (<b>M</b> mutes both)</label><input id="sfxR" type="range" min="0" max="100" step="5"></div>
+</div>
+<div id="howBox" class="panel modal" role="dialog" aria-label="How to play" hidden>
+  <div class="mtop"><h2>How to Play</h2><button type="button" class="btn" id="howClose">Done</button></div>
+  <p class="sub"><b>Play with Friends</b> makes a room with a 4-letter code. Share the link on WhatsApp; friends open it on a phone or PC and join. The host picks the game. Empty seats get bots. Talk on Discord.</p>
+  <h3 class="hgk">Gravity Karts</h3><p class="sub">No engine: gravity, your brake and your line. <b>W/↑</b> tuck, <b>S/↓</b> brake, <b>A D</b> steer. Hide behind a kart to slipstream. Phones: buttons or tilt steering.</p>
+  <h3 class="hbk">Bumpy Karts</h3><p class="sub">Bumper cars on a ring. <b>W/S</b> drive and reverse, <b>A D</b> steer, <b>Space</b> dash. Shove everyone off; the last car in wins the round.</p>
+  <h3 class="hwc">Bridge Basket Blast</h3><p class="sub">One runner crosses the bridge; everyone else fires basketballs from cannons. <b>W</b> run (<b>Shift+W</b> walk), <b>S</b> back, <b>A D</b> dodge, <b>Space</b> jump. Gunners drag to aim. Solo vs bots for now.</p>
+  <p class="note"><b>M</b> mutes the sound. Music and sound levels are in Settings.</p>
 </div>
 <div id="bump" class="panel" style="display:none">
   <button class="btn back" id="bumpBack" type="button">← Home</button>
@@ -403,7 +509,7 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
   </div>
   <div id="mom"><div class="tags"><span>Momentum</span><span id="slip">Slipstream</span></div><div class="bar"><div class="fill" id="momF"></div></div></div>
 </div>
-<div id="cd"></div>
+<div id="cd"><div id="lights"><i></i><i></i><i></i></div><b id="cdN"></b></div>
 
 <div id="suHud" hidden>
   <div id="suRound"></div>

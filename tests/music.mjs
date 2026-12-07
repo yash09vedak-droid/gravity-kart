@@ -1,32 +1,35 @@
-// Music: which section plays when (the sound itself is Web Audio, checked in the browser).
+// Music: which part plays on which screen (the sound itself is Web Audio, checked in the browser).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pickSection, THEME } from '../client/music.js';
+import { pickSection, THEMES, SECTIONS } from '../client/music.js';
 
-const race = (o) => pickSection({ state: 'race', raceTime: 5, toFinish: 900, finished: false, ...o });
-
-test('menus, lobby and home play the menu section', () => {
-  for (const state of ['menu', 'home', 'bump', 'lobby']) assert.equal(pickSection({ state }), 'menu');
+test('home and lobby play the home music; each game menu its own', () => {
+  assert.equal(pickSection({ state: 'menu', screen: 'home' }), 'home');
+  assert.equal(pickSection({ state: 'menu', screen: 'lobby' }), 'home');
+  assert.equal(pickSection({ state: 'menu', screen: 'menu' }), 'gk');
+  assert.equal(pickSection({ state: 'menu', screen: 'bump' }), 'bk');
 });
-test('pre-race talk stays chilled; the last 3 s are the countdown riser', () => {
-  assert.equal(race({ raceTime: -10 }), 'menu');
-  assert.equal(race({ raceTime: -3.01 }), 'menu');
-  assert.equal(race({ raceTime: -3 }), 'count');
-  assert.equal(race({ raceTime: -0.01 }), 'count');
-  assert.equal(race({ raceTime: 0 }), 'race');
+test('no music while racing or in the arena: only game sounds', () => {
+  for (const state of ['race', 'online']) assert.equal(pickSection({ state, screen: 'menu', results: false }), 'off');
+  assert.equal(pickSection({ state: 'sumo', screen: 'bump', sumoDone: false }), 'off');
 });
-test('the final 200 m switch to the final section, solo and online', () => {
-  assert.equal(race({ toFinish: 200 }), 'race');
-  assert.equal(race({ toFinish: 199.9 }), 'final');
-  assert.equal(race({ state: 'online', toFinish: 50 }), 'final');
+test('the music comes back on the results screens and in replays', () => {
+  assert.equal(pickSection({ state: 'race', results: true }), 'gk');
+  assert.equal(pickSection({ state: 'online', results: true }), 'gk');
+  assert.equal(pickSection({ state: 'replay' }), 'gk');
+  assert.equal(pickSection({ state: 'sumo', sumoDone: true }), 'bk');
 });
-test('crossing the line plays the finish; replays the outro; Bumpy Karts the arena groove', () => {
-  assert.equal(race({ finished: true, toFinish: -5 }), 'finish');
-  assert.equal(pickSection({ state: 'replay' }), 'outro');
-  assert.equal(pickSection({ state: 'sumo' }), 'arena');
-});
-test('the theme is well formed: 172 BPM, four bars of chords, hook inside four bars', () => {
-  assert.equal(THEME.bpm, 172);
-  assert.equal(THEME.chords.length, 4); assert.equal(THEME.bassRoot.length, 4);
-  for (const [st, m, len] of THEME.hook) { assert.ok(st >= 0 && st + len <= 64); assert.ok(m > 50 && m < 90); }
+test('themes are well formed: four bars of chords, hook inside four bars, sections point at real themes', () => {
+  for (const T of Object.values(THEMES)) {
+    if (T.form) { // the Chaos Club anthem: four 8-bar parts, hooks inside four bars
+      assert.equal(T.form.length, 4); for (const P of T.form) assert.equal(P.chords.length, 4);
+      for (const list of [T.call, T.answer, T.hook]) for (const [st, m, len] of list) { assert.ok(st >= 0 && st + len <= 64); assert.ok(m > 50 && m < 90); }
+      continue;
+    }
+    assert.equal(T.chords.length, 4); assert.equal(T.bassRoot.length, 4);
+    for (const [st, m, len] of T.hook) { assert.ok(st >= 0 && st + len <= 64); assert.ok(m > 50 && m < 90); }
+    for (const [st, len] of T.bass) assert.ok(st >= 0 && st < 16 && len > 0);
+  }
+  assert.equal(THEMES.dnb.bpm, 172); assert.equal(SECTIONS.home.theme, 'chaos');
+  for (const [k, L] of Object.entries(SECTIONS)) if (L) assert.ok(THEMES[L.theme], k);
 });

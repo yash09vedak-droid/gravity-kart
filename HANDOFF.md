@@ -1,88 +1,81 @@
-# Gravity Kart — handoff (as of v1.30.0, 7 Dec 2026)
+# Chaos Club (Gravity Kart repo) — handoff (as of v1.35.0, 7 Dec 2026)
 
 Paste this whole file into a new Claude chat to continue. It is written to be enough on its own.
 
-> **Latest (7 Dec 2026): v1.34.0 Bridge Basket Blast** (third Chaos Club game, formerly "Wall Crossing"), solo vs bots, on its own page `/bridge` (`client/bridge.html`, `client/bridge.js`, `client/bridge-audio.js`, sim `shared/bridge.js`, tests `tests/bridge.mjs`). Built on v1.31.0 because v1.32.0/v1.33.0 (Chaos Club home + anthem) were never pushed; see `changelog-v1.34.md`. The fuller, newer handoff is `claude/HANDOFF.md` in the Claude Project "Chaos Club – Party Game Pack". Next: hook the page to the home card (`#goWall`) once v1.32 is in, then online rooms for Bridge Basket Blast.
+## 0. Read first: what is on GitHub
+- **origin/main should be: v1.31.0 → v1.34.0 (Bridge Basket Blast) → v1.34.1 → v1.35.0.** v1.35.0 rebuilds the never-pushed v1.32 + v1.33 (Chaos Club home page, per-screen sound, anthem) on top of v1.34, and links the home card to Bridge Basket Blast. If `git log` doesn't show v1.35.0, it hasn't been pushed yet.
+- Yash also keeps a backup copy in `C:\YASH VEDAK\Game development\Wall Crossing\` (not a repo; push only from the repo folder).
 
 ## 1. What it is
-A browser game for a friend group (Yash Vedak, Mumbai), one link for phone and PC, two games behind a home page:
+**Chaos Club**, a party game pack for a friend group (Yash Vedak, Mumbai), one link for phone and PC. The pack name must keep the word "Chaos"; Gravity Karts is one game in it, not the pack name. Home page: 6 cards (Gravity Karts green, Bumpy Karts orange, **Bridge Basket Blast blue** (formerly "Wall Crossing"; card opens `/bridge`), 3 "Coming soon"); each game's menus use its card colour (`body[data-theme]`).
 - **Gravity Karts**: downhill gravity-kart racing (no engine; gravity, brake, tuck, slipstream). Solo vs bots, or online in friends-only rooms (4-letter code). Modes: basic, water balloons, oil slicks, power-ups.
-- **Bumpy Karts**: bumper-car sumo on a round platform; shove others off, last car in wins the round, best of N. Solo vs bots, or **online in the same friends-only rooms** (host picks the game in the lobby).
+- **Bumpy Karts**: bumper-car sumo on a round platform; shove others off, last car in wins the round, best of N. Solo vs bots, or online in the same friends-only rooms (host picks the game in the lobby).
+- **Bridge Basket Blast** (v1.34, solo vs bots, own page `/bridge`): one runner crosses a girder bridge over a crash mat; everyone else fires basketballs from cannons on the ground. Approved design: `claude/wall-crossing-design.md` (v1.34.1 changed two things: no auto-run, cannons on the ground instead of platforms).
 
-Owner rules (keep them): solo developer, keep scope tight and push back on creep; change only what's needed; `shared/core.js` (and other `shared/*` sim files) contain **no rendering code** so the server runs the same code; test physics headless in node before handing over; friends-only, no open voice chat (they use Discord), no loot boxes, no monetisation.
+Owner rules (keep them): solo developer, keep scope tight and push back on creep; change only what's needed; `shared/*` sim files contain **no rendering code** so the server runs the same code; test physics headless in node before handing over; friends-only, no open voice chat (they use Discord), no loot boxes, no monetisation.
 
 ## 2. Where things are
-- **Repo (local, Windows):** `C:\YASH VEDAK\Game development\GKO\Claude downloads\gravity-kart-v1.7\gravity-kart` (the folder name says v1.7; the code inside is v1.29.0). GitHub: `yash09vedak-droid/gravity-kart`, branch `main`.
-- **Live:** https://gravity-kart.onrender.com (Render free web service, Singapore, autoDeploy on push to `main`, `render.yaml`; build = `npm install && vite build`, start = `node server/index.js`). Free plan sleeps: open the site ~1 min before friends join.
-- **Deploy:** commit, then in PowerShell `cd` to the repo and `git push origin main`. If git says a `.lock` file exists, delete the stale `.lock` files under `.git` and retry.
-- **Unpushed at handoff:** v1.30.0 (delivered as a patch; apply it, then `git push origin main`).
-- Claude Project "Gravity Kart – Online Racing Game" has changelogs `claude/changelog-v1.4 … v1.29.md`.
+- **Repo (local, Windows):** `C:\YASH VEDAK\Game development\GKO\Claude downloads\gravity-kart-v1.7\gravity-kart`. GitHub: `yash09vedak-droid/gravity-kart`, branch `main`. Yash's working copy also shows `art/gravity-kart-models.blend` modified and an untracked `.blend1` backup: not part of any build, don't commit them (give him an explicit `git add <files>` list, not `git add -A`).
+- **Live:** https://gravity-kart.onrender.com (Render free web service, Singapore, autoDeploy on push to `main`, `render.yaml`; build = `npm install && vite build`, start = `node server/index.js`). Free plan sleeps: open the site ~1 min before friends join. Bridge Basket Blast: https://gravity-kart.onrender.com/bridge
+- **Size:** dist is about 2 MB (models 1 MB, JS 0.8 MB / 0.23 MB gzipped); server RAM about 80 MB idle of 512 MB.
+- **Deploy:** commit, then in PowerShell `cd` to the repo and `git push origin main`. If git says a `.lock` file exists, delete the stale `.lock` files under `.git` and retry. "LF will be replaced by CRLF" warnings are harmless.
+- Claude Project "Chaos Club – Party Game Pack" holds this handoff and the Bridge Basket Blast design docs. The repo has `changelog-v1.22 … v1.35.md`.
 
 ## 3. Stack and layout
-three.js 0.160, Vite (multipage: `client/index.html`, `client/pad.html`), Node `ws` server, `qrcode-generator`. Tests: `node --test tests/*.mjs` (175 pass at v1.30.0; about 8 minutes).
+three.js 0.160, Vite (multipage: `client/index.html`, `client/pad.html`, `client/bridge.html`), Node `ws` server, `qrcode-generator`. Tests: `node --test tests/*.mjs` (about 8 minutes).
 ```
 shared/  (simulation + protocol, runs on server and client, NO rendering)
-  core.js      track build (Catmull-Rom, track coords s,d), kart physics 120 Hz, bots, jumps (3 per race, capped 1 m air), revenge steering (k.foe/k.aggro)
-  tracks.js    6 tracks (Hillside, Long Haul, Razor, Straight Drop, Slalom, Hillside 3x), lengths 1x/5x/10x
-  protocol.js  message types, packInput (slot 7 = analog flag), pad codes, chat limits (cleanChat), MODES ['basic','balloon','oil','powers'], CHAR_COUNT
-  balloons.js  balloons: bounce off side walls, fly to the finish, Seeker homing, shield block (flyBalloons, foldD)
-  oil.js       oil slick mode
-  powers.js    power-ups mode: 5 rows of 3 pads per race (Fisher-Yates seeded by track), 7 powers, bots use them
-  rivals.js    solo rival bots: 7 named racers, memory/grudges, lines (English, cheeky, no swearing)
-  arena.js     Bumpy Karts sim: circle cars with motor (driveCar), collisions, dash, shrinking ring, rounds, bots, options (arenaConfig), packCar/packMatch for snapshots
-  awards.js
-server/  app.js (http + ws, MIME incl .glb), room.js (lobby, settings.game kart|bumpy, chat relay + rate limit + backlog), race.js (RaceRun: authoritative race, modes), sumo.js (SumoRun: authoritative Bumpy match), pads.js (phone-controller pairing relay), lag.js, index.js
+  core.js      track build (Catmull-Rom, track coords s,d), kart physics 120 Hz, bots, jumps, revenge steering, makeRng
+  tracks.js    6 tracks, lengths 1x/5x/10x
+  protocol.js  message types, packInput, pad codes, chat limits, MODES, COLORS, CHAR_COUNT
+  balloons.js, oil.js, powers.js, awards.js
+  rivals.js    solo rival bots: ROSTER of 7 named racers (also Bridge Basket Blast bot names), memory/grudges, lines
+  arena.js     Bumpy Karts sim
+  bridge.js    Bridge Basket Blast sim (see v1.34 notes below)
+server/  app.js (http + ws; `/bridge` serves bridge.html), room.js, race.js, sumo.js, pads.js, lag.js, index.js
 client/
-  index.html   all UI: home page (#home), Gravity Karts menu (#menu), Bumpy Karts menu (#bump), lobby, HUD, panels
-  game.js      rendering, input, HUD, camera, audio, solo race, online race view, spectate, chat, power-ups visuals, rivals UI, positions table, Bumpy Karts glue (state 'sumo')
-  sumo.js      Bumpy Karts screen: arena, cars (Blender or procedural), camera, HUD, wobble
-  models.js    GLTF loading: kart.glb, riders.glb, bumper.glb; recolour 'Paint'; Low quality = Lambert
-  net.js       online client: prediction for own kart, interpolation/extrapolation for others, snapshots
-  sumo-net.js  online Bumpy Karts client: own car predicted (driveCar + replay), others carried forward by velocity, local bumps (bumpOwn)
-  lobby.js     rooms, colours, rider choice, room chat
-  tilt.js      phone tilt steering (edge-tip angle, works in controller grip, ignores auto-rotate)
-  padlink.js, pad.html, pad.js   phone as controller (5-digit code, WebRTC direct with server relay fallback)
-  preview.js   track previews
-  public/models/  kart.glb, riders.glb, bumper.glb
-art/gravity-kart-models.blend  Blender source (helpers in text blocks gk_helpers.py, gk_kart.py, gk_rider.py; BumpRoot = bumper car)
+  index.html / game.js   Chaos Club home (#home, #setBox, #howBox), Gravity Karts and Bumpy Karts menus, HUD (start lights in #cd), races, lobby glue, AU (sound) with AU.score() picking music per screen
+  music.js     procedural music: THEMES dnb (172 BPM), bumpy (118), chaos (124, form-based anthem, playForm); SECTIONS home/gk/bk; pickSection()
+  sfx.js       game sounds: beep, horn, bell, cheer, crowd bed, bump, dash, fall, motor
+  sumo.js, sumo-net.js   Bumpy Karts screen and online client (sound events via ctx.sfx)
+  bridge.html / bridge.js / bridge-audio.js   Bridge Basket Blast page (own menu loop 112 BPM + game sounds)
+  models.js, net.js, lobby.js (open(code,{back}), game()), tilt.js, padlink.js, pad.html, pad.js, preview.js
+  public/models/  kart.glb, riders.glb, bumper.glb      public/cards/  gravity.jpg, bumpy.jpg (card art)
+art/gravity-kart-models.blend  Blender source
 ```
-Coordinates: game y up, kart faces -z. Blender export Y-up; helper `G(x,y,z)` maps game to Blender `(x,-z,y)`. Model node contract: kart `Bar`, `Lever`, `Body`; rider `Upper*` (hip pivot), `Pupils*`; bumper `BumpRoot`, `Cap` (spark), `Seat` (rider anchor); material `Paint` is re-coloured.
+Coordinates: game y up, kart faces -z. Bridge sim uses s (along the bridge) → world -z, x → x (runner's right), y up; deck at y = 6, ground at 0, crash mat top at 0.5 (half width 6), cannons on the ground at x = ±8.5.
 
 ## 4. What exists (by version, newest first)
-- **v1.30.0** Bumpy Karts online rooms: host picks Gravity Karts or Bumpy Karts in the lobby; Bumpy menu has "Play with friends"; server runs arena.js at 120 Hz (SumoRun), own car predicted with local bumps (see changelog-v1.30.md for measured errors).
-- **v1.29.0** Home page with two cards (Gravity Karts / Bumpy Karts); shared name, rider, graphics, tilt on home. Bumpy Karts menu: arena size S/M/L (9/13/17 m), shrinking on/off, rounds 1–3, floor normal/icy, bot difficulty easy/normal/hard (aim and timing only), bots 1–7, saved in settings (`bSize, bShrink, bRounds, bFloor, bDiff, bBots`). Blender bumper kart (pillowy cartoon, ~5k faces). Spring-damper "cartoon physics" wobble on riders in both games (accel pitch, turn/hit roll, squash on bumps/landings). Room links skip home.
-- **v1.28.x** Bumpy Karts (Bumper Sumo) solo vs bots; steering fixed (steer +1 = right turn; heading h with forward (sin h, cos h), right is -x when facing +z).
-- **v1.27.x** Live positions table (right side). Power-ups mode (online): 🎯 Seeker, 💦 Triple splash, 💥 Shockwave, ⚡ Zap, 🛢 Slick, 💨 Tailwind, 🛡 Shield; coloured cubes with named badges; **Q** uses power (boost moves to X in this mode); 5 rows of boxes per race. Balloons bounce off walls to the finish.
-- **v1.26.0** Spectate racers still going after you finish (◀ ▶, auto in online).
-- **v1.25.0** Room text chat (lobby, in race via Enter or 💬, results); 80 chars, rate limited, text nodes only.
-- **v1.24.x** Rival bots (solo): Ananya, Priya, Meera, Sanya, Arjun, Kabir, Rohan; grudges saved in localStorage `gk-rivals`, 10 s pre-race talk, in-race taunts, revenge driving. Jumps: 3 per race, air capped at 1 m, gentler kicker (-3%). Four-wheel visual fit on the road; true speed in the air.
-- **v1.23.x** Blender kart + 8 riders (Rex, Mochi, Zippy, Koa, Blaze, Pixie, Finn, Pom) and rider picker (solo + online). Tilt steering reworked; analog steering flag for faster response; simpler Air Drag box.
-- **v1.22.x** Phone tilt steering, phone-as-controller pairing, live air drag + slipstream HUD (G key / Stats).
-- Earlier: online multiplayer (server-authoritative 120 Hz, prediction, interpolation), lobby with colours, tracks, lengths, lanes/narrow/ghost, boosts, replays with photo finish, awards, league points.
+- **v1.35.0** v1.32 + v1.33 rebuilt on top of v1.34: Chaos Club home page, per-screen sound, Chaos Club anthem. Home card renamed **Bridge Basket Blast** ("New!" ribbon, 1–6 players) and opens `/bridge`; How to Play explains it.
+- **v1.34.1** Runner moves only on input: W run, Shift+W walk, S back, A/D dodge, Space jump (one jump per press); phone move stick (small push walk, full push run) + JUMP. Speeds run 3.4 / walk 1.6 / back 1.2. Cannons on the ground (yellow pads), lob up with ball gravity 20; higher gunner camera. Bot runners jump ~7 times a minute.
+- **v1.34.0 Bridge Basket Blast** (solo vs bots, own page). 60 m bridge / 45 s (Long: 100 m / 70 s), checkpoints every 20 m, strafe 2.4, jump. Basketballs only, 1.2 s reload, flight 0.8–1.2 s, up to 2 deck bounces, orange landing rings. Shove 3.0. Fall = crash-mat bounce, back to checkpoint after 1.5 s, 1 s grace. Leapfrog cannons. Points: finish 10 + seconds left / else 1 per 10% crossed; hit 1, knock-off 3. Menu settings `wbBots`, `wbDiff`, `wbLen`.
+- **v1.33.0** Home music "Chaos Club anthem": 124 BPM C mixolydian, synth dhol chaal + claps + bouncy bass, call (brass lead) and giggly answer (squeak), 32-bar form A / B / break / A2.
+- **v1.32.0** Chaos Club home page (top bar, PICK YOUR CHAOS hero, Play with Friends → lobby, card row with pager, feature strip, Settings and How to Play panels). Sound per screen: Gravity menu = full drum and bass, Bumpy menu = fairground funk 118 BPM; **no music in races or matches**. Gravity start: red lights + beeps on 3-2-1, green + air horn on GO, crowd cheer at the line. Bumpy: wrestling bell on GO, bell between rounds, bumper thuds, dash whoosh, fall whistle, crowd bed and cheers, motor whine. Music returns on results screens.
+- **v1.31.0** Music engine (Web Audio, procedural) + Music / Sound effects sliders.
+- **v1.30.0** Bumpy Karts online rooms. **v1.29.0** home with two cards, Bumpy options, Blender bumper kart, cartoon wobble.
+- **v1.28.x** Bumpy Karts solo vs bots. **v1.27.x** positions table, power-ups. **v1.26.0** spectate. **v1.25.0** room chat. **v1.24.x** rival bots. **v1.23.x** Blender kart + 8 riders. **v1.22.x** tilt steering, phone-as-controller. Earlier: online multiplayer, lobby, tracks, replays, awards.
 
 ## 5. Decisions already made
-- Voice chat: **stay on Discord** (no in-game voice).
-- Music: council chose an original motif + hook, procedural Web Audio first. Three 30 s demos (desi surf-funk 128 BPM / chiptune 140 / drum and bass 172), same original tune; test page artifact https://claude.ai/artifact/Cnr9Yq1WKa3AaJCoM21qLh and MP3s were sent to Yash for a friends' vote. **Not built into the game yet**; waiting for the vote.
-- Bumpy Karts characters: "physics-based cartoon" done as motion first; full remodel of the 8 riders only if playtests say they still don't read as cartoons.
-- Power names are our own (inspired by Blur, not copied).
+- Voice chat: stay on Discord.
+- Music: original motifs, procedural Web Audio first. 5 alternative anthem options were rendered as previews (not in the build). Yash is making an ElevenLabs vocal hook ("Chaos Club, oh Chaos Club", 30 s; 8 s intro, 60 s loop) for intro / home loop / ringtone. A music-listening skill exists to check audio files.
+- Bridge Basket Blast: 1 runner vs everyone; along the top of the bridge; the runner moves only on input; own cannon on the ground, drag to aim; basketballs only; solo vs bots first, online next.
+- Bumpy Karts characters: motion-first cartoon; remodel only if playtests ask.
 
 ## 6. Known gaps / untested
-- Real-phone checks: tilt steering feel, iPhone permission, WebRTC direct link over mobile data ("via server" was ~306 ms RTT; same Wi-Fi as the PC should go "direct").
-- Frame rate on phones with 8 Blender karts (Low quality uses plain materials).
-- Bumpy Karts tuning (hit strength, shrink speed, bot difficulty) needs real play.
-- Power-ups balance values are first guesses.
-- No playtest night held yet (roadmap step 4: three nights, measure "one more race").
+- Bridge Basket Blast: only Yash has tried it. Tuning needs real play. No tilt steering for the runner. Its page has its own menu music and Settings (not yet sharing the home's sliders).
+- Sounds and music not confirmed by ear (Claude can't hear audio).
+- Real-phone checks: tilt, iPhone permission, WebRTC over mobile data, frame rate with 8 Blender karts.
+- Bumpy Karts and power-ups tuning need real play. No playtest night yet.
 
 ## 7. Suggested next steps (in order)
-1. Push v1.29.0. Play both games; fix what feels off.
-2. Playtest night with friends (Discord on): Gravity Karts online + power-ups, Bumpy Karts solo.
-3. Music: build the winning style into the game (menu/countdown/race/final stretch/finish parts, Music and Sound sliders, reacts to speed and final 200 m).
-4. Playtest online Bumpy Karts on real phones; tune `OWN_TAU`, `OTHER_TAU`, `AHEAD_MAX` in `client/sumo-net.js` if bumps feel off. Then finalise the 3 new party games (council picked Bomb Tag, Park It, Wall Ride; Wall Ride = 1 rider vs 10 cannons, 5 per side, leapfrogging ahead when passed).
-5. Only if asked: remodel riders in Blender (rounder, squashier).
+1. Push v1.35.0; play all three games on PC and phone.
+2. Bridge Basket Blast online rooms (server runs shared/bridge.js; runner predicted locally, balls from snapshots).
+3. Build 2: graphics for Gravity Karts and Bumpy Karts (tracks, arena, karts and riders, effects).
+4. Add the ElevenLabs intro / home loop when Yash has the files.
+5. Playtest night with friends (Discord on).
 
 ## 8. Working notes for the next assistant
 - Show diffs or changed functions, not whole files, unless asked. Keep shared/* render-free.
-- Run tests: `node --test tests/*.mjs` (or one file, e.g. `node --test tests/arena.mjs`). Browser checks were done with Playwright + headless Chrome (swiftshader) against `PORT=8787 node server/index.js` after `npx vite build`.
-- Commit identity used: `Yash <yash09vedak@users.noreply.github.com>`. Yash runs `git push origin main` himself.
-- Yash's machine is Windows; PowerShell opens in his home folder, so always `cd` to the repo first. Unzipped "changed files" folders are not repos: copy them into the repo (`Copy-Item -Path ".\*" -Destination "<repo>" -Recurse -Force`) before committing.
-- Phone test artifact (solo only): https://claude.ai/artifact/1T34n2uuKpreM7bCWR2X3o (v1.23.0, old).
+- Run tests: `node --test tests/*.mjs` (or one file). Browser checks: Playwright + headless Chrome (swiftshader) against `PORT=8787 node server/index.js` after `npx vite build`; `globalThis.__bbbInfo()` on /bridge gives draw calls.
+- Commit identity: `Yash <yash09vedak@users.noreply.github.com>`. Yash runs `git push origin main` himself.
+- Yash's machine is Windows; PowerShell opens in his home folder, so always `cd` to the repo first. **Give exact commands with real file names, never placeholders** (he types them literally). Use an explicit `git add` file list (his .blend file is modified locally).

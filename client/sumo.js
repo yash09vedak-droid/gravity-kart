@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { SUMO, createArena, stepArena } from '../shared/arena.js';
 
 const H = 1 / 120;
-// ctx: { scene, camera, $, toast, input(), racers(n) -> [{ name, color, char, me }], riderFor(char, color) -> Object3D|null, thump(mag), showWorld(on), onExit() }
+// ctx: { scene, camera, $, toast, input(), racers(n) -> [{ name, color, char, me }], riderFor(char, color) -> Object3D|null, sfx(name, ...args) (client/sfx.js), showWorld(on), onExit() }
 export function createSumo(ctx) {
   const { scene, camera, $ } = ctx;
   let lastOpts = {}, net = null, A = null, R0 = SUMO.R0, me = -1, acc = 0, group = null, cars = [], info = [], zoneR = -1, zoneMesh = null, lineMesh = null, camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camInit = false, shake = 0, bannerT = 0, said = { shrink: false }, lastHud = 0;
@@ -15,8 +15,8 @@ export function createSumo(ctx) {
     if (icy) { g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 3; for (let i = 0; i < 140; i++) { const x = Math.random() * 1024, y = Math.random() * 1024, a = Math.random() * 6.28, l = 20 + Math.random() * 60; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); } } // frost scratches: you can see it's ice
     for (let r = 480; r > 0; r -= 60) { g.strokeStyle = r % 120 ? 'rgba(40,50,60,.10)' : 'rgba(40,50,60,.18)'; g.lineWidth = 6; g.beginPath(); g.arc(m, m, r, 0, 7); g.stroke(); }
     g.fillStyle = '#f5c400'; g.beginPath(); g.arc(m, m, 70, 0, 7); g.fill();
-    g.fillStyle = '#16191c'; g.font = '700 46px Bungee, Barlow, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('SUMO', m, m + 2);
-    g.fillStyle = 'rgba(22,25,28,.55)'; g.font = '700 54px Bungee, Barlow, sans-serif'; g.fillText('GRAVITY KART', m, m - 260); g.save(); g.translate(m, m + 260); g.rotate(Math.PI); g.fillText('GRAVITY KART', 0, 0); g.restore();
+    g.fillStyle = '#16191c'; g.font = '700 46px Bungee, Barlow, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('BUMP!', m, m + 2);
+    g.fillStyle = 'rgba(22,25,28,.55)'; g.font = '700 54px Bungee, Barlow, sans-serif'; g.fillText('CHAOS CLUB', m, m - 260); g.save(); g.translate(m, m + 260); g.rotate(Math.PI); g.fillText('BUMPY KARTS', 0, 0); g.restore();
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
   }
   function buildArena() {
@@ -126,17 +126,19 @@ export function createSumo(ctx) {
   function stop() {
     if (!A) return;
     for (const g of cars) scene.remove(g); cars = []; if (group) scene.remove(group); group = null; A = null; net = null;
-    $('suHud').hidden = true; $('suEnd').hidden = true; ctx.showWorld(true);
+    $('suHud').hidden = true; $('suEnd').hidden = true; ctx.showWorld(true); ctx.sfx('crowd', 0); ctx.sfx('motor', 0, false);
   }
   function onEvents(ev) {
     for (const e of ev) {
-      if (e.type === 'go') banner('GO!', 0.9);
+      if (e.type === 'go') { banner('GO!', 0.9); ctx.sfx('bell', 3); } // ding ding ding: like a wrestling match
       else if (e.type === 'round') { banner(`Round ${A.round}`, 2.2); camInit = false; said.shrink = false; }
-      else if (e.type === 'bump') { const mag = Math.min(1, e.power / 8); if (e.a === me || e.b === me) { shake = Math.max(shake, 0.25 * mag + 0.05); ctx.thump(0.4 + mag); } else ctx.thump(0.15 * mag); }
+      else if (e.type === 'bump') { const mag = Math.min(1, e.power / 8), mine = e.a === me || e.b === me; if (mine) shake = Math.max(shake, 0.25 * mag + 0.05); ctx.sfx('bump', mag, mine); }
+      else if (e.type === 'dash') { if (e.id === me) ctx.sfx('dash'); }
       else if (e.type === 'out') {
         const txt = e.id === me ? (e.by >= 0 ? `${who(e.by)} pushed you out!` : 'You fell out!') : e.by === me ? `You pushed ${info[e.id].name} out! 💪` : e.by >= 0 ? `${who(e.by)} pushed ${info[e.id].name} out` : `${info[e.id].name} fell out`;
-        ctx.toast(txt, e.id === me);
+        ctx.toast(txt, e.id === me); ctx.sfx('fall', e.id === me); if (e.by >= 0) ctx.sfx('cheer', e.by === me ? 0.8 : 0.45, 0.3);
       } else if (e.type === 'roundEnd') {
+        ctx.sfx('bell', 1); ctx.sfx('cheer', e.champion !== null && e.champion !== undefined ? 1 : 0.6, 0.2);
         if (e.champion !== null && e.champion !== undefined) banner(e.champion === me ? 'You win the match! 🏆' : `${info[e.champion].name} wins the match`, 3.4);
         else banner(e.winner === null ? 'Nobody left: no winner' : e.winner === me ? 'You win the round!' : `${info[e.winner].name} wins round ${e.round}`, 3);
       }
@@ -151,6 +153,7 @@ export function createSumo(ctx) {
     if (A.phase === 'count') { const n = Math.ceil(-A.t); if (n >= 1 && n <= 3) { $('suBanner').textContent = String(n); $('suBanner').className = 'big'; $('suBanner').style.opacity = 1; bannerT = 0.3; } }
     if ((A.phase === 'done' || net?.results) && $('suEnd').hidden) showEnd();
     setZone(A.R);
+    const mc = A.cars[me]; ctx.sfx('crowd', A.phase === 'done' ? 0.4 : 1); if (mc) ctx.sfx('motor', Math.min(1, Math.hypot(mc.vx, mc.vz) / 7.5), A.phase === 'play' && !mc.out); // crowd and your motor
     // place the cars
     const t = performance.now() / 1000;
     A.cars.forEach((c, i) => {

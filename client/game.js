@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { HALF_W, FINISH_PAD, FALL_TIME, OFF_TIME, TUNE_DEFAULT, LANE_W, LAND_W, RAMP_L, RAMP_H, RAMP_AT, finishS, laneStarts, trackFor, sample, worldPos, createRace, stepRace, standings, dragForce, draftTarget, DRAFT, TUCK_CUT } from '../shared/core.js';
 import { createMusic, pickSection } from './music.js';
+import { createSfx } from './sfx.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { COLORS, AIM_MAX, EMOTES, EMOTE_GAP } from '../shared/protocol.js';
@@ -598,7 +599,7 @@ function showRace(mode) {
   for (const m of meshes) scene.remove(m);
   meshes = race.karts.map((k, i) => kartMesh(k, i, k === player));
   if (race.ghost) meshes.forEach((m, i) => { if (race.karts[i] !== player) ghostLook(m); }); // ghost mode: the others are see-through
-  state = mode; camInit = false; resTimer = 0; shownOT = -1; finSeq = null; recStart(); $('rpOpen').hidden = true;
+  state = mode; camInit = false; resTimer = 0; shownOT = -1; finSeq = null; cdLast = null; recStart(); $('rpOpen').hidden = true;
   $('replay').style.display = 'none'; $('mirror').style.visibility = ''; $('rpTags').replaceChildren(); controls.enabled = false; if (finishPlane) finishPlane.visible = false;
   for (const m of balloonMeshes.values()) { scene.remove(m); m.material.dispose(); } balloonMeshes.clear();
   for (const m of slickMeshes.values()) scene.remove(m); slickMeshes.clear();
@@ -740,7 +741,7 @@ const AU = {
       this.lfo = C.createOscillator(); this.lfo.type = 'triangle'; this.lfo.frequency.value = 8; this.lfoG = C.createGain(); this.lfoG.gain.value = 0;
       this.lfo.connect(this.lfoG); this.lfoG.connect(this.tex.gain); this.lfo.start();
       this.buf = buf; this.lastS = null;
-      this.music = createMusic(C, C.destination, buf); this.music.start(); this.levels();
+      this.music = createMusic(C, C.destination, buf); this.music.start(); this.fx = createSfx(C, this.master, buf); this.levels();
     } catch (e) { this.ctx = null; }
   },
   toggle() { this.muted = !this.muted; this.levels(); },
@@ -748,13 +749,15 @@ const AU = {
     if (!this.ctx) return; const m = this.muted || document.hidden ? 0 : 1; // and silence while the tab is hidden
     this.master.gain.setTargetAtTime(0.7 * m * (S.sfx ?? 100) / 100, this.ctx.currentTime, 0.05); this.music.setVolume(m * (S.music ?? 60) / 100);
   },
-  score() { // which part of the music fits the game right now, and how fast we are going
+  score() { // which music fits the screen: menus have music, races and matches have only game sounds
+    const racing = (state === 'race' || state === 'online') && race && player, vis = (id) => $(id).style.display === 'flex';
+    const screen = lobby.isOpen() ? 'lobby' : vis('home') ? 'home' : vis('bump') ? 'bump' : 'menu';
+    const theme = state === 'sumo' ? 'bk' : state !== 'menu' ? 'gk' : screen === 'lobby' ? (lobby.game() === 'bumpy' ? 'bk' : 'gk') : { home: 'home', bump: 'bk', menu: 'gk' }[screen];
+    if (document.body.dataset.theme !== theme) document.body.dataset.theme = theme; // each game wears its card's colours
     if (!this.music) return; this.music.pump();
-    const racing = (state === 'race' || state === 'online') && race && player;
-    const sec = pickSection({ state, raceTime: racing ? race.time : 0, toFinish: racing ? FIN - player.s : Infinity, finished: !!(racing && player.finished) });
-    this.music.want(sec, sec === 'count' ? -race.time : undefined);
-    this.music.setSpeed(racing ? player.v / 30 : state === 'sumo' ? 0.6 : 0);
+    this.music.want(pickSection({ state, screen, results: !!racing && $('res').style.display === 'flex', sumoDone: state === 'sumo' && !$('suEnd').hidden }));
   },
+  play(name, ...a) { if (this.fx) this.fx[name](...a); },
   update(k) {
     if (!this.ctx) return; const t = this.ctx.currentTime, v = k ? k.v : 0;
     this.wind.g.gain.setTargetAtTime(Math.min(0.35, v * v * 0.00045), t, 0.1); this.wind.fl.frequency.setTargetAtTime(300 + v * 45, t, 0.1);
@@ -954,9 +957,9 @@ function updHud() {
   race.karts.forEach((k) => { if (k.falls > (k._shownFalls || 0)) { k._shownFalls = k.falls; toast(k === player ? 'You fell! Respawning…' : `Bot ${k.id + 1} fell`, k === player); } });
   $('rush').style.opacity = Math.max(0, Math.min(0.9, (w.v - 14) / 16), boostFx * 0.6);
   if (online && online.boostMax > 0) { const el = $('bst'); el.classList.toggle('on', p.boostT > 0); el.textContent = p.boostT > 0 ? '🔥 BOOST!' : `🔥 Boosts: ${p.boosts} (${online.mode === 'powers' ? 'X' : 'Q'} / button)`; }
-  const cd = $('cd');
-  if (race.time < 0) { cd.style.display = 'flex'; cd.textContent = Math.ceil(-race.time); cd.classList.toggle('talk', race.time < -3); if (tilt.on) tilt.calibrate(); if (pad && pad.status === 'paired' && performance.now() - padCalAt > 200) { padCalAt = performance.now(); pad.send({ cal: 1 }); } } // hold the phone how you like during the countdown: that is straight
-  else if (race.time < 0.8) { cd.style.display = 'flex'; cd.textContent = 'GO!'; }
+  const cd = $('cd'); startSounds();
+  if (race.time < 0) { cd.style.display = 'flex'; $('cdN').textContent = Math.ceil(-race.time); cd.classList.toggle('talk', race.time < -3); if (tilt.on) tilt.calibrate(); if (pad && pad.status === 'paired' && performance.now() - padCalAt > 200) { padCalAt = performance.now(); pad.send({ cal: 1 }); } } // hold the phone how you like during the countdown: that is straight
+  else if (race.time < 0.8) { cd.style.display = 'flex'; $('cdN').textContent = 'GO!'; }
   else cd.style.display = 'none';
   drawMini();
 }
@@ -1505,6 +1508,7 @@ function clearSays() { for (const e of says) { scene.remove(e.spr); e.spr.materi
 $('rvReset').addEventListener('click', () => { rvMem = emptyMemory(); saveRivals(); $('rvReset').textContent = 'Rivalries reset ✓'; setTimeout(() => { $('rvReset').textContent = 'Reset rivalries'; }, 1800); });
 $('mName').value = (() => { try { return JSON.parse(localStorage.getItem('gk-profile') || '{}').name || ''; } catch (e) { return ''; } })();
 $('mName').addEventListener('input', (e) => { try { const p = JSON.parse(localStorage.getItem('gk-profile') || '{}'); p.name = e.target.value.slice(0, 12); localStorage.setItem('gk-profile', JSON.stringify(p)); } catch (err) {} });
+$('mName').addEventListener('input', whoChip);
 
 // Solo: the bots tease too, when they pass you or you pass them (rival bots off)
 function botTease() {
@@ -1521,10 +1525,18 @@ function botTease() {
 
 // ---------- finish sequence: watch your ramp jump, then the results ----------
 let finSeq = null; // { t, done } once you have crossed the line
+let cdLast = null; // the start lights: a beep on 3, 2, 1 and the air horn on GO
+function startSounds() {
+  const n = race.time < 0 ? Math.ceil(-race.time) : 0;
+  if (n === cdLast) return;
+  if (n >= 1 && n <= 3) AU.play('beep'); else if (n === 0 && cdLast !== null && cdLast >= 1) AU.play('horn');
+  cdLast = n;
+  const L = $('lights').children; for (let i = 0; i < 3; i++) L[i].className = n === 0 ? 'go' : race.time >= -3 && i < 4 - n ? 'red' : ''; // the start gantry: red, red, red, then all green
+}
 function finishSequence(dt) {
   const p = player;
   if (!p.finished) return;
-  if (!finSeq) finSeq = { t: 0, done: false };
+  if (!finSeq) { finSeq = { t: 0, done: false }; AU.play('cheer', 1); } // the crowd at the line
   finSeq.t += dt;
   const settled = !(p.h > 0.05) && p.v < 2.5 && !(p.s > tr.fin && p.s < tr.fin + RAMP_AT + RAMP_L + 1);
   if (!finSeq.done && finSeq.t > 1.5 && (settled || finSeq.t > 7)) finSeq.done = true;
@@ -1719,7 +1731,7 @@ function sumoInput() {
   return { throttle: th, steer: st, dash };
 }
 const sumoRacers = (n) => [...ROSTER.slice(0, Math.max(1, n - 1)).map((r) => ({ name: r.name, color: COLORS[r.color], char: r.char, me: false })), { name: myName(), color: '#ff6a1a', char: (+S.char || 0) % 8, me: true }];
-const sumo = createSumo({ scene, camera, $, toast, input: sumoInput, racers: sumoRacers, thump: (m) => AU.thump(m),
+const sumo = createSumo({ scene, camera, $, toast, input: sumoInput, racers: sumoRacers, sfx: (name, ...a) => AU.play(name, ...a),
   riderFor: (char, color) => (modelsReady() ? buildKartModel(char, color, !shiny()).upper : null),
   bumper: (color) => buildBumperModel(color, !shiny()),
   showWorld: (on) => { world.visible = rocks.visible = trunks.visible = crowns.visible = on; } });
@@ -1764,7 +1776,23 @@ for (const [id, key] of [['musR', 'music'], ['sfxR', 'sfx']]) { // volume slider
   const r = $(id), n = $(id.slice(0, 3) + 'N'); r.value = S[key]; n.textContent = S[key] + '%';
   r.addEventListener('input', () => { S[key] = +r.value; n.textContent = S[key] + '%'; save(); AU.init(); AU.levels(); });
 }
-showSection('home');
+// ---- Chaos Club home: top bar, settings and how-to panels, the card row
+function whoChip() { const n = $('mName').value.trim() || 'Racer'; $('hName').textContent = n; $('hAv').textContent = n[0].toUpperCase(); }
+function modal(id) { for (const m of ['setBox', 'howBox']) $(m).hidden = m !== id; document.querySelectorAll('.hnav button').forEach((b) => b.classList.toggle('on', b.id === { setBox: 'nSet', howBox: 'nHow' }[id] || (!id && b.id === 'nHome'))); }
+$('nHome').addEventListener('click', () => { modal(null); $('home').scrollTo({ top: 0, behavior: 'smooth' }); });
+$('hLogo').addEventListener('click', (e) => { e.preventDefault(); modal(null); });
+$('nGames').addEventListener('click', () => { modal(null); $('games').scrollIntoView({ behavior: 'smooth', block: 'end' }); $('goGravity').focus({ preventScroll: true }); });
+$('nHow').addEventListener('click', () => modal('howBox')); $('howClose').addEventListener('click', () => modal(null));
+$('nSet').addEventListener('click', () => modal('setBox')); $('hWho').addEventListener('click', () => modal('setBox')); $('setClose').addEventListener('click', () => modal(null));
+addEventListener('keydown', (e) => { if (e.code === 'Escape' && (!$('setBox').hidden || !$('howBox').hidden)) modal(null); });
+$('hPlay').addEventListener('click', () => { AU.init(); modal(null); lobby.open('', { back: 'home' }); });
+$('goWall').addEventListener('click', () => { location.href = '/bridge'; }); // Bridge Basket Blast lives on its own page (v1.34)
+const row = $('cardRow');
+function cardPage() { const pages = Math.max(1, Math.round(row.scrollWidth / row.clientWidth + 0.45) ); const pg = Math.min(pages, Math.round(row.scrollLeft / row.clientWidth) + 1); $('cPage').textContent = `${pg} / ${pages}`; document.querySelector('.cnav').style.visibility = row.scrollWidth > row.clientWidth + 4 ? 'visible' : 'hidden'; }
+$('cPrev').addEventListener('click', () => row.scrollBy({ left: -row.clientWidth, behavior: 'smooth' })); $('cNext').addEventListener('click', () => row.scrollBy({ left: row.clientWidth, behavior: 'smooth' }));
+row.addEventListener('scroll', cardPage, { passive: true }); addEventListener('resize', cardPage);
+whoChip(); showSection('home'); cardPage();
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => AU.init(), { once: true, capture: true }); // browsers only allow sound after a first tap or key: the home music starts then
 
 syncSeg(); buildTune(); applyQuality();
 $('load').style.display = 'none';

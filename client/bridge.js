@@ -124,7 +124,7 @@ function buildWorld(cfg) {
   for (let s = -5; s < L + 5; s += 2) for (const sx of [-1, 1]) { mtx.makeTranslation(sx * (Wd / 2 + 0.17), D - 0.45, -s); lights.setMatrixAt(li++, mtx); }
   lights.count = li; g.add(lights);
   // trusses: legs down to the mat every 10 m, with X braces
-  for (let s = 0; s <= L; s += 10) for (const sx of [-1, 1]) { add(new THREE.BoxGeometry(0.28, D, 0.28), M.steel2, sx * (Wd / 2 + 0.15), D / 2 - 0.5, -s, true); }
+  for (let s = 0; s <= L; s += 10) for (const sx of [-1, 1]) { add(new THREE.BoxGeometry(0.28, D - cfg.MAT_Y, 0.28), M.steel2, sx * (Wd / 2 + 0.15), (D + cfg.MAT_Y) / 2 - 0.3, -s, true); }
   for (let s = 0; s < L; s += 10) for (const sx of [-1, 1]) { const b = add(new THREE.BoxGeometry(0.1, Math.hypot(10, D - 1.4), 0.1), M.steel2, sx * (Wd / 2 + 0.15), D / 2 - 0.2, -(s + 5)); b.rotation.x = Math.atan2(10, D - 1.4); const b2 = b.clone(); b2.rotation.x = -b.rotation.x; g.add(b2); }
   // start pad and checkpoint lines
   add(new THREE.BoxGeometry(3.2, 0.5, 3.2), M.steel2, 0, D - 0.25, 2.6); add(new THREE.BoxGeometry(Wd, 0.02, 0.2), new THREE.MeshBasicMaterial({ color: '#ffffff' }), 0, D + 0.01, 0);
@@ -138,19 +138,14 @@ function buildWorld(cfg) {
   const fin2 = fin.clone(); fin2.position.z = fz - 0.21; fin2.rotation.y = Math.PI; g.add(fin2);
   const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.45, 0.45, 5, 1, true), new THREE.MeshStandardMaterial({ color: '#ffcc22', metalness: 0.6, roughness: 0.3, side: THREE.DoubleSide })); crown.position.set(0, D + 4.75, fz); g.add(crown);
   // the crash mat underneath, quilted with target rings
-  const matW = 2 * cfg.PLAT_X + 6;
-  add(new THREE.BoxGeometry(matW, 1, L + 24), [M.railRed, M.railRed, new THREE.MeshLambertMaterial({ map: matTex }), M.railRed, M.railRed, M.railRed], 0, -0.5, -L / 2);
+  const matW = 2 * cfg.MAT_HALF;
+  add(new THREE.BoxGeometry(matW, cfg.MAT_Y, L + 24), [M.railRed, M.railRed, new THREE.MeshLambertMaterial({ map: matTex }), M.railRed, M.railRed, M.railRed], 0, cfg.MAT_Y / 2, -L / 2);
   const tgt = new THREE.MeshBasicMaterial({ map: matTex, transparent: true, opacity: 0.9 });
-  for (let s = 10; s < L; s += 20) { const p = new THREE.Mesh(new THREE.CircleGeometry(2.6, 28).rotateX(-Math.PI / 2), tgt); p.position.set(0, 0.02, -s); g.add(p); }
-  add(new THREE.BoxGeometry(400, 1, 400), lam('#2a2140'), 0, -1.6, -L / 2); // dusk ground
-  // cannon platforms (scaffold towers with a red rail)
-  const n = platformCount(cfg), pY = cfg.PLAT_Y - 1.25;
-  for (let k = 0; k < n; k++) {
-    const p = platform(cfg, k), z = -p.s;
-    add(new THREE.BoxGeometry(3.2, 0.3, 3.2), M.steel, p.x, pY, z, true);
-    for (const [dx, dz] of [[-1.4, -1.4], [1.4, -1.4], [-1.4, 1.4], [1.4, 1.4]]) add(new THREE.BoxGeometry(0.16, pY, 0.16), M.steel2, p.x + dx, pY / 2, z + dz);
-    add(new THREE.BoxGeometry(0.1, 0.1, 3.2), M.railRed, p.x + Math.sign(p.x) * 1.55, pY + 0.9, z); add(new THREE.BoxGeometry(3.2, 0.1, 0.1), M.railRed, p.x, pY + 0.9, z - 1.55); add(new THREE.BoxGeometry(3.2, 0.1, 0.1), M.railRed, p.x, pY + 0.9, z + 1.55);
-  }
+  for (let s = 10; s < L; s += 20) { const p = new THREE.Mesh(new THREE.CircleGeometry(2.6, 28).rotateX(-Math.PI / 2), tgt); p.position.set(0, cfg.MAT_Y + 0.02, -s); g.add(p); }
+  add(new THREE.BoxGeometry(400, 1, 400), lam('#3a2c52'), 0, -0.5, -L / 2); // dusk ground (top at y = 0)
+  // cannon spots on the ground: a yellow pad with a ring in the colour of the side
+  const n = platformCount(cfg), pad = new THREE.CylinderGeometry(1.3, 1.4, 0.12, 20), padM = lam('#ffc21a'), padIn = new THREE.CylinderGeometry(0.9, 0.9, 0.13, 20);
+  for (let k = 0; k < n; k++) { const p = platform(cfg, k); add(pad, padM, p.x, 0.06, -p.s); add(padIn, M.steel2, p.x, 0.07, -p.s); }
   // floodlight towers and far hills
   for (const [x, s] of [[-14, -6], [14, L * 0.45], [-14, L * 0.8], [14, L + 6]]) {
     add(new THREE.BoxGeometry(0.5, 16, 0.5), M.steel2, x, 8, -s); add(new THREE.BoxGeometry(2.6, 1.2, 0.4), M.dark, x, 16.4, -s);
@@ -191,7 +186,7 @@ function makeCannon(color, char, name, mine) {
 let B = null, me = 0, view = null, players = [], acc = 0, last = 0, state = 'menu', msgT = 0, lastHud = 0;
 const ballMeshes = new Map(), ringMeshes = new Map();
 let aimRing = null, dots = [], camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camInit = false, shake = 0;
-const keys = new Set(), touch = { l: false, r: false, b: false, j: false };
+const keys = new Set(), touch = { j: false }, stick = { on: false, id: null, x: 0, y: 0, cx: 0, cy: 0 };
 let aim = { s: 0, x: 0, has: false }, fireReq = false, aimTouchId = null;
 
 function setupPlayers() {
@@ -228,7 +223,7 @@ function message(html, secs = 1.6) { const m = $('hMsg'); m.innerHTML = html; m.
 function roundIntro() {
   const r = B.runner, name = iRun() ? 'YOU' : esc(players[r.id].name);
   message(`ROUND ${B.round} / ${B.rounds}<small>${name} ${iRun() ? 'RUN' : 'RUNS'}!</small>`, B.cfg.INTRO);
-  $('hHint').textContent = iRun() ? (isTouch ? 'Dodge the orange rings · ◀ ▶ step · BRAKE · JUMP' : 'Dodge the orange rings · A/D step · S brake · Space jump') : (isTouch ? 'Drag to aim, let go to fire' : 'Aim with the mouse · click to fire');
+  $('hHint').textContent = iRun() ? (isTouch ? 'Stick to walk or run · JUMP · dodge the orange rings' : 'W run · Shift+W walk · S back · A/D dodge · Space jump · watch the orange rings') : (isTouch ? 'Drag to aim, let go to fire' : 'Aim with the mouse · click to fire');
 }
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -247,14 +242,25 @@ canvas.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'mouse') { aimAt(e.clientX, e.clientY); fireReq = true; } else { aimTouchId = e.pointerId; aimAt(e.clientX, e.clientY - 70); }
 });
 canvas.addEventListener('pointerup', (e) => { if (e.pointerId === aimTouchId) { aimTouchId = null; fireReq = true; } });
-for (const [id, k] of [['tL', 'l'], ['tR', 'r'], ['tB', 'b'], ['tJ', 'j']]) {
-  const el = $(id); el.addEventListener('pointerdown', (e) => { e.preventDefault(); audio.unlock(); touch[k] = true; el.setPointerCapture(e.pointerId); });
-  for (const ev of ['pointerup', 'pointercancel']) el.addEventListener(ev, () => { touch[k] = false; });
+{ // JUMP button
+  const el = $('tJ'); el.addEventListener('pointerdown', (e) => { e.preventDefault(); audio.unlock(); touch.j = true; el.setPointerCapture(e.pointerId); });
+  for (const ev of ['pointerup', 'pointercancel']) el.addEventListener(ev, () => { touch.j = false; });
+}
+{ // the move stick (left): push up to walk, all the way to run, down to step back, sideways to dodge
+  const pad = $('tStick'), knob = $('tKnob'), RAD = 56;
+  const move = (e) => { const dx = e.clientX - stick.cx, dy = e.clientY - stick.cy, l = Math.hypot(dx, dy), k = l > RAD ? RAD / l : 1;
+    stick.x = (dx * k) / RAD; stick.y = (-dy * k) / RAD; knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`; };
+  pad.addEventListener('pointerdown', (e) => { e.preventDefault(); audio.unlock(); const r = pad.getBoundingClientRect(); stick.cx = r.left + r.width / 2; stick.cy = r.top + r.height / 2; stick.on = true; stick.id = e.pointerId; pad.setPointerCapture(e.pointerId); move(e); });
+  pad.addEventListener('pointermove', (e) => { if (e.pointerId === stick.id) move(e); });
+  for (const ev of ['pointerup', 'pointercancel']) pad.addEventListener(ev, () => { stick.on = false; stick.id = null; stick.x = stick.y = 0; knob.style.transform = ''; });
 }
 function myInput() {
   if (iRun()) {
-    const L = keys.has('KeyA') || keys.has('ArrowLeft') || touch.l, R = keys.has('KeyD') || keys.has('ArrowRight') || touch.r;
-    return { steer: (R ? 1 : 0) - (L ? 1 : 0), brake: keys.has('KeyS') || keys.has('ArrowDown') || touch.b, jump: keys.has('Space') || keys.has('KeyW') || keys.has('ArrowUp') || touch.j };
+    const L = keys.has('KeyA') || keys.has('ArrowLeft'), R = keys.has('KeyD') || keys.has('ArrowRight');
+    const F = keys.has('KeyW') || keys.has('ArrowUp'), Bk = keys.has('KeyS') || keys.has('ArrowDown'), walk = keys.has('ShiftLeft') || keys.has('ShiftRight');
+    let steer = (R ? 1 : 0) - (L ? 1 : 0), fwd = (F ? 1 : 0) - (Bk ? 1 : 0), run = !walk;
+    if (stick.on) { steer = Math.abs(stick.x) > 0.25 ? Math.sign(stick.x) * Math.min(1, (Math.abs(stick.x) - 0.25) / 0.5) : 0; fwd = stick.y > 0.2 ? 1 : stick.y < -0.35 ? -1 : 0; run = stick.y > 0.7; } // small push walks, full push runs
+    return { steer, fwd, run, jump: keys.has('Space') || touch.j };
   }
   const c = B.cannons.find((q) => q.id === me); if (!c) return null;
   const inp = { aim: aim.has ? [aim.s, aim.x] : [c.aimS, c.aimX] }; if (fireReq) inp.fire = true; return inp;
@@ -284,21 +290,22 @@ function onEvents(ev) {
 
 // ---------- per-frame drawing ----------
 const tmpV = new THREE.Vector3();
+const flightT = (cfg, d) => Math.max(cfg.FLIGHT[0], Math.min(cfg.FLIGHT[1], cfg.FLIGHT[0] + (d - 4) * 0.03)); // same as launch() in shared/bridge.js
 function draw(dt) {
   const cfg = B.cfg, r = B.runner, rv = view.runner;
   // runner
   const falling = r.fall > 0;
   rv.group.position.copy(W(r.s, r.x, r.y));
   rv.group.rotation.set(falling ? (cfg.FALL_TIME - r.fall) * 5 : 0, 0, falling ? Math.sign(r.x) * -0.8 : 0);
-  animPerson(rv, dt, { speed: falling ? 0 : r.vs, air: r.air || falling, lean: -r.kx * 0.12 - r.steer * 0.12 });
+  animPerson(rv, dt, { speed: falling ? 0 : Math.abs(r.vs), air: r.air || falling, lean: -r.kx * 0.12 - r.steer * 0.12 });
   rv.blob.visible = !r.air && !falling; rv.group.visible = !(r.grace > 0 && Math.floor(r.grace * 10) % 2 === 1);
   // cannons: follow the platform hop, swing toward the aim, recoil after a shot
   for (const c of B.cannons) {
     const v = view.cannons.get(c.id); if (!v) continue;
-    const pY = cfg.PLAT_Y - 1.1; v.group.position.set(c.x, pY + (c.move > 0 ? Math.sin(Math.PI * (1 - c.move / cfg.MOVE_TIME)) * 1.4 : 0), -c.s);
+    v.group.position.set(c.x, 0.12 + (c.move > 0 ? Math.abs(Math.sin(Math.PI * 3 * (1 - c.move / cfg.MOVE_TIME))) * 0.25 : 0), -c.s);
     const m = muzzle(cfg, c), dx = c.aimX - m.x, ds = c.aimS - m.s, yaw = Math.atan2(-dx, ds);
     v.yaw.rotation.y += (yaw - v.yaw.rotation.y) * Math.min(1, dt * 10);
-    v.pitch.rotation.x = 0.35 + Math.min(0.5, Math.hypot(dx, ds) * 0.02); v.recoil = Math.max(0, v.recoil - dt * 4); v.pitch.position.z = v.recoil * 0.35;
+    const hd = Math.hypot(dx, ds), T = flightT(cfg, hd); v.pitch.rotation.x = Math.atan2((cfg.DECK + cfg.BALL_R - m.y + 0.5 * cfg.BALL_GRAV * T * T) / T, hd / T); v.recoil = Math.max(0, v.recoil - dt * 4); v.pitch.position.z = v.recoil * 0.35;
     animPerson(v.who, dt, { speed: 0, idle: true });
   }
   // balls and their landing rings
@@ -320,9 +327,9 @@ function draw(dt) {
   aimRing.visible = showAim; dots.forEach((d) => (d.visible = showAim));
   if (showAim) {
     aimRing.position.copy(W(myC.aimS, myC.aimX, cfg.DECK + 0.04)); aimRing.material.opacity = myC.reload > 0 ? 0.4 : 0.95;
-    const m = muzzle(cfg, myC), d = Math.hypot(myC.aimS - m.s, myC.aimX - m.x), T = Math.max(cfg.FLIGHT[0], Math.min(cfg.FLIGHT[1], cfg.FLIGHT[0] + (d - 4) * 0.03));
-    const vy = (cfg.DECK + cfg.BALL_R - m.y + 0.5 * cfg.GRAV * T * T) / T;
-    dots.forEach((dd, i) => { const t = (T * (i + 1)) / (dots.length + 1); dd.position.copy(W(m.s + (myC.aimS - m.s) * t / T, m.x + (myC.aimX - m.x) * t / T, m.y + vy * t - 0.5 * cfg.GRAV * t * t)); });
+    const m = muzzle(cfg, myC), T = flightT(cfg, Math.hypot(myC.aimS - m.s, myC.aimX - m.x));
+    const vy = (cfg.DECK + cfg.BALL_R - m.y + 0.5 * cfg.BALL_GRAV * T * T) / T;
+    dots.forEach((dd, i) => { const t = (T * (i + 1)) / (dots.length + 1); dd.position.copy(W(m.s + (myC.aimS - m.s) * t / T, m.x + (myC.aimX - m.x) * t / T, m.y + vy * t - 0.5 * cfg.BALL_GRAV * t * t)); });
   }
   // camera
   let want, look;
@@ -330,9 +337,9 @@ function draw(dt) {
     const base = falling ? W(r.cp, 0, cfg.DECK) : W(r.s, r.x * 0.5, cfg.DECK);
     want = base.clone().add(new THREE.Vector3(0, 3.1, 5.4)); look = base.clone().add(new THREE.Vector3(0, 0.6, -7));
   } else if (myC) {
-    const side = Math.sign(myC.x), cpos = W(myC.s, myC.x, cfg.PLAT_Y);
+    const side = Math.sign(myC.x), cpos = W(myC.s, myC.x, 0);
     const target = W(falling ? r.cp : r.s, 0, cfg.DECK), portrait = innerHeight > innerWidth;
-    want = cpos.clone().add(new THREE.Vector3(side * (portrait ? 7.5 : 6), portrait ? 5.5 : 4.4, 0)).add(tmpV.copy(cpos).sub(target).setY(0).normalize().multiplyScalar(portrait ? 5 : 4));
+    want = cpos.clone().add(new THREE.Vector3(side * (portrait ? 7 : 5.5), portrait ? 8 : 6.6, 0)).add(tmpV.copy(cpos).sub(target).setY(0).normalize().multiplyScalar(portrait ? 6.5 : 5.5));
     look = target.clone().lerp(W(myC.aimS, myC.aimX, cfg.DECK), 0.4).add(new THREE.Vector3(0, 0.5, 0));
   }
   if (!camInit) { camPos.copy(want); camLook.copy(look); camInit = true; }

@@ -2,8 +2,9 @@
 // The rules and physics live in shared/bridge.js (no drawing there). Solo vs bots for now; online rooms come next.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { loadModels, modelsReady, buildKartModel, CHAR_NAMES } from './models.js';
-import { createBridge, stepBridge, landing, platform, platformCount, muzzle } from '../shared/bridge.js';
+import { loadBridgeModels, makeBuddy, makeSling, makeProp, instanceProp, HAT_NAMES } from './bridge-models.js';
+import { createRig, stepRig, kick } from './buddy-physics.js';
+import { createBridge, stepBridge, platform, platformCount, muzzle, speedFor } from '../shared/bridge.js';
 import { ROSTER } from '../shared/rivals.js';
 import { COLORS } from '../shared/protocol.js';
 import { createBridgeAudio } from './bridge-audio.js';
@@ -12,7 +13,7 @@ const H = 1 / 120, $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
 
 // ---------- settings (shared gk-settings, so rider, graphics and volumes match the other games) ----------
-const DEF = { char: '0', quality: isTouch ? 'low' : 'high', music: 60, sfx: 100, wbBots: 4, wbDiff: 'normal', wbLen: 'short' };
+const DEF = { wbHat: 3, quality: isTouch ? 'low' : 'high', music: 60, sfx: 100, wbBots: 4, wbDiff: 'normal', wbLen: 'short' };
 const readS = () => { try { return { ...DEF, ...(JSON.parse(localStorage.getItem('gk-settings') || 'null') || {}) }; } catch (e) { return { ...DEF }; } };
 let S = readS();
 const save = (patch) => { S = { ...readS(), ...patch }; try { localStorage.setItem('gk-settings', JSON.stringify(S)); } catch (e) {} };
@@ -25,15 +26,15 @@ const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isTouch, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, 0.1, 600);
-function skyTex() { // sunset: deep purple overhead to orange at the horizon
+function skyTex() { // bright day: deep blue overhead to pale blue at the horizon
   const c = document.createElement('canvas'); c.width = 4; c.height = 256; const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
-  gr.addColorStop(0, '#2a1f5c'); gr.addColorStop(0.45, '#7b3f8f'); gr.addColorStop(0.72, '#e2668a'); gr.addColorStop(0.88, '#ffa25c'); gr.addColorStop(1, '#ffc977');
+  gr.addColorStop(0, '#2f7fe0'); gr.addColorStop(0.5, '#6fb4f4'); gr.addColorStop(0.8, '#b9dcfb'); gr.addColorStop(1, '#e6f3ff');
   g.fillStyle = gr; g.fillRect(0, 0, 4, 256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-scene.background = skyTex(); scene.fog = new THREE.Fog('#c8668a', 60, 260);
-scene.add(new THREE.HemisphereLight('#ffd3e6', '#3b2a55', 1.25));
-const sun = new THREE.DirectionalLight('#ffb27a', 2.4); sun.position.set(-20, 30, -60); scene.add(sun, sun.target);
-sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 140 });
+scene.background = skyTex(); scene.fog = new THREE.Fog('#cfe6fb', 90, 340);
+scene.add(new THREE.HemisphereLight('#eef7ff', '#6a8f5a', 1.35));
+const sun = new THREE.DirectionalLight('#fff3dc', 2.7); sun.position.set(-25, 45, -30); scene.add(sun, sun.target);
+sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 160 });
 function applyQuality() {
   const q = low(); renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q ? 1 : 1.75));
   renderer.shadowMap.enabled = !q; sun.castShadow = !q; resize();
@@ -53,18 +54,24 @@ const deckTex = (L) => canvasTex(128, 256, (g, w, h) => {
   g.beginPath(); g.moveTo(26, 150); g.lineTo(64, 110); g.lineTo(102, 150); g.stroke();
   g.fillStyle = '#ffc21a'; g.fillRect(0, 0, 9, h); g.fillRect(w - 9, 0, 9, h);
 }, [1, L / 4]);
-const matTex = canvasTex(512, 512, (g, w, h) => {
-  g.fillStyle = '#d8344a'; g.fillRect(0, 0, w, h);
-  g.strokeStyle = 'rgba(80,0,20,.35)'; g.lineWidth = 6; for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(i * w / 4, 0); g.lineTo(i * w / 4, h); g.stroke(); g.beginPath(); g.moveTo(0, i * h / 4); g.lineTo(w, i * h / 4); g.stroke(); }
-  for (const [r, c] of [[190, '#ff9a3c'], [140, '#ffd24a'], [90, '#ff9a3c'], [40, '#ffe58a']]) { g.fillStyle = c; g.globalAlpha = 0.75; g.beginPath(); g.arc(w / 2, h / 2, r, 0, 7); g.fill(); }
-  g.globalAlpha = 1;
-}, [1, 1]);
-const ballTex = canvasTex(256, 128, (g, w, h) => {
-  g.fillStyle = '#e8701f'; g.fillRect(0, 0, w, h); g.strokeStyle = '#2a1408'; g.lineWidth = 5;
-  g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
-  for (const x of [w / 4, 3 * w / 4]) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
-  g.beginPath(); g.ellipse(w / 2, h / 2, w / 8, h / 2, 0, 0, 7); g.stroke();
+const waterTex = canvasTex(256, 256, (g, w, h) => { // bright pool water with soft caustic lines
+  g.fillStyle = '#2fb4e6'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = 'rgba(255,255,255,.28)'; g.lineWidth = 3;
+  for (let i = 0; i < 40; i++) { const x = Math.random() * w, y = Math.random() * h, r = 14 + Math.random() * 30; g.beginPath(); g.ellipse(x, y, r, r * 0.6, Math.random() * 3, 0, Math.PI * (0.6 + Math.random())); g.stroke(); }
+  g.strokeStyle = 'rgba(0,60,120,.12)'; g.lineWidth = 6; for (let i = 0; i < 18; i++) { g.beginPath(); g.arc(Math.random() * w, Math.random() * h, 20 + Math.random() * 40, 0, 2); g.stroke(); }
+}, [10, 10]);
+const floorTex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#8fe0f5'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 3; for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(i * 32, 0); g.lineTo(i * 32, h); g.moveTo(0, i * 32); g.lineTo(w, i * 32); g.stroke(); } }, [12, 30]);
+const bannerTex = canvasTex(256, 384, (g, w, h) => { // the event banner on the scaffold towers
+  g.fillStyle = '#141a3a'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#ff6a1a'; g.beginPath(); g.moveTo(0, h); g.lineTo(w, h * 0.55); g.lineTo(w, h * 0.72); g.lineTo(0, h); g.fill();
+  g.fillStyle = '#ffc21a'; g.beginPath(); g.moveTo(0, h); g.lineTo(w, h * 0.78); g.lineTo(w, h * 0.84); g.fill();
+  g.textAlign = 'center'; g.font = '400 50px Bungee, Impact, sans-serif';
+  [['BRIDGE', '#ffffff'], ['BASKET', '#ffb21a'], ['BLAST', '#ffffff']].forEach(([t, c], i) => { g.fillStyle = c; g.fillText(t, w / 2, 90 + i * 62); });
+  g.font = '50px sans-serif'; g.fillText('🎈', w / 2, 300);
 });
+const arrowTex = canvasTex(256, 128, (g, w, h) => { g.fillStyle = '#0b1640'; g.fillRect(0, 0, w, h); g.strokeStyle = '#3fc6ff'; g.lineWidth = 16; g.lineCap = 'round'; g.shadowColor = '#3fc6ff'; g.shadowBlur = 16;
+  for (let i = 0; i < 3; i++) { const x = 40 + i * 70; g.beginPath(); g.moveTo(x, 28); g.lineTo(x + 36, 64); g.lineTo(x, 100); g.stroke(); } }, [1, 1]);
+arrowTex.wrapS = THREE.RepeatWrapping;
 function textTex(text, color = '#fff', bg = null, w = 512, h = 128, font = '400 76px Bungee, sans-serif') {
   return canvasTex(w, h, (g) => { if (bg) { g.fillStyle = bg; g.fillRect(0, 0, w, h); } g.fillStyle = color; g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 4); });
 }
@@ -75,40 +82,41 @@ function nameTag(name, color) { // names come from players: drawn as text on a c
 
 // ---------- shared geometry and materials ----------
 const G = {
-  ball: new THREE.SphereGeometry(0.3, 18, 12), ballLow: new THREE.SphereGeometry(0.3, 10, 8),
-  ring: new THREE.RingGeometry(0.42, 0.6, 28).rotateX(-Math.PI / 2), aim: new THREE.RingGeometry(0.34, 0.46, 28).rotateX(-Math.PI / 2), dot: new THREE.SphereGeometry(0.07, 6, 4),
-  leg: new THREE.CapsuleGeometry(0.1, 0.36, 3, 8).translate(0, -0.28, 0), shoe: new THREE.BoxGeometry(0.16, 0.1, 0.26),
-  barrel: new THREE.CylinderGeometry(0.42, 0.5, 2.0, 16).rotateX(Math.PI / 2), mouth: new THREE.TorusGeometry(0.42, 0.09, 8, 18), base: new THREE.CylinderGeometry(0.75, 0.9, 0.7, 14), band: new THREE.CylinderGeometry(0.52, 0.52, 0.28, 16).rotateX(Math.PI / 2),
-  light: new THREE.BoxGeometry(0.16, 0.12, 0.16), blob: new THREE.CircleGeometry(0.45, 16).rotateX(-Math.PI / 2),
+  balloon: new THREE.SphereGeometry(0.24, 16, 12).scale(1, 1.12, 1), balloonLow: new THREE.SphereGeometry(0.24, 9, 7).scale(1, 1.12, 1), knot: new THREE.ConeGeometry(0.05, 0.08, 6).rotateX(Math.PI).translate(0, -0.29, 0),
+  dot: new THREE.SphereGeometry(0.06, 6, 4), drop: new THREE.SphereGeometry(0.07, 5, 4), ripple: new THREE.RingGeometry(0.8, 1, 32).rotateX(-Math.PI / 2),
+  band: new THREE.CylinderGeometry(0.028, 0.028, 1, 6).translate(0, 0.5, 0), pouch: new THREE.BoxGeometry(0.22, 0.14, 0.1),
+  blob: new THREE.CircleGeometry(0.45, 16).rotateX(-Math.PI / 2),
 };
 const lam = (c) => new THREE.MeshLambertMaterial({ color: c });
+const balloonMats = new Map(); // one glossy balloon material per shooter colour
+const balloonMat = (col) => { if (!balloonMats.has(col)) balloonMats.set(col, new THREE.MeshStandardMaterial({ color: new THREE.Color(col).lerp(new THREE.Color('#ffffff'), 0.15), roughness: 0.22, metalness: 0.05 })); return balloonMats.get(col); };
 const M = {
   steel: lam('#4b4f60'), steel2: lam('#2d3040'), yellow: new THREE.MeshStandardMaterial({ color: '#ffc21a', roughness: 0.45, metalness: 0.2 }), dark: lam('#1c1e28'),
   red: new THREE.MeshBasicMaterial({ color: '#ff2a3a' }), lamp: new THREE.MeshBasicMaterial({ color: '#fff4c8' }), railRed: lam('#d8344a'),
-  ball: new THREE.MeshStandardMaterial({ map: ballTex, roughness: 0.7 }),
-  ring: new THREE.MeshBasicMaterial({ color: '#ff8a1a', transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }),
-  aim: new THREE.MeshBasicMaterial({ color: '#7fd0ff', transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide }), dot: new THREE.MeshBasicMaterial({ color: '#cfeaff', transparent: true, opacity: 0.7 }),
+  dot: new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.75 }), band: lam('#3a2a20'), pouch: lam('#5a3a22'),
+  drop: new THREE.MeshBasicMaterial({ color: '#ffffff' }), ripple: new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.6, depthWrite: false }),
   blob: new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.3, depthWrite: false }), skin: lam('#e0b08a'),
 };
 
-// ---------- people: the existing riders' upper bodies on two little running legs ----------
-function makePerson(char, color) {
-  const g = new THREE.Group(), body = new THREE.Group(); g.add(body); body.scale.setScalar(0.85);
-  const pants = lam('#2b2f45'), hip = 0.56;
-  const legs = [-0.13, 0.13].map((x) => { const l = new THREE.Group(); l.position.set(x, hip, 0); const m = new THREE.Mesh(G.leg, pants); m.castShadow = true; l.add(m); const s = new THREE.Mesh(G.shoe, lam(color)); s.position.set(0, -0.6, -0.05); l.add(s); body.add(l); return l; });
-  let upper = null;
-  if (modelsReady()) { upper = buildKartModel(char, color, low()).upper; upper.position.set(0, hip - 0.04, 0); upper.rotation.set(0, 0, 0); body.add(upper); }
-  else { upper = new THREE.Group(); const t = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.55, 10), lam(color)); t.position.y = 0.3; const h = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), M.skin); h.position.y = 0.78; upper.add(t, h); upper.position.y = hip; body.add(upper); }
+// ---------- Blob Buddies (models from Blender, body physics in buddy-physics.js) ----------
+const BUDDY_SCALE = 0.85, TUMBLE_Y = 0.6;
+let buddySeed = 1;
+function makePerson(hat, color) {
+  const g = new THREE.Group(), spin = new THREE.Group(), m = makeBuddy(color, hat, low(), !low());
+  spin.position.y = TUMBLE_Y; m.root.position.y = -TUMBLE_Y; spin.add(m.root); g.add(spin); g.scale.setScalar(BUDDY_SCALE);
   const blob = new THREE.Mesh(G.blob, M.blob); blob.position.y = 0.02; g.add(blob);
-  return { group: g, body, legs, upper, blob, phase: Math.random() * 6 };
+  return { group: g, spin, m, rig: createRig(buddySeed++), blob, restBodyY: m.body.position.y, restEyeY: m.eyes.map((e) => e.position.y) };
 }
-function animPerson(p, dt, { speed = 0, air = false, lean = 0, idle = false }) {
-  p.phase += dt * (3 + speed * 3.2);
-  const sw = air ? 0 : Math.sin(p.phase) * Math.min(1, speed / 2.5) * 0.85;
-  p.legs[0].rotation.x = air ? -0.9 : sw; p.legs[1].rotation.x = air ? 0.5 : -sw;
-  p.upper.position.y = 0.52 + (air ? 0 : Math.abs(Math.cos(p.phase)) * 0.05 * Math.min(1, speed));
-  p.upper.rotation.x = -0.12 * Math.min(1, speed / 3) + (idle ? Math.sin(p.phase * 0.5) * 0.03 : 0);
-  p.body.rotation.z = lean;
+// st: { speed, air, vy, steer, falling }
+function animPerson(p, dt, st) {
+  const P = stepRig(p.rig, dt, st), m = p.m, sq = P.squash, w = 1 / Math.sqrt(sq);
+  m.body.scale.set(w, sq, w); m.body.rotation.set(P.leanX, 0, P.leanZ); m.body.position.y = p.restBodyY + P.bob;
+  m.arms.forEach((a, i) => a.rotation.set(m.rest.arms[i].x + P.arms[i][0], m.rest.arms[i].y, m.rest.arms[i].z + P.arms[i][1]));
+  m.legs.forEach((l, i) => (l.rotation.x = P.legs[i]));
+  m.eyes.forEach((e, i) => { e.scale.y = P.blink; e.position.y = p.restEyeY[i] + P.eyeY * 0.4; });
+  if (m.prop) m.prop.rotation.y = P.prop;
+  p.spin.rotation.set(P.tumble[0], P.tumble[1], P.tumble[2]);
+  p.group.scale.setScalar(BUDDY_SCALE * P.scale);
 }
 
 // ---------- the world ----------
@@ -117,43 +125,54 @@ function buildWorld(cfg) {
   if (world) { scene.remove(world.group); world.group.traverse((o) => { if (o.geometry && !Object.values(G).includes(o.geometry)) o.geometry.dispose(); }); }
   const g = new THREE.Group(), L = cfg.L, D = cfg.DECK, Wd = cfg.W, sh = !low();
   const add = (geo, mat, x, y, z, cast = false) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = cast && sh; m.receiveShadow = sh; g.add(m); return m; };
-  // deck with chevrons, yellow edges, side girders and red edge lights
-  const len = L + 10; add(new THREE.BoxGeometry(Wd, 0.32, len), [M.steel, M.steel, new THREE.MeshLambertMaterial({ map: deckTex(len) }), M.steel, M.steel, M.steel], 0, D - 0.16, -L / 2);
-  for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.22, 0.9, len), M.steel2, sx * (Wd / 2 + 0.05), D - 0.7, -L / 2);
-  const lights = new THREE.InstancedMesh(G.light, M.red, Math.ceil(len / 2) * 2); let li = 0; const mtx = new THREE.Matrix4();
-  for (let s = -5; s < L + 5; s += 2) for (const sx of [-1, 1]) { mtx.makeTranslation(sx * (Wd / 2 + 0.17), D - 0.45, -s); lights.setMatrixAt(li++, mtx); }
-  lights.count = li; g.add(lights);
-  // trusses: legs down to the mat every 10 m, with X braces
-  for (let s = 0; s <= L; s += 10) for (const sx of [-1, 1]) { add(new THREE.BoxGeometry(0.28, D - cfg.MAT_Y, 0.28), M.steel2, sx * (Wd / 2 + 0.15), (D + cfg.MAT_Y) / 2 - 0.3, -s, true); }
-  for (let s = 0; s < L; s += 10) for (const sx of [-1, 1]) { const b = add(new THREE.BoxGeometry(0.1, Math.hypot(10, D - 1.4), 0.1), M.steel2, sx * (Wd / 2 + 0.15), D / 2 - 0.2, -(s + 5)); b.rotation.x = Math.atan2(10, D - 1.4); const b2 = b.clone(); b2.rotation.x = -b.rotation.x; g.add(b2); }
+  const mx = (x, y, z, ry = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(1, 1, 1));
+  // girder bridge: 10 m Blender segments (deck, chevrons, trusses, edge lights, a pier on a hazard-striped footing in the pool every 10 m)
+  const segs = []; for (let s0 = -10; s0 < L + 10; s0 += 10) segs.push(mx(0, D, -s0));
+  g.add(instanceProp('BridgeSeg', segs, low()));
   // start pad and checkpoint lines
   add(new THREE.BoxGeometry(3.2, 0.5, 3.2), M.steel2, 0, D - 0.25, 2.6); add(new THREE.BoxGeometry(Wd, 0.02, 0.2), new THREE.MeshBasicMaterial({ color: '#ffffff' }), 0, D + 0.01, 0);
   for (let s = cfg.CHECK; s < L; s += cfg.CHECK) { add(new THREE.BoxGeometry(Wd, 0.02, 0.18), new THREE.MeshBasicMaterial({ color: '#2f8cff' }), 0, D + 0.012, -s); for (const sx of [-1, 1]) { add(new THREE.CylinderGeometry(0.04, 0.04, 1.4, 6), M.steel, sx * (Wd / 2 + 0.1), D + 0.7, -s); add(new THREE.PlaneGeometry(0.6, 0.38), new THREE.MeshBasicMaterial({ color: '#2f8cff', side: THREE.DoubleSide }), sx * (Wd / 2 + 0.4), D + 1.2, -s); } }
-  // finish gate with the crown
+  // finish gate (Blender) with the FINISH sign and a checkered line on the deck
   const fz = -L;
   add(new THREE.PlaneGeometry(Wd, 0.6), new THREE.MeshBasicMaterial({ map: canvasTex(64, 16, (c) => { for (let i = 0; i < 16; i++) for (let j = 0; j < 4; j++) { c.fillStyle = (i + j) % 2 ? '#111' : '#fff'; c.fillRect(i * 4, j * 4, 4, 4); } }) }), 0, D + 0.015, fz).rotation.x = -Math.PI / 2;
-  for (const sx of [-1, 1]) { add(new THREE.BoxGeometry(0.5, 4.2, 0.5), M.steel2, sx * 2, D + 2.1 - 0.3, fz, true); for (let k = 0; k < 6; k++) add(new THREE.BoxGeometry(0.12, 0.3, 0.12), new THREE.MeshBasicMaterial({ color: '#ffe066' }), sx * 1.72, D + 0.6 + k * 0.55, fz); }
-  add(new THREE.BoxGeometry(4.6, 0.9, 0.4), M.dark, 0, D + 3.9, fz);
-  const fin = add(new THREE.PlaneGeometry(3.4, 0.8), new THREE.MeshBasicMaterial({ map: textTex('FINISH', '#fff'), transparent: true }), 0, D + 3.9, fz + 0.21);
-  const fin2 = fin.clone(); fin2.position.z = fz - 0.21; fin2.rotation.y = Math.PI; g.add(fin2);
-  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.45, 0.45, 5, 1, true), new THREE.MeshStandardMaterial({ color: '#ffcc22', metalness: 0.6, roughness: 0.3, side: THREE.DoubleSide })); crown.position.set(0, D + 4.75, fz); g.add(crown);
-  // the crash mat underneath, quilted with target rings
-  const matW = 2 * cfg.MAT_HALF;
-  add(new THREE.BoxGeometry(matW, cfg.MAT_Y, L + 24), [M.railRed, M.railRed, new THREE.MeshLambertMaterial({ map: matTex }), M.railRed, M.railRed, M.railRed], 0, cfg.MAT_Y / 2, -L / 2);
-  const tgt = new THREE.MeshBasicMaterial({ map: matTex, transparent: true, opacity: 0.9 });
-  for (let s = 10; s < L; s += 20) { const p = new THREE.Mesh(new THREE.CircleGeometry(2.6, 28).rotateX(-Math.PI / 2), tgt); p.position.set(0, cfg.MAT_Y + 0.02, -s); g.add(p); }
-  add(new THREE.BoxGeometry(400, 1, 400), lam('#3a2c52'), 0, -0.5, -L / 2); // dusk ground (top at y = 0)
-  // cannon spots on the ground: a yellow pad with a ring in the colour of the side
-  const n = platformCount(cfg), pad = new THREE.CylinderGeometry(1.3, 1.4, 0.12, 20), padM = lam('#ffc21a'), padIn = new THREE.CylinderGeometry(0.9, 0.9, 0.13, 20);
-  for (let k = 0; k < n; k++) { const p = platform(cfg, k); add(pad, padM, p.x, 0.06, -p.s); add(padIn, M.steel2, p.x, 0.07, -p.s); }
-  // floodlight towers and far hills
-  for (const [x, s] of [[-14, -6], [14, L * 0.45], [-14, L * 0.8], [14, L + 6]]) {
-    add(new THREE.BoxGeometry(0.5, 16, 0.5), M.steel2, x, 8, -s); add(new THREE.BoxGeometry(2.6, 1.2, 0.4), M.dark, x, 16.4, -s);
-    for (let i = 0; i < 3; i++) add(new THREE.BoxGeometry(0.6, 0.6, 0.1), M.lamp, x - 0.8 + i * 0.8, 16.4, -s + (x < 0 ? 0.22 : -0.22) * (s > L / 2 ? -1 : 1));
-  }
-  const hill = lam('#4a2f63'), hill2 = lam('#3a2752');
-  for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2, r = 150 + (i % 3) * 25, hgt = 25 + ((i * 37) % 30); const m = new THREE.Mesh(new THREE.ConeGeometry(40 + (i % 4) * 8, hgt, 7), i % 2 ? hill : hill2); m.position.set(Math.cos(a) * r, hgt / 2 - 2, -L / 2 + Math.sin(a) * r); g.add(m); }
-  bakeStatic(g); scene.add(g); world = { group: g };
+  const gate = makeProp('FinishGate', low()); gate.position.set(0, D, fz); g.add(gate);
+  const fin = add(new THREE.PlaneGeometry(3.6, 0.8), new THREE.MeshBasicMaterial({ map: textTex('FINISH', '#fff'), transparent: true }), 0, D + 3.92, fz + 0.24);
+  const fin2 = fin.clone(); fin2.position.z = fz - 0.24; fin2.rotation.y = Math.PI; g.add(fin2);
+  // the pool: water, a tiled floor you can see through it, Blender walkways all round (wall, coping, lamps, yellow railing)
+  const P0 = -15, P1 = L + 15, PH = cfg.POOL_HALF, WY = cfg.WALK_Y;
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(2 * PH, P1 - P0).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: waterTex, color: '#ffffff', roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.86 }));
+  water.position.set(0, 0, -(P0 + P1) / 2); water.receiveShadow = sh; g.add(water);
+  add(new THREE.PlaneGeometry(2 * PH, P1 - P0).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: floorTex }), 0, -2.4, -(P0 + P1) / 2);
+  const edges = [];
+  for (let s0 = P0; s0 < P1; s0 += 10) { edges.push(mx(PH, 0, -s0)); edges.push(mx(-PH, 0, -(s0 + 10), Math.PI)); }
+  for (const x0 of [-20, -10, 0, 10]) edges.push(mx(x0, 0, -P0, -Math.PI / 2));
+  for (const x0 of [20, 10, 0, -10]) edges.push(mx(x0, 0, -P1, Math.PI / 2));
+  g.add(instanceProp('PoolEdge', edges, low()));
+  // grass all round (top level with the walkway), with a hole for the pool
+  const grass = lam('#67b54e'), gy = WY - 0.51;
+  add(new THREE.BoxGeometry(300, 1, 600), grass, -(PH + 5 + 150), gy, -L / 2); add(new THREE.BoxGeometry(300, 1, 600), grass, PH + 5 + 150, gy, -L / 2);
+  add(new THREE.BoxGeometry(2 * (PH + 5), 1, 300), grass, 0, gy, -P0 + 5 + 150); add(new THREE.BoxGeometry(2 * (PH + 5), 1, 300), grass, 0, gy, -P1 - 5 - 150);
+  // life rings floating in the pool (they bob in draw())
+  const rings = []; for (let i = 0; i < 9; i++) { const s0 = P0 + 4 + ((i * 37) % (P1 - P0 - 8)), x = (i % 2 ? 1 : -1) * (3 + ((i * 13) % 7)); rings.push([x, s0, i]); }
+  const ringGroup = instanceProp('LifeRing', rings.map(([x, s0]) => mx(x, 0.05, -s0)), low()); g.add(ringGroup);
+  // around the pool: scaffold banner towers, floodlights, tents, flags, trees, far mountains
+  const towersB = [[-21, 4], [21, L * 0.35], [-21, L * 0.7], [21, L + 2]].map(([x, s0]) => ({ x, s0, ry: x < 0 ? -Math.PI / 2 : Math.PI / 2 }));
+  g.add(instanceProp('BannerTower', towersB.map((t) => mx(t.x, WY, -t.s0, t.ry)), low()));
+  const banMat = new THREE.MeshBasicMaterial({ map: bannerTex });
+  for (const t of towersB) for (const flip of [0, Math.PI]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 4.6), banMat); b.position.set(t.x, WY + 4.4, -t.s0); b.rotation.y = -t.ry + flip; g.add(b); } // printed on both sides
+  g.add(instanceProp('Tower', [[-17, -12], [17, L * 0.6], [-17, L + 12], [17, -6]].map(([x, s0]) => mx(x, WY, -s0, Math.atan2(x, -(L / 2 - s0)))), low()));
+  g.add(instanceProp('Tent', [[-25, 12], [25, 30], [-25, L - 6], [25, L + 8], [-26, -8]].map(([x, s0], i) => mx(x, WY, -s0, i * 0.4)), low()));
+  g.add(instanceProp('Flag', [[-2.6, L + 1], [2.6, L + 1], [-17.5, 0], [17.5, L * 0.5], [-17.5, L]].map(([x, s0]) => mx(x, Math.abs(x) < 5 ? D : WY, -s0)), low()));
+  const trees = [], pines = [];
+  for (let i = 0; i < 70; i++) { const side = i % 2 ? 1 : -1, x = side * (27 + ((i * 53) % 40)), s0 = -40 + ((i * 89) % (L + 90)); (i % 3 ? trees : pines).push(mx(x, WY, -s0, i)); }
+  for (let i = 0; i < 24; i++) { const x = -45 + ((i * 41) % 90), s0 = i % 2 ? -32 - ((i * 7) % 20) : L + 32 + ((i * 11) % 20); (i % 3 ? trees : pines).push(mx(x, WY, -s0, i)); }
+  g.add(instanceProp('Tree', trees, low())); g.add(instanceProp('Pine', pines, low()));
+  const hill = lam('#5f9a63'), hill2 = lam('#7fa6c9');
+  for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2, r = 170 + (i % 3) * 30, hgt = 35 + ((i * 37) % 40); const m = new THREE.Mesh(new THREE.ConeGeometry(45 + (i % 4) * 10, hgt, 7), i % 2 ? hill : hill2); m.position.set(Math.cos(a) * r, hgt / 2 - 2, -L / 2 + Math.sin(a) * r); g.add(m); }
+  // the finish gate's big arrow screen (scrolls in draw())
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 1.7), new THREE.MeshBasicMaterial({ map: arrowTex })); screen.position.set(0, D + 5.55, fz + 0.19); g.add(screen);
+  const screen2 = screen.clone(); screen2.position.z = fz - 0.19; screen2.rotation.y = Math.PI; g.add(screen2);
+  bakeStatic(g); scene.add(g); world = { group: g, water, rings, ringGroup, mx };
 }
 // Phones choke on hundreds of draw calls: merge every plain static mesh that shares a material into one.
 function bakeStatic(g) {
@@ -170,27 +189,56 @@ function bakeStatic(g) {
   for (const { mat, cast, geos } of groups.values()) { const m = new THREE.Mesh(mergeGeometries(geos), mat); m.castShadow = cast; m.receiveShadow = !low(); g.add(m); geos.forEach((x) => x.dispose()); }
 }
 
-// ---------- a cannon (yellow barrel, band in the gunner's colour) with its gunner standing behind ----------
-function makeCannon(color, char, name, mine) {
-  const g = new THREE.Group(), yaw = new THREE.Group(), pitch = new THREE.Group(); g.add(yaw); yaw.add(pitch); yaw.position.y = 0.55;
-  const base = new THREE.Mesh(G.base, M.dark); base.position.y = 0.2; base.castShadow = !low(); g.add(base);
-  const barrel = new THREE.Mesh(G.barrel, M.yellow); barrel.position.z = -0.55; barrel.castShadow = !low(); pitch.add(barrel);
-  const mouth = new THREE.Mesh(G.mouth, M.dark); mouth.position.z = -1.55; pitch.add(mouth);
-  const band = new THREE.Mesh(G.band, lam(color)); band.position.z = -0.1; pitch.add(band);
-  const who = makePerson(char, color); who.group.position.set(0, -0.05, 1.05); yaw.add(who.group);
-  const tag = nameTag(name, color); tag.position.set(0, 2.6, 0.6); tag.visible = !mine; g.add(tag);
-  scene.add(g); return { group: g, yaw, pitch, who, recoil: 0 };
+// ---------- a Blender slingshot (grip in the shooter's colour) with a live rubber band, and its shooter ----------
+const POUCH = new THREE.Vector3(0, 1.5, 0.05), POUCH_BACK = 0.85;
+function makeCannon(color, hat, name, mine) {
+  const sl = makeSling(color, low()), g = new THREE.Group(), yaw = new THREE.Group(); g.add(yaw); yaw.add(sl.root);
+  const bands = sl.tips.map(() => { const b = new THREE.Mesh(G.band, M.band); yaw.add(b); return b; });
+  const pouch = new THREE.Mesh(G.pouch, M.pouch); yaw.add(pouch);
+  const loaded = new THREE.Mesh(low() ? G.balloonLow : G.balloon, balloonMat(color)); yaw.add(loaded);
+  const who = makePerson(hat, color); who.group.position.set(0, 0, 0.75); yaw.add(who.group);
+  const tag = nameTag(name, color); tag.position.set(0, 2.6, 0.7); tag.visible = !mine; g.add(tag);
+  scene.add(g); return { group: g, yaw, tips: sl.tips.map((t) => t.position.clone()), bands, pouch, loaded, who, color, recoil: 0 };
+}
+// stretch a band mesh (unit cylinder along +y) from a to b, in the slingshot's own space
+const up = new THREE.Vector3(0, 1, 0), tmpA = new THREE.Vector3();
+function stretchBand(m, a, b) { tmpA.subVectors(b, a); const l = tmpA.length(); m.position.copy(a); m.scale.set(1, Math.max(0.01, l), 1); m.quaternion.setFromUnitVectors(up, tmpA.normalize()); }
+
+// ---------- splashes: droplets and ripples ----------
+const DROPS = 260, drops = Array.from({ length: DROPS }, () => ({ life: 0, p: new THREE.Vector3(), v: new THREE.Vector3(), s: 1 }));
+let dropMesh = null, dropNext = 0; const ripples = [];
+const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpC = new THREE.Color();
+function splash(pos, color, n, speed, ripple = 0) {
+  if (!dropMesh) { dropMesh = new THREE.InstancedMesh(G.drop, M.drop, DROPS); dropMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); dropMesh.frustumCulled = false; scene.add(dropMesh); for (let i = 0; i < DROPS; i++) dropMesh.setColorAt(i, tmpC.set('#ffffff')); }
+  if (low()) n = Math.ceil(n * 0.6);
+  for (let i = 0; i < n; i++) {
+    const idx = dropNext, d = drops[idx]; dropNext = (dropNext + 1) % DROPS; const a = Math.random() * Math.PI * 2, up2 = 0.5 + Math.random();
+    d.life = 0.5 + Math.random() * 0.5; d.p.copy(pos); d.v.set(Math.cos(a) * speed * Math.random(), up2 * speed, Math.sin(a) * speed * Math.random()); d.s = 0.6 + Math.random() * 0.9;
+    dropMesh.setColorAt(idx, tmpC.set(Math.random() < 0.5 ? color : '#bdeeff'));
+  }
+  dropMesh.instanceColor.needsUpdate = true;
+  if (ripple) { const r = new THREE.Mesh(G.ripple, M.ripple.clone()); r.position.set(pos.x, 0.03, pos.z); r.userData = { t: 0, max: ripple }; scene.add(r); ripples.push(r); }
+}
+function stepSplashes(dt) {
+  if (!dropMesh) return;
+  for (let i = 0; i < DROPS; i++) {
+    const d = drops[i];
+    if (d.life > 0) { d.life -= dt; d.v.y -= 14 * dt; d.p.addScaledVector(d.v, dt); if (d.p.y < 0) d.life = 0; }
+    tmpS.setScalar(d.life > 0 ? d.s * Math.min(1, d.life * 3) : 0); tmpM.compose(d.p, tmpQ, tmpS); dropMesh.setMatrixAt(i, tmpM);
+  }
+  dropMesh.instanceMatrix.needsUpdate = true;
+  for (let i = ripples.length - 1; i >= 0; i--) { const r = ripples[i], u = r.userData; u.t += dt; const k = u.t / 1.1; r.scale.setScalar(0.3 + k * u.max); r.material.opacity = 0.6 * (1 - k); if (k >= 1) { scene.remove(r); r.material.dispose(); ripples.splice(i, 1); } }
 }
 
 // ---------- match state ----------
 let B = null, me = 0, view = null, players = [], acc = 0, last = 0, state = 'menu', msgT = 0, lastHud = 0;
-const ballMeshes = new Map(), ringMeshes = new Map();
-let aimRing = null, dots = [], camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camInit = false, shake = 0;
+const ballMeshes = new Map();
+let dots = [], pullHeld = false, camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camInit = false, shake = 0;
 const keys = new Set(), touch = { j: false }, stick = { on: false, id: null, x: 0, y: 0, cx: 0, cy: 0 };
-let aim = { s: 0, x: 0, has: false }, fireReq = false, aimTouchId = null;
+let aim = { s: 0, x: 0, has: false }, aimTouchId = null;
 
 function setupPlayers() {
-  const nb = Math.max(1, Math.min(5, +S.wbBots || 4)), mine = (+S.char || 0) % 8;
+  const nb = Math.max(1, Math.min(5, +S.wbBots || 4)), mine = (+S.wbHat || 0) % 8; // char = which hat
   const bots = ROSTER.slice(0, nb).map((r, i) => ({ name: r.name, char: r.char === mine ? (r.char + 3) % 8 : r.char, color: COLORS[r.color], isBot: true }));
   const used = new Set(bots.map((b) => b.color)); const myCol = COLORS.find((c) => !used.has(c)) || COLORS[7];
   players = [{ name: myName(), char: mine, color: myCol, isBot: false }, ...bots];
@@ -202,6 +250,7 @@ function startMatch() {
   buildWorld(B.cfg); applyQuality(); buildRound();
   state = 'play'; acc = 0; last = performance.now(); camInit = false;
   $('menu').style.display = 'none'; $('res').style.display = 'none'; $('hHint').style.display = ''; $('hud').style.display = 'block'; $('quit').style.display = 'block';
+  if (menuBuddy) { scene.remove(menuBuddy.group); menuBuddy = null; }
   audio.music(false); buildStrip(); hud(true); roundIntro();
 }
 // runner figure and cannons for the current round
@@ -211,9 +260,8 @@ function buildRound() {
   tag.position.set(0, 2.25, 0); tag.visible = r.id !== me; runner.group.add(tag); scene.add(runner.group);
   const cannons = new Map(); for (const c of B.cannons) cannons.set(c.id, makeCannon(players[c.id].color, players[c.id].char, players[c.id].name, c.id === me));
   view = { runner, cannons, tag };
-  for (const m of ballMeshes.values()) scene.remove(m); ballMeshes.clear();
-  for (const m of ringMeshes.values()) scene.remove(m); ringMeshes.clear();
-  if (!aimRing) { aimRing = new THREE.Mesh(G.aim, M.aim); scene.add(aimRing); dots = Array.from({ length: 14 }, () => { const d = new THREE.Mesh(G.dot, M.dot); scene.add(d); return d; }); }
+  for (const m of ballMeshes.values()) scene.remove(m); ballMeshes.clear(); pullHeld = false; audio.stretch(false);
+  if (!dots.length) dots = Array.from({ length: 9 }, () => { const d = new THREE.Mesh(G.dot, M.dot); scene.add(d); return d; });
   const myC = B.cannons.find((c) => c.id === me); aim = { s: myC ? myC.aimS : 0, x: 0, has: false };
   camInit = false; $('touch').style.display = isTouch && r.id === me ? 'block' : 'none';
 }
@@ -223,12 +271,12 @@ function message(html, secs = 1.6) { const m = $('hMsg'); m.innerHTML = html; m.
 function roundIntro() {
   const r = B.runner, name = iRun() ? 'YOU' : esc(players[r.id].name);
   message(`ROUND ${B.round} / ${B.rounds}<small>${name} ${iRun() ? 'RUN' : 'RUNS'}!</small>`, B.cfg.INTRO);
-  $('hHint').textContent = iRun() ? (isTouch ? 'Stick to walk or run · JUMP · dodge the orange rings' : 'W run · Shift+W walk · S back · A/D dodge · Space jump · watch the orange rings') : (isTouch ? 'Drag to aim, let go to fire' : 'Aim with the mouse · click to fire');
+  $('hHint').textContent = iRun() ? (isTouch ? 'Stick to walk or run · JUMP · dodge the water balloons' : 'W run · Shift+W walk · S back · A/D dodge · Space jump · dodge the water balloons') : (isTouch ? 'Touch and hold to pull, drag to aim, lift to fire' : 'Hold left click to pull the band · aim with the mouse · let go to fire');
 }
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // ---------- input ----------
-addEventListener('keydown', (e) => { if (state !== 'play') return; keys.add(e.code); if (e.code === 'Space') { e.preventDefault(); if (!iRun()) fireReq = true; } if (e.code === 'Escape') toMenu(); });
+addEventListener('keydown', (e) => { if (state !== 'play') return; keys.add(e.code); if (e.code === 'Space') e.preventDefault(); if (e.code === 'Escape') toMenu(); });
 addEventListener('keyup', (e) => keys.delete(e.code));
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hitP = new THREE.Vector3();
 function aimAt(cx, cy) {
@@ -237,11 +285,12 @@ function aimAt(cx, cy) {
   if (ray.ray.intersectPlane(plane, hitP)) { aim.s = -hitP.z; aim.x = hitP.x; aim.has = true; }
 }
 canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') aimAt(e.clientX, e.clientY); else if (e.pointerId === aimTouchId) aimAt(e.clientX, e.clientY - 70); });
-canvas.addEventListener('pointerdown', (e) => {
+canvas.addEventListener('pointerdown', (e) => { // hold to pull the slingshot band
   audio.unlock(); if (state !== 'play' || iRun()) return;
-  if (e.pointerType === 'mouse') { aimAt(e.clientX, e.clientY); fireReq = true; } else { aimTouchId = e.pointerId; aimAt(e.clientX, e.clientY - 70); }
+  if (e.pointerType === 'mouse') { if (e.button !== 0) return; aimAt(e.clientX, e.clientY); pullHeld = true; } else { aimTouchId = e.pointerId; aimAt(e.clientX, e.clientY - 70); pullHeld = true; }
 });
-canvas.addEventListener('pointerup', (e) => { if (e.pointerId === aimTouchId) { aimTouchId = null; fireReq = true; } });
+const letGo = (e) => { if (e.pointerType === 'mouse' ? e.button === 0 : e.pointerId === aimTouchId) { aimTouchId = null; pullHeld = false; } };
+canvas.addEventListener('pointerup', letGo); canvas.addEventListener('pointercancel', letGo); addEventListener('blur', () => { pullHeld = false; keys.clear(); });
 { // JUMP button
   const el = $('tJ'); el.addEventListener('pointerdown', (e) => { e.preventDefault(); audio.unlock(); touch.j = true; el.setPointerCapture(e.pointerId); });
   for (const ev of ['pointerup', 'pointercancel']) el.addEventListener(ev, () => { touch.j = false; });
@@ -263,7 +312,7 @@ function myInput() {
     return { steer, fwd, run, jump: keys.has('Space') || touch.j };
   }
   const c = B.cannons.find((q) => q.id === me); if (!c) return null;
-  const inp = { aim: aim.has ? [aim.s, aim.x] : [c.aimS, c.aimX] }; if (fireReq) inp.fire = true; return inp;
+  return { aim: aim.has ? [aim.s, aim.x] : [c.aimS, c.aimX], pull: pullHeld || keys.has('Space') };
 }
 
 // ---------- sound for sim events ----------
@@ -273,12 +322,16 @@ function onEvents(ev) {
     switch (e.type) {
       case 'count': audio.sfx('beep'); setTimeout(() => state === 'play' && B.phase === 'count' && audio.sfx('beep'), 1000); setTimeout(() => state === 'play' && B.phase === 'count' && audio.sfx('beep'), 2000); message('3', 1); setTimeout(() => B?.phase === 'count' && message('2', 1), 1000); setTimeout(() => B?.phase === 'count' && message('1', 1), 2000); break;
       case 'go': audio.sfx('whistle'); message('GO!', 0.8); break;
-      case 'fire': { const c = B.cannons.find((q) => q.id === e.id); audio.sfx('fire', c ? nearness(c.s, c.x) : 0.5); const v = view.cannons.get(e.id); if (v) v.recoil = 1; break; }
-      case 'bounce': audio.sfx('bounce', nearness(e.s, e.x), e.on === 'mat'); break;
-      case 'hit': audio.sfx('hit'); shake = iRun() ? 0.5 : 0.15; if (e.by === me) message('HIT! +1', 0.7); else if (iRun()) message(`<small>${esc(players[e.by].name)} got you!</small>`, 0.8); break;
-      case 'fall': audio.sfx('boing'); audio.sfx('ooh'); if (e.by === me) message('KNOCK-OFF! +3', 1.1); else if (iRun()) message('SPLAT!<small>back to the checkpoint</small>', 1.3); else if (e.by >= 0) message(`<small>${esc(players[e.by].name)} knocked them off!</small>`, 1.1); break;
+      case 'pull': if (e.id === me) audio.stretch(true); break;
+      case 'unpull': if (e.id === me) audio.stretch(false); break;
+      case 'fire': { const c = B.cannons.find((q) => q.id === e.id); if (e.id === me) audio.stretch(false); audio.sfx('twang', c ? nearness(c.s, c.x) : 0.5); const v = view.cannons.get(e.id); if (v) { v.recoil = 1; kick(v.who.rig, 'fire'); } break; }
+      case 'pop': { const at = W(e.s, e.x, e.y + 0.1); splash(at, players[e.by].color, e.on === 'water' ? 10 : 18, e.on === 'water' ? 3 : 4.5, e.on === 'water' ? 1.6 : 0); audio.sfx(e.on === 'water' ? 'plop' : 'pop', nearness(e.s, e.x)); break; }
+      case 'splash': { splash(W(e.s, e.x, 0.1), '#ffffff', 46, 7, 4); audio.sfx('splash'); break; }
+      case 'hit': splash(W(e.s, e.x, e.y), players[e.by].color, 24, 4.5); audio.sfx('pop', 1); kick(view.runner.rig, 'hit', Math.sign(B.runner.kx) || 1); if (view.cannons.get(e.by)) kick(view.cannons.get(e.by).who.rig, 'cheer'); audio.sfx('hit'); shake = iRun() ? 0.5 : 0.15; if (e.by === me) message('HIT! +1', 0.7); else if (iRun()) message(`<small>${esc(players[e.by].name)} got you!</small>`, 0.8); break;
+      case 'fall': audio.sfx('ooh'); if (e.by === me) message('KNOCK-OFF! +3', 1.1); else if (iRun()) message('SPLAT!<small>back to the checkpoint</small>', 1.3); else if (e.by >= 0) message(`<small>${esc(players[e.by].name)} knocked them off!</small>`, 1.1); break;
       case 'jump': if (iRun()) audio.sfx('jump'); break;
-      case 'hop': if (e.id === me) message('<small>cannon moving up…</small>', 1); audio.sfx('hop', 0.6); break;
+      case 'respawn': kick(view.runner.rig, 'respawn'); break;
+      case 'hop': if (e.id === me) { message('<small>moving up the pool…</small>', 1); audio.stretch(false); } audio.sfx('hop', 0.6); break;
       case 'checkpoint': if (iRun()) message('<small>✔ checkpoint</small>', 0.8); break;
       case 'finish': audio.sfx('horn'); audio.sfx('cheer'); break;
       case 'roundEnd': { if (!e.finished) audio.sfx('horn'); const p = players[e.runner]; message(`${e.finished ? 'MADE IT!' : 'TIME!'}<small>${esc(e.runner === me ? 'You' : p.name)} +${e.pts} points</small>`, B.cfg.END - 0.2); break; }
@@ -290,56 +343,61 @@ function onEvents(ev) {
 
 // ---------- per-frame drawing ----------
 const tmpV = new THREE.Vector3();
-const flightT = (cfg, d) => Math.max(cfg.FLIGHT[0], Math.min(cfg.FLIGHT[1], cfg.FLIGHT[0] + (d - 4) * 0.03)); // same as launch() in shared/bridge.js
 function draw(dt) {
   const cfg = B.cfg, r = B.runner, rv = view.runner;
   // runner
   const falling = r.fall > 0;
   rv.group.position.copy(W(r.s, r.x, r.y));
-  rv.group.rotation.set(falling ? (cfg.FALL_TIME - r.fall) * 5 : 0, 0, falling ? Math.sign(r.x) * -0.8 : 0);
-  animPerson(rv, dt, { speed: falling ? 0 : Math.abs(r.vs), air: r.air || falling, lean: -r.kx * 0.12 - r.steer * 0.12 });
+  animPerson(rv, dt, { speed: falling ? 0 : r.vs, air: r.air, vy: r.vy, steer: r.steer - r.kx * 0.5, falling });
   rv.blob.visible = !r.air && !falling; rv.group.visible = !(r.grace > 0 && Math.floor(r.grace * 10) % 2 === 1);
-  // cannons: follow the platform hop, swing toward the aim, recoil after a shot
+  // slingshots: follow their spot, turn toward the aim, the band and pouch pull back with the pull, the shooter leans back holding it
   for (const c of B.cannons) {
     const v = view.cannons.get(c.id); if (!v) continue;
-    v.group.position.set(c.x, 0.12 + (c.move > 0 ? Math.abs(Math.sin(Math.PI * 3 * (1 - c.move / cfg.MOVE_TIME))) * 0.25 : 0), -c.s);
+    v.group.position.set(c.x, cfg.WALK_Y + (c.move > 0 ? Math.abs(Math.sin(Math.PI * 3 * (1 - c.move / cfg.MOVE_TIME))) * 0.15 : 0), -c.s);
     const m = muzzle(cfg, c), dx = c.aimX - m.x, ds = c.aimS - m.s, yaw = Math.atan2(-dx, ds);
-    v.yaw.rotation.y += (yaw - v.yaw.rotation.y) * Math.min(1, dt * 10);
-    const hd = Math.hypot(dx, ds), T = flightT(cfg, hd); v.pitch.rotation.x = Math.atan2((cfg.DECK + cfg.BALL_R - m.y + 0.5 * cfg.BALL_GRAV * T * T) / T, hd / T); v.recoil = Math.max(0, v.recoil - dt * 4); v.pitch.position.z = v.recoil * 0.35;
-    animPerson(v.who, dt, { speed: 0, idle: true });
+    let dy = yaw - v.yaw.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); v.yaw.rotation.y += dy * Math.min(1, dt * 10);
+    v.recoil = Math.max(0, v.recoil - dt * 6);
+    const pull = c.pulling ? c.pull : 0, wob = v.recoil * Math.sin(v.recoil * 30) * 0.12; // after a shot the band snaps forward and wobbles
+    const pp = POUCH.clone().add(new THREE.Vector3(0, -pull * 0.15, pull * POUCH_BACK - wob));
+    v.tips.forEach((t, i) => stretchBand(v.bands[i], t, pp)); v.pouch.position.copy(pp);
+    v.loaded.visible = c.move <= 0 && (c.pulling || c.reload <= 0); v.loaded.position.copy(pp).add(new THREE.Vector3(0, 0.05, 0.02));
+    v.who.group.position.z = 0.75 + pull * POUCH_BACK * 0.8;
+    animPerson(v.who, dt, { speed: c.move > 0 ? 1.5 : 0, air: false, vy: 0, steer: 0, falling: false });
+    if (c.pulling) { const mm = v.who.m; mm.arms.forEach((a) => { a.rotation.x = -1.35 - pull * 0.2; }); mm.body.rotation.x = 0.12 + pull * 0.15; }
   }
-  // balls and their landing rings
+  // water balloons: wobble in flight (no landing rings: the runner has to judge them)
   const live = new Set();
   for (const b of B.balls) {
     live.add(b.n); let m = ballMeshes.get(b.n);
-    if (!m) { m = new THREE.Mesh(low() ? G.ballLow : G.ball, M.ball); m.castShadow = !low(); scene.add(m); ballMeshes.set(b.n, m); }
-    m.position.copy(W(b.s, b.x, b.y)); m.rotation.x -= dt * b.vs * 3; m.rotation.z -= dt * b.vx * 3;
-    const L = b.hit ? null : landing(cfg, b); let ring = ringMeshes.get(b.n);
-    if (L) {
-      if (!ring) { ring = new THREE.Mesh(G.ring, M.ring); scene.add(ring); ringMeshes.set(b.n, ring); }
-      ring.visible = true; ring.position.copy(W(L.s, L.x, cfg.DECK + 0.03)); const k = Math.max(0.6, Math.min(1.6, 0.6 + L.t)); ring.scale.setScalar(k);
-    } else if (ring) ring.visible = false;
+    if (!m) { m = new THREE.Mesh(low() ? G.balloonLow : G.balloon, balloonMat(players[b.by].color)); m.add(new THREE.Mesh(G.knot, m.material)); m.castShadow = !low(); scene.add(m); ballMeshes.set(b.n, m); }
+    m.position.copy(W(b.s, b.x, b.y)); const j = Math.sin(b.age * 26) * 0.07; m.scale.set(1 + j, 1 - j, 1 + j); m.rotation.z += dt * 2; m.rotation.x += dt * 1.3;
   }
   for (const [n, m] of ballMeshes) if (!live.has(n)) { scene.remove(m); ballMeshes.delete(n); }
-  for (const [n, m] of ringMeshes) if (!live.has(n)) { scene.remove(m); ringMeshes.delete(n); }
-  // my aim ring and the arc preview
-  const myC = B.cannons.find((c) => c.id === me), showAim = !!myC && B.phase !== 'end' && myC.move <= 0;
-  aimRing.visible = showAim; dots.forEach((d) => (d.visible = showAim));
-  if (showAim) {
-    aimRing.position.copy(W(myC.aimS, myC.aimX, cfg.DECK + 0.04)); aimRing.material.opacity = myC.reload > 0 ? 0.4 : 0.95;
-    const m = muzzle(cfg, myC), T = flightT(cfg, Math.hypot(myC.aimS - m.s, myC.aimX - m.x));
-    const vy = (cfg.DECK + cfg.BALL_R - m.y + 0.5 * cfg.BALL_GRAV * T * T) / T;
-    dots.forEach((dd, i) => { const t = (T * (i + 1)) / (dots.length + 1); dd.position.copy(W(m.s + (myC.aimS - m.s) * t / T, m.x + (myC.aimX - m.x) * t / T, m.y + vy * t - 0.5 * cfg.BALL_GRAV * t * t)); });
+  // while I pull: only the first part of the arc (judging the pull is the skill)
+  const myC = B.cannons.find((c) => c.id === me), showArc = !!myC && myC.pulling && B.phase === 'play';
+  dots.forEach((d) => (d.visible = showArc));
+  if (showArc) {
+    const m = muzzle(cfg, myC), ds = myC.aimS - m.s, dx = myC.aimX - m.x, l = Math.hypot(ds, dx) || 1, v = speedFor(cfg, myC.pull), vh = v * Math.cos(cfg.LAUNCH_ANG), vy = v * Math.sin(cfg.LAUNCH_ANG);
+    dots.forEach((dd, i) => { const t = 0.06 + i * 0.065; dd.position.copy(W(m.s + (ds / l) * vh * t, m.x + (dx / l) * vh * t, m.y + vy * t - 0.5 * cfg.BALL_GRAV * t * t)); dd.material.opacity = 0.8 - i * 0.07; });
   }
+  // the pool: water drifts, life rings bob, the finish screen's arrows scroll
+  waterTex.offset.x += dt * 0.012; waterTex.offset.y += dt * 0.02; arrowTex.offset.x -= dt * 0.8;
+  if (world.ringGroup) { const t = performance.now() / 1000; world.rings.forEach(([x, s0, i]) => { const mx = world.mx(x, 0.05 + Math.sin(t * 1.3 + i) * 0.06, -s0, t * 0.1 + i); world.ringGroup.children.forEach((im) => im.setMatrixAt(i, mx)); }); world.ringGroup.children.forEach((im) => (im.instanceMatrix.needsUpdate = true)); }
+  stepSplashes(dt);
   // camera
   let want, look;
   if (iRun()) {
-    const base = falling ? W(r.cp, 0, cfg.DECK) : W(r.s, r.x * 0.5, cfg.DECK);
-    want = base.clone().add(new THREE.Vector3(0, 3.1, 5.4)); look = base.clone().add(new THREE.Vector3(0, 0.6, -7));
+    if (falling) { // watch yourself fall into the pool, from the side
+      const at = W(r.s, r.x, r.y), side = Math.sign(r.x) || 1; want = W(r.s - 3.5, r.x + side * 5.5, Math.max(r.y + 3.5, 3.5)); look = at.clone().add(new THREE.Vector3(0, 0.4, 0)); // out to the side, so the bridge never hides you
+    } else {
+      const base = W(r.s, r.x * 0.5, cfg.DECK);
+      want = base.clone().add(new THREE.Vector3(0, 3.1, 5.4)); look = base.clone().add(new THREE.Vector3(0, 0.6, -7));
+    }
   } else if (myC) {
-    const side = Math.sign(myC.x), cpos = W(myC.s, myC.x, 0);
+    const side = Math.sign(myC.x), cpos = W(myC.s, myC.x, cfg.WALK_Y);
     const target = W(falling ? r.cp : r.s, 0, cfg.DECK), portrait = innerHeight > innerWidth;
-    want = cpos.clone().add(new THREE.Vector3(side * (portrait ? 7 : 5.5), portrait ? 8 : 6.6, 0)).add(tmpV.copy(cpos).sub(target).setY(0).normalize().multiplyScalar(portrait ? 6.5 : 5.5));
+    want = cpos.clone().add(new THREE.Vector3(side * (portrait ? 6 : 4.8), portrait ? 8 : 6.2, 0)).add(tmpV.copy(cpos).sub(target).setY(0).normalize().multiplyScalar(portrait ? 7 : 6.5)); // high and behind: your slingshot sits low, the bridge stays clear
+    want.x = Math.sign(want.x) * Math.min(Math.abs(want.x), 18.5); // stay inside the banner towers
     look = target.clone().lerp(W(myC.aimS, myC.aimX, cfg.DECK), 0.4).add(new THREE.Vector3(0, 0.5, 0));
   }
   if (!camInit) { camPos.copy(want); camLook.copy(look); camInit = true; }
@@ -365,7 +423,8 @@ function hud(force) {
   $('hProg').firstChild.style.width = `${Math.min(100, (B.runner.s / cfg.L) * 100)}%`;
   for (const el of $('hStrip').querySelectorAll('.s')) el.textContent = B.players[+el.dataset.i].score;
   const myC = B.cannons.find((c) => c.id === me), rl = $('hReload');
-  rl.style.display = myC && B.phase === 'play' ? 'block' : 'none'; if (myC) rl.firstChild.style.width = `${Math.round((1 - Math.max(0, myC.reload) / cfg.RELOAD) * 100)}%`;
+  rl.style.display = myC && B.phase === 'play' ? 'block' : 'none';
+  if (myC) { const pulling = myC.pulling; rl.firstChild.style.width = `${Math.round((pulling ? myC.pull : 1 - Math.max(0, myC.reload) / cfg.RELOAD) * 100)}%`; rl.firstChild.style.background = pulling ? `hsl(${40 - myC.pull * 40} 100% 55%)` : '#3fa9ff'; }
   $('hHint').style.opacity = B.phase === 'play' && B.t > 6 ? 0 : 1;
 }
 
@@ -383,6 +442,9 @@ function showResults() {
   $('res').style.display = 'block'; $('hHint').style.display = $('hReload').style.display = 'none'; $('touch').style.display = 'none'; $('quit').style.display = 'none';
 }
 function toMenu() {
+  if (view) { scene.remove(view.runner.group); view.cannons.forEach((c) => scene.remove(c.group)); view = null; }
+  for (const m of ballMeshes.values()) scene.remove(m); ballMeshes.clear(); dots.forEach((d) => (d.visible = false)); pullHeld = false; audio.stretch(false);
+  refreshMenuBuddy();
   state = 'menu'; $('hud').style.display = 'none'; $('res').style.display = 'none'; $('quit').style.display = 'none'; $('touch').style.display = 'none'; $('menu').style.display = 'flex';
   audio.music(true);
 }
@@ -392,13 +454,13 @@ $('quit').onclick = () => toMenu();
 
 // ---------- menu ----------
 function seg(id, opts, key, labels) {
-  const el = $(id), render = () => el.replaceChildren(...opts.map((o, i) => { const b = document.createElement('button'); b.textContent = labels ? labels[i] : o; b.className = String(S[key]) === String(o) ? 'on' : ''; b.onclick = () => { audio.unlock(); audio.sfx('click'); save({ [key]: o }); render(); if (key === 'quality') applyQuality(); }; return b; }));
+  const el = $(id), render = () => el.replaceChildren(...opts.map((o, i) => { const b = document.createElement('button'); b.textContent = labels ? labels[i] : o; b.className = String(S[key]) === String(o) ? 'on' : ''; b.onclick = () => { audio.unlock(); audio.sfx('click'); save({ [key]: o }); render(); if (key === 'quality') applyQuality(); if (key === 'wbHat' || key === 'quality') refreshMenuBuddy(); }; return b; }));
   render();
 }
 function menu() {
   $('mName').value = (() => { try { return JSON.parse(localStorage.getItem('gk-profile') || '{}').name || ''; } catch (e) { return ''; } })();
   $('mName').addEventListener('input', (e) => { try { const p = JSON.parse(localStorage.getItem('gk-profile') || '{}'); p.name = e.target.value.slice(0, 12); localStorage.setItem('gk-profile', JSON.stringify(p)); } catch (err) {} });
-  seg('mRider', CHAR_NAMES.map((_, i) => String(i)), 'char', CHAR_NAMES);
+  seg('mRider', HAT_NAMES.map((_, i) => String(i)), 'wbHat', HAT_NAMES);
   seg('mBots', [1, 2, 3, 4, 5], 'wbBots'); seg('mDiff', ['easy', 'normal', 'hard'], 'wbDiff', ['Easy', 'Normal', 'Hard']);
   seg('mLen', ['short', 'long'], 'wbLen', ['Short 60 m', 'Long 100 m']); seg('mQual', ['low', 'high'], 'quality', ['Low (phones)', 'High']);
   $('mPlay').onclick = () => { audio.unlock(); startMatch(); };
@@ -406,17 +468,32 @@ function menu() {
 }
 
 // a menu backdrop: the empty bridge from the side
-function menuCamera(t) { const L = 60, D = 6; camera.position.set(-16 + Math.sin(t * 0.05) * 3, D + 5, -L * 0.15); camera.lookAt(0, D, -L * 0.55); }
+// the menu shows your own buddy on the start pad, wearing the hat you pick
+let menuBuddy = null, menuHop = 2;
+function refreshMenuBuddy() {
+  if (menuBuddy) scene.remove(menuBuddy.group);
+  S = readS(); setupPlayers(); menuBuddy = makePerson(players[0].char, players[0].color);
+  menuBuddy.group.position.set(0, 6, 2.4); scene.add(menuBuddy.group); kick(menuBuddy.rig, 'cheer');
+}
+function menuCamera(t, dt) {
+  const narrow = innerWidth < 700;
+  camera.position.set(narrow ? 0 : -1.25 + Math.sin(t * 0.3) * 0.15, 7.45, narrow ? -1.6 : -1.4); camera.lookAt(narrow ? 0 : -1.0, narrow ? 6.5 : 6.75, 2.4);
+  if (menuBuddy) {
+    menuBuddy.group.rotation.y = -0.35 + Math.sin(t * 0.6) * 0.3; // face the camera (buddies face -z), sway a little
+    if ((menuHop -= dt) <= 0) { kick(menuBuddy.rig, Math.random() < 0.5 ? 'cheer' : 'jump'); menuHop = 2.5 + Math.random() * 2; }
+    animPerson(menuBuddy, dt, { speed: 0, air: false, vy: 0, steer: 0, falling: false });
+  }
+}
 
 // ---------- main loop ----------
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - last) / 1000 || 0); last = now;
-  if (state === 'menu') { menuCamera(now / 1000); renderer.render(scene, camera); return; }
+  if (state === 'menu') { menuCamera(now / 1000, dt); renderer.render(scene, camera); return; }
   if (state === 'play' && B) {
     acc += dt;
     while (acc >= H) {
-      const inputs = new Map(), inp = myInput(); if (inp) inputs.set(me, inp); fireReq = false;
+      const inputs = new Map(), inp = myInput(); if (inp) inputs.set(me, inp);
       onEvents(stepBridge(B, H, inputs)); acc -= H; if (state !== 'play') break;
     }
   }
@@ -428,8 +505,8 @@ function frame(now) {
 // ---------- boot ----------
 (async () => {
   applyQuality(); menu();
-  await loadModels().catch(() => false);
-  buildWorld(createBridge({ players: [{}, {}], seed: 1 }).cfg);
+  try { await loadBridgeModels(); } catch (e) { $('load').textContent = 'Could not load the models. Check your connection and refresh.'; return; }
+  buildWorld(createBridge({ players: [{}, {}], seed: 1 }).cfg); refreshMenuBuddy();
   globalThis.__bbbInfo = () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles });
   $('load').style.display = 'none'; last = performance.now(); requestAnimationFrame(frame);
 })();

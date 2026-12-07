@@ -1,7 +1,9 @@
-// Bridge Basket Blast: one runner crosses a narrow girder bridge; everyone else fires basketballs from cannons beside it.
+// Bridge Basket Blast: one runner crosses a narrow girder bridge over a pool; everyone else fires water balloons from slingshots
+// on the pool walkway (hold to pull the band: the harder the pull, the farther it flies; let go to fire).
 // Pure simulation (no drawing), deterministic from a seed, so a server can run it later for online rooms.
 // Coordinates: s = metres along the bridge from the start (finish at s = L), x = metres sideways (0 = centre line,
-// + = the runner's right), y = metres up (the mat top is 0, the bridge deck is at DECK). The client maps s to world -z.
+// + = the runner's right), y = metres up (the pool water is 0, the bridge deck is at DECK). The client maps s to world -z.
+// (Internally the shooters are still called "cannons"; the sim is the same for any launcher.)
 import { makeRng } from './core.js';
 
 export const BRIDGE = {
@@ -11,14 +13,15 @@ export const BRIDGE = {
   JUMP_V: 4.4, GRAV: 14,                        // jump take-off speed and gravity (runner and balls)
   R_RAD: 0.32, R_LOW: 0.25, R_HIGH: 1.05,       // the runner is a capsule: radius, bottom and top of its spine above the feet
   EDGE: 0.08,                                   // you fall once your middle is this far past the edge
-  FALL_TIME: 1.5, GRACE: 1.0,                   // time on the mat before restarting at the checkpoint; balls pass through you for a moment after
-  BALL_R: 0.3, RELOAD: 1.2, FLIGHT: [0.8, 1.2], BALL_GRAV: 20, // ball radius, reload, flight time (short to long shots), balls fall faster than people (snappier lobs)
-  BOUNCE: 0.62, BOUNCE_KEEP: 0.85, SKID: 0.08, BOUNCES: 2, BALL_LIFE: 4,
+  FALL_TIME: 1.6, GRACE: 1.0,                   // time in the pool before restarting at the checkpoint; balloons pass through you for a moment after
+  BALL_R: 0.24, BALL_GRAV: 20, BALL_LIFE: 4,    // water balloon: 80% of the old basketball (0.3); falls a bit faster than people; it bursts on anything it touches
+  PULL_TIME: 1.0, PULL_MIN: 0.08, RELOAD: 0.9,  // slingshot: seconds to pull the band all the way, the least pull that fires, time to load the next balloon
+  V_MIN: 12, V_MAX: 28, LAUNCH_ANG: 0.9,        // launch speed at no pull and full pull (m/s), fixed launch angle (rad, ~52 deg): the pull sets the distance
   SHOVE: 3.0, SHOVE_DECAY: 4, STAGGER: 0.35,    // a hit: sideways speed added (dies away at SHOVE_DECAY per second), forward run stalls for STAGGER s
   KO_CREDIT: 3,                                 // a fall within this many seconds of a hit counts as that gunner's knock-off
-  PLAT_FIRST: 8, PLAT_GAP: 7, PLAT_X: 8.5, MUZZLE_Y: 1.5, // cannon spots on the ground: first one, spacing along the bridge, distance out to the side, muzzle height
-  MAT_Y: 0.5, MAT_HALF: 6,                      // crash mat: top height and half width (the cannons stand on the ground just outside it)
-  MOVE_TIME: 1.5, RANGE: 16,                    // leapfrog hop time; furthest a cannon can aim (along the bridge, from its platform)
+  PLAT_FIRST: 8, PLAT_GAP: 7, PLAT_X: 13, WALK_Y: 1.0, MUZZLE_Y: 2.5, // slingshot spots on the pool walkway: first one, spacing, distance out to the side, walkway height, pouch height
+  POOL_HALF: 11,                                // the pool: water (y = 0) between x = -11 and 11; the walkway (WALK_Y) beyond
+  MOVE_TIME: 1.5, RANGE: 25,                    // leapfrog move time; furthest a shooter can aim along the bridge from its spot
   INTRO: 2, COUNTDOWN: 3, END: 3,               // seconds: "X is running!", 3-2-1, round result
   PTS_FINISH: 10, PTS_HIT: 1, PTS_KO: 3,
 };
@@ -34,7 +37,7 @@ export const wantSpeed = (S, fwd, run) => (fwd > 0 ? fwd * (run ? S.RUN_V : S.WA
 // where cannon platform k stands: alternating left (-) and right (+)
 export const platform = (S, k) => ({ s: S.PLAT_FIRST + k * S.PLAT_GAP, x: (k % 2 ? 1 : -1) * S.PLAT_X });
 export const platformCount = (S) => Math.floor((S.L + 6 - S.PLAT_FIRST) / S.PLAT_GAP) + 1; // the last ones stand past the finish gate
-export const muzzle = (S, c) => ({ s: c.s, x: c.x - Math.sign(c.x) * 0.9, y: S.MUZZLE_Y });
+export const muzzle = (S, c) => ({ s: c.s, x: c.x - Math.sign(c.x) * 0.5, y: S.MUZZLE_Y });
 
 // players: [{ isBot }] in seat order. Runner order is a seeded shuffle; everyone runs once.
 export function createBridge({ players = [{ isBot: false }, { isBot: true }, { isBot: true }], seed = 1, options = {} } = {}) {
@@ -52,23 +55,29 @@ export function startRound(B) {
   B.runner = { id: rid, s: 0, x: 0, y: S.DECK, vs: 0, vy: 0, kx: 0, air: false, stagger: 0, fall: 0, grace: 0, falls: 0, hits: 0, best: 0, cp: 0, lastBy: -1, lastHitT: -99, jumpHeld: false, fwd: 0, run: false, done: false, finishT: 0, steer: 0, think: 0, plan: null };
   B.cannons = B.players.filter((p) => p.id !== rid).map((p, k) => {
     const pl = platform(S, k);
-    return { id: p.id, k, s: pl.s, x: pl.x, from: null, move: 0, reload: 0.4 + k * 0.15, aimS: Math.max(0, pl.s - 6), aimX: 0, think: 0, err: [0, 0] };
+    return { id: p.id, k, s: pl.s, x: pl.x, from: null, move: 0, reload: 0.4 + k * 0.15, aimS: Math.max(0, pl.s - 6), aimX: 0, think: 0, err: [0, 0], pull: 0, pulling: false, want: 0 };
   });
 }
 
-// ---------- balls ----------
-// Launch from the muzzle so the ball lands on (ts, tx) on the deck after a flight time that grows with distance.
-export function launch(B, c, ts, tx) {
-  const S = B.cfg, m = muzzle(S, c);
-  ts = clamp(ts, c.s - S.RANGE, c.s + S.RANGE); tx = clamp(tx, -S.W / 2 - 1, S.W / 2 + 1);
-  const d = Math.hypot(ts - m.s, tx - m.x), T = clamp(S.FLIGHT[0] + (d - 4) * 0.03, S.FLIGHT[0], S.FLIGHT[1]);
-  const dy = S.DECK + S.BALL_R - m.y;
-  const ball = { n: B.nextBall++, by: c.id, s: m.s, x: m.x, y: m.y, vs: (ts - m.s) / T, vx: (tx - m.x) / T, vy: (dy + 0.5 * S.BALL_GRAV * T * T) / T, ls: ts, lx: tx, lt: T, bounces: 0, age: 0, hit: false, dead: false };
+// ---------- water balloons ----------
+export const speedFor = (S, power) => S.V_MIN + clamp(power, 0, 1) * (S.V_MAX - S.V_MIN);
+// Fire along the aim direction (flat), at the fixed launch angle, with a speed set by how far the band was pulled.
+export function launchSling(B, c, power) {
+  const S = B.cfg, m = muzzle(S, c), ds = c.aimS - m.s, dx = c.aimX - m.x, l = Math.hypot(ds, dx) || 1;
+  const v = speedFor(S, power), vh = v * Math.cos(S.LAUNCH_ANG);
+  const ball = { n: B.nextBall++, by: c.id, s: m.s, x: m.x, y: m.y, vs: (ds / l) * vh, vx: (dx / l) * vh, vy: v * Math.sin(S.LAUNCH_ANG), power, age: 0, hit: false, dead: false };
   B.balls.push(ball); return ball;
 }
-// Where a ball will next touch the deck (for the warning ring), or null if it will miss the bridge.
+// The pull (0..1) that lands a balloon on the deck at distance d (flat metres from the pouch), or null if out of reach.
+export function powerFor(S, d) {
+  const dy = S.DECK + S.BALL_R - S.MUZZLE_Y, t = Math.tan(S.LAUNCH_ANG), c = Math.cos(S.LAUNCH_ANG), den = 2 * c * c * (d * t - dy);
+  if (den <= 0) return null;
+  const v = Math.sqrt(S.BALL_GRAV * d * d / den), p = (v - S.V_MIN) / (S.V_MAX - S.V_MIN);
+  return p < 0 || p > 1 ? null : p;
+}
+export const flightTime = (S, d, power) => d / (speedFor(S, power) * Math.cos(S.LAUNCH_ANG));
+// Where a balloon will come down onto the deck height, or null if it misses the bridge (used by bots and tests; no warning ring is shown).
 export function landing(S, b) {
-  if (b.bounces >= S.BOUNCES) return null;
   const y0 = b.y - (S.DECK + S.BALL_R), disc = b.vy * b.vy + 2 * S.BALL_GRAV * y0; if (disc < 0) return null;
   const t = (b.vy + Math.sqrt(disc)) / S.BALL_GRAV, s = b.s + b.vs * t, x = b.x + b.vx * t;
   if (Math.abs(x) > S.W / 2 + 0.05 || s < -1 || s > S.L + 2) return null;
@@ -78,14 +87,9 @@ function stepBall(B, b, dt, ev) {
   const S = B.cfg; b.age += dt;
   b.vy -= S.BALL_GRAV * dt; b.s += b.vs * dt; b.x += b.vx * dt; b.y += b.vy * dt;
   const onDeck = Math.abs(b.x) <= S.W / 2 + 0.05 && b.s >= -1 && b.s <= S.L + 2;
-  if (onDeck && b.bounces < S.BOUNCES && b.vy < 0 && b.y <= S.DECK + S.BALL_R && b.y > S.DECK - 0.4) {
-    b.y = S.DECK + S.BALL_R; b.vy = -b.vy * S.BOUNCE; b.vs *= S.BOUNCE_KEEP; b.vx *= S.SKID; b.bounces++; // most sideways speed is lost on the deck, so a ball bounces on down the bridge
-    ev.push({ type: 'bounce', n: b.n, s: b.s, x: b.x, y: b.y, on: 'deck' });
-  }
-  const floor = (Math.abs(b.x) < S.MAT_HALF ? S.MAT_Y : 0) + S.BALL_R;
-  if (b.y <= floor && b.vy < 0) { // the crash mat or the ground: one soft bounce, then it is gone
-    b.y = floor; b.vy = -b.vy * 0.35; if (Math.abs(b.vy) < 1.5) b.dead = true; else ev.push({ type: 'bounce', n: b.n, s: b.s, x: b.x, y: b.y, on: 'mat' });
-  }
+  if (onDeck && b.vy < 0 && b.y <= S.DECK + S.BALL_R && b.y > S.DECK - 0.4) { b.dead = true; ev.push({ type: 'pop', n: b.n, by: b.by, s: b.s, x: b.x, y: S.DECK, on: 'deck' }); return; }
+  const water = Math.abs(b.x) < S.POOL_HALF, floor = (water ? 0 : S.WALK_Y) + S.BALL_R * 0.5;
+  if (b.y <= floor && b.vy < 0) { b.dead = true; ev.push({ type: 'pop', n: b.n, by: b.by, s: b.s, x: b.x, y: floor - S.BALL_R * 0.5, on: water ? 'water' : 'ground' }); return; }
   if (b.age > S.BALL_LIFE) b.dead = true;
 }
 // distance from the ball centre to the runner's spine
@@ -99,12 +103,15 @@ function runnerCanBeHit(r) { return r.fall <= 0 && !r.done && r.grace <= 0; }
 function moveRunner(B, r, inp, dt, ev) {
   const S = B.cfg;
   if (r.done) return;
-  if (r.fall > 0) { // tumbling onto the mat, then back at the checkpoint
+  if (r.fall > 0) { // tumbling into the pool (splash, sink, bob up), then back at the checkpoint
     r.vy -= S.GRAV * dt; r.y += r.vy * dt; r.x += r.kx * dt; r.s += r.vs * 0.3 * dt;
-    if (r.y < S.MAT_Y) { r.y = S.MAT_Y; r.vy = Math.abs(r.vy) > 2 ? -r.vy * 0.45 : 0; r.kx *= 0.5; }
+    if (r.y < 0) {
+      if (!r.wet) { r.wet = true; ev.push({ type: 'splash', s: r.s, x: r.x, v: Math.abs(r.vy) }); }
+      r.vy += (-r.y * 30 + S.GRAV) * dt; r.vy *= Math.exp(-5 * dt); r.kx *= Math.exp(-5 * dt); r.vs *= Math.exp(-5 * dt); // water: drag and float
+    }
     r.fall -= dt;
     if (r.fall <= 0) {
-      r.fall = 0; r.s = r.cp; r.x = 0; r.y = S.DECK; r.vs = 0; r.vy = 0; r.kx = 0; r.air = false; r.stagger = 0; r.grace = S.GRACE;
+      r.fall = 0; r.s = r.cp; r.x = 0; r.y = S.DECK; r.vs = 0; r.vy = 0; r.kx = 0; r.air = false; r.stagger = 0; r.grace = S.GRACE; r.wet = false;
       ev.push({ type: 'respawn', s: r.s });
     }
     return;
@@ -134,19 +141,27 @@ function moveRunner(B, r, inp, dt, ev) {
 }
 
 // ---------- bots ----------
-// Bot gunner: lead the runner (where will it be when the ball lands?), with aim error that shrinks with skill.
+// Bot shooter: pick where the runner will be when the balloon arrives, work out the pull for that distance,
+// pull the band to that point (with an error that shrinks with skill), then let go.
 function botGunner(B, c) {
   const S = B.cfg, r = B.runner, p = B.players[c.id], sk = S.BOT_SKILL * p.skill;
-  if (c.move > 0 || r.fall > 0 || r.done || B.phase !== 'play') return null;
-  if (c.reload > 0) { c.think = 0; return { aim: [c.aimS, c.aimX] }; }
-  if (c.think === 0) { c.think = 0.15 + B.rng() * (1.1 - 0.8 * sk); c.err = [(B.rng() - 0.5) * 2, (B.rng() - 0.5) * 2]; return { aim: [c.aimS, c.aimX] }; }
-  c.think -= 1 / 120;
-  const m = muzzle(S, c), guessT = clamp(S.FLIGHT[0] + (Math.hypot(r.s + 2 - m.s, r.x - m.x) - 4) * 0.03, S.FLIGHT[0], S.FLIGHT[1]);
-  const lead = r.vs * (0.6 + 0.4 * sk);
-  const ts = r.s + lead * guessT + c.err[0] * (0.4 + 2.6 * (1 - sk)), tx = r.x + r.steer * S.STRAFE * guessT * 0.5 * sk + c.err[1] * (0.15 + 0.7 * (1 - sk));
-  if (Math.abs(ts - c.s) > S.RANGE) return { aim: [clamp(ts, c.s - S.RANGE, c.s + S.RANGE), tx] };
-  if (c.think > 0) return { aim: [ts, tx] };
-  c.think = 0; return { aim: [ts, tx], fire: true };
+  if (c.move > 0 || r.fall > 0 || r.done || B.phase !== 'play') return { aim: [c.aimS, c.aimX] };
+  if (c.reload > 0 && !c.pulling) { c.think = 0; return { aim: [c.aimS, c.aimX] }; }
+  if (!c.pulling) {
+    if (c.think === 0) { c.think = 0.2 + B.rng() * (1.2 - 0.8 * sk); c.err = [(B.rng() - 0.5) * 2, (B.rng() - 0.5) * 2]; }
+    c.think -= 1 / 120; if (c.think > 0) return { aim: [c.aimS, c.aimX] };
+  }
+  const m = muzzle(S, c); let ts = r.s + 1, tx = r.x, pw = 0.5;
+  for (let i = 0; i < 3; i++) { // lead: where will the runner be after the flight?
+    const d = Math.hypot(ts - m.s, tx - m.x); pw = powerFor(S, d) ?? 1;
+    const T = flightTime(S, d, pw), restPull = c.pulling ? Math.max(0, pw - c.pull) * S.PULL_TIME : pw * S.PULL_TIME;
+    ts = r.s + r.vs * (T + restPull) * (0.55 + 0.45 * sk); tx = r.x + r.steer * S.STRAFE * T * 0.4 * sk;
+  }
+  if (Math.abs(ts - c.s) > S.RANGE) { c.think = 0.3; return { aim: [clamp(ts, c.s - S.RANGE, c.s + S.RANGE), 0] }; } // out of reach: wait
+  const want = clamp(pw + c.err[0] * (0.025 + 0.11 * (1 - sk)), S.PULL_MIN, 1), aimX = tx + c.err[1] * (0.1 + 0.6 * (1 - sk));
+  const pull = !c.pulling || c.pull < want;
+  if (!pull) c.think = 0;
+  return { aim: [ts, aimX], pull };
 }
 // Bot runner: try a handful of moves for the next second against where every ball will go; pick the safest that still makes progress.
 const PLANS = [];
@@ -155,7 +170,12 @@ function botRunner(B, r) {
   const S = B.cfg, sk = S.BOT_SKILL * B.players[r.id].skill;
   if (r.think > 0 && r.plan) { r.think -= 1 / 120; const p = r.plan; return { steer: p.steer, fwd: p.fwd, run: p.run, jump: p.jump }; }
   r.think = 0.12 + 0.18 * (1 - sk); // how often the bot re-thinks: about a human reaction time
-  const balls = B.balls.filter((b) => !b.dead && !b.hit).map((b) => ({ ...b }));
+  // like a person with no landing rings: notice a balloon only after a moment, and misjudge where it comes down (a steady guess per balloon)
+  const miss = 0.5 + 1.0 * (1 - sk), react = 0.3 + 0.2 * (1 - sk);
+  const balls = B.balls.filter((b) => !b.dead && !b.hit && b.age > react).map((b) => {
+    const h = Math.sin(b.n * 12.9898 + r.id * 78.233) * 43758.5453, u = (h - Math.floor(h)) * 2 - 1, w = ((h * 7.13) - Math.floor(h * 7.13)) * 2 - 1;
+    const T = Math.max(0.3, 2 * b.vy / S.BALL_GRAV); return { ...b, vs: b.vs + (u * miss) / T, vx: b.vx + (w * miss * 0.6) / T };
+  });
   let best = null, bestCost = Infinity, safeWalk = null, safeCost = Infinity; const dt = 1 / 30, steps = 30;
   for (const p of PLANS) {
     let hurt = false;
@@ -217,14 +237,23 @@ export function stepBridge(B, dt, inputs = new Map()) {
     }
     if (B.phase === 'play' && r.fall <= 0 && r.s > c.s + 1.5) {
       const ahead = Math.max(...B.cannons.map((o) => o.k)) + 1;
-      if (ahead < n) { c.from = { s: c.s, x: c.x }; c.k = ahead; c.move = S.MOVE_TIME; ev.push({ type: 'hop', id: c.id, k: ahead }); continue; }
+      if (ahead < n) { c.from = { s: c.s, x: c.x }; c.k = ahead; c.move = S.MOVE_TIME; c.pulling = false; c.pull = 0; ev.push({ type: 'hop', id: c.id, k: ahead }); continue; }
     }
     if (c.reload > 0) c.reload -= dt;
     let inp = inputs.get(c.id);
     if (B.players[c.id].isBot) inp = botGunner(B, c);
-    if (!inp) continue;
-    if (inp.aim) { c.aimS = clamp(+inp.aim[0] || 0, c.s - S.RANGE, c.s + S.RANGE); c.aimX = clamp(+inp.aim[1] || 0, -S.W / 2 - 1, S.W / 2 + 1); }
-    if (inp.fire && c.reload <= 0 && B.phase === 'play') { const b = launch(B, c, c.aimS, c.aimX); c.reload = S.RELOAD; ev.push({ type: 'fire', id: c.id, n: b.n }); }
+    if (!inp) inp = {};
+    if (inp.aim) { c.aimS = clamp(+inp.aim[0] || 0, c.s - S.RANGE, c.s + S.RANGE); c.aimX = clamp(+inp.aim[1] || 0, -S.W / 2 - 3, S.W / 2 + 3); }
+    // the slingshot: hold to pull the band back, let go to fire
+    if (inp.pull && B.phase === 'play' && (c.pulling || c.reload <= 0)) {
+      if (!c.pulling) { c.pulling = true; c.pull = 0; ev.push({ type: 'pull', id: c.id }); }
+      c.pull = Math.min(1, c.pull + dt / S.PULL_TIME);
+    } else if (c.pulling) {
+      c.pulling = false;
+      if (c.pull >= S.PULL_MIN && B.phase === 'play') { const b = launchSling(B, c, c.pull); c.reload = S.RELOAD; ev.push({ type: 'fire', id: c.id, n: b.n, power: c.pull }); }
+      else ev.push({ type: 'unpull', id: c.id });
+      c.pull = 0;
+    }
   }
   // balls, then the runner, then ball-vs-runner
   for (const b of B.balls) stepBall(B, b, dt, ev);
@@ -237,9 +266,8 @@ export function stepBridge(B, dt, inputs = new Map()) {
       const g = B.players[b.by]; g.hits++; g.score += S.PTS_HIT;
       const side = Math.abs(b.vx) > 0.4 ? Math.sign(b.vx) : (r.x - b.x) !== 0 ? Math.sign(r.x - b.x) : (B.rng() < 0.5 ? -1 : 1);
       r.kx += side * S.SHOVE * (r.air ? 1.25 : 1);
-      // the ball bounces back off the runner
-      const ns = b.s - r.s, nx = b.x - r.x, nl = Math.hypot(ns, nx) || 1; b.vs = (ns / nl) * 3; b.vx = (nx / nl) * 3; b.vy = Math.abs(b.vy) * 0.4 + 2;
-      ev.push({ type: 'hit', by: b.by, n: b.n, s: r.s, x: r.x, y: r.y });
+      b.dead = true; // the balloon bursts on the runner
+      ev.push({ type: 'hit', by: b.by, n: b.n, s: b.s, x: b.x, y: b.y });
     }
     if (r.done || B.t >= S.TIME) endRound(B, ev);
   }

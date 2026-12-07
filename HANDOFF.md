@@ -1,9 +1,9 @@
-# Chaos Club (Gravity Kart repo) — handoff (as of v1.35.0, 7 Dec 2026)
+# Chaos Club (Gravity Kart repo) — handoff (as of v1.37.0, 7 Dec 2026)
 
 Paste this whole file into a new Claude chat to continue. It is written to be enough on its own.
 
 ## 0. Read first: what is on GitHub
-- **origin/main should be: v1.31.0 → v1.34.0 (Bridge Basket Blast) → v1.34.1 → v1.35.0.** v1.35.0 rebuilds the never-pushed v1.32 + v1.33 (Chaos Club home page, per-screen sound, anthem) on top of v1.34, and links the home card to Bridge Basket Blast. If `git log` doesn't show v1.35.0, it hasn't been pushed yet.
+- **origin/main should be: v1.31.0 → v1.34.0 (Bridge Basket Blast) → v1.35.0 → v1.34.1 → v1.36.0 (Blob Buddies) + v1.37.0 (pool, slingshots, water balloons), delivered together in one zip.** (v1.34.1 was pushed after v1.35.0.) v1.35.0 rebuilds the never-pushed v1.32 + v1.33 (Chaos Club home page, per-screen sound, anthem) on top of v1.34, and links the home card to Bridge Basket Blast. If `git log` doesn't show v1.35.0, it hasn't been pushed yet.
 - Yash also keeps a backup copy in `C:\YASH VEDAK\Game development\Wall Crossing\` (not a repo; push only from the repo folder).
 
 ## 1. What it is
@@ -46,6 +46,8 @@ art/gravity-kart-models.blend  Blender source
 Coordinates: game y up, kart faces -z. Bridge sim uses s (along the bridge) → world -z, x → x (runner's right), y up; deck at y = 6, ground at 0, crash mat top at 0.5 (half width 6), cannons on the ground at x = ±8.5.
 
 ## 4. What exists (by version, newest first)
+- **v1.37.0** Bridge Basket Blast: **pool arena** (water, tiled floor, piers on hazard-striped footings, life rings, walkway with yellow railing, banner towers, tents, flags, trees, mountains, day sky, finish arrow screen) and **slingshots + water balloons** instead of cannons: hold to pull the band (PULL_TIME 1 s, power = distance, fixed 52° launch), let go to fire; balloons (r 0.24) burst on contact with splashes. Shooters 13 m out on the walkway; the runner sees no landing rings; the shooter sees only the first part of the arc. Falls splash into the pool. See changelog-v1.37.md.
+- **v1.36.0** Bridge Basket Blast: **Blob Buddies** (original characters modelled in Blender: gumdrop body, googly eyes, 8 hats picked in the menu as "Hat") and a Blender-built scene (girder bridge segments, puffy crash-mat tiles, wheeled cannons with a colour band, finish gate, floodlight towers, pads). Looks-only spring physics in `client/buddy-physics.js` (run/jump/land/hit/tumble/respawn/idle); `client/bridge-models.js` bakes each part into one vertex-coloured mesh and instances repeated props. Blender scripts in `art/bbb_*.py` rebuild `client/public/models/buddy.glb` (260 KB) and `bbb-props.glb` (146 KB). See changelog-v1.36.md.
 - **v1.35.0** v1.32 + v1.33 rebuilt on top of v1.34: Chaos Club home page, per-screen sound, Chaos Club anthem. Home card renamed **Bridge Basket Blast** ("New!" ribbon, 1–6 players) and opens `/bridge`; How to Play explains it.
 - **v1.34.1** Runner moves only on input: W run, Shift+W walk, S back, A/D dodge, Space jump (one jump per press); phone move stick (small push walk, full push run) + JUMP. Speeds run 3.4 / walk 1.6 / back 1.2. Cannons on the ground (yellow pads), lob up with ball gravity 20; higher gunner camera. Bot runners jump ~7 times a minute.
 - **v1.34.0 Bridge Basket Blast** (solo vs bots, own page). 60 m bridge / 45 s (Long: 100 m / 70 s), checkpoints every 20 m, strafe 2.4, jump. Basketballs only, 1.2 s reload, flight 0.8–1.2 s, up to 2 deck bounces, orange landing rings. Shove 3.0. Fall = crash-mat bounce, back to checkpoint after 1.5 s, 1 s grace. Leapfrog cannons. Points: finish 10 + seconds left / else 1 per 10% crossed; hit 1, knock-off 3. Menu settings `wbBots`, `wbDiff`, `wbLen`.

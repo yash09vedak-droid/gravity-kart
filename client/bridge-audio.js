@@ -45,7 +45,23 @@ export function createBridgeAudio({ music = 60, sfx = 100 } = {}) {
     jump(t) { tone(t, 300, 620, 0.12, 'triangle', 0.22); },
     hop(t, near = 1) { hiss(t, 'bandpass', 600, 1.5, 0.25 * near, 0.4, fx, 0.05, 1500); },
     click(t) { tone(t, 1200, 900, 0.04, 'square', 0.08); },
+    twang(t, near = 1) { const l = 0.3 + 0.7 * near; const o = tone(t, 200, 95, 0.35, 'triangle', 0.7 * l); tone(t, 400, 190, 0.18, 'sawtooth', 0.12 * l); hiss(t, 'bandpass', 1200, 2, 0.25 * l, 0.12); },
+    pop(t, near = 1) { const l = 0.3 + 0.7 * near; hiss(t, 'highpass', 2500, 0.7, 0.6 * l, 0.09, fx, 0.001); tone(t, 260, 80, 0.12, 'sine', 0.5 * l); hiss(t + 0.03, 'bandpass', 900, 1.2, 0.35 * l, 0.35, fx, 0.01, 400); },
+    plop(t, near = 1) { const l = 0.25 + 0.75 * near; const o = tone(t, 500, 900, 0.12, 'sine', 0.4 * l); hiss(t, 'lowpass', 1400, 0.8, 0.3 * l, 0.25); },
+    splash(t) { hiss(t, 'lowpass', 2500, 0.6, 0.9, 1.0, fx, 0.01, 500); hiss(t, 'bandpass', 4000, 1, 0.35, 0.6, fx, 0.02); tone(t, 120, 50, 0.3, 'sine', 0.6); for (let i = 0; i < 8; i++) tone(t + 0.15 + Math.random() * 0.6, 700 + Math.random() * 900, 1400, 0.06, 'sine', 0.08); },
   };
+  let str = null; // the band creak while pulling
+  function stretch(on) {
+    if (!C || vol.sfx <= 0) return;
+    if (on && !str) {
+      const t = C.currentTime, o = C.createOscillator(), g = C.createGain(), lfo = C.createOscillator(), lg = C.createGain(), f = C.createBiquadFilter();
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(70, t); o.frequency.linearRampToValueAtTime(150, t + 1.0);
+      lfo.frequency.value = 23; lg.gain.value = 12; lfo.connect(lg); lg.connect(o.frequency);
+      f.type = 'bandpass'; f.frequency.setValueAtTime(600, t); f.frequency.linearRampToValueAtTime(1400, t + 1.0); f.Q.value = 3;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.18, t + 0.08);
+      o.connect(f); f.connect(g); g.connect(fx); o.start(t); lfo.start(t); str = { o, lfo, g };
+    } else if (!on && str) { const t = C.currentTime; str.g.gain.setTargetAtTime(0, t, 0.03); str.o.stop(t + 0.2); str.lfo.stop(t + 0.2); str = null; }
+  }
   function sfxPlay(name, ...a) { if (!C || vol.sfx <= 0) return; try { SFX[name]?.(C.currentTime + 0.005, ...a); } catch (e) {} }
 
   // ---------- menu music: 8-bar loop ----------
@@ -76,5 +92,5 @@ export function createBridgeAudio({ music = 60, sfx = 100 } = {}) {
     if (on && !playing) { playing = true; clearInterval(timer); step = 0; nextT = C.currentTime + 0.08; tick(); timer = setInterval(tick, 40); mus.gain.setTargetAtTime(0.55 * vol.music / 100, C.currentTime, 0.2); }
     if (!on && playing) { playing = false; mus.gain.setTargetAtTime(0, C.currentTime, 0.12); const tm = timer; setTimeout(() => { if (!playing) clearInterval(tm); }, 500); }
   }
-  return { unlock, sfx: sfxPlay, music: musicOn, get ready() { return !!C; } };
+  return { unlock, sfx: sfxPlay, music: musicOn, stretch, get ready() { return !!C; } };
 }

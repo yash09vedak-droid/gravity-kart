@@ -1,0 +1,112 @@
+// Bridge Basket Blast models from Blender (art/bbb_buddy.py, art/bbb_props.py):
+//   models/buddy.glb      the Blob Buddy (one body, 8 hats)
+//   models/bbb-props.glb  BridgeSeg, FinishGate, Tower, PoolEdge, Slingshot, LifeRing, Tent, BannerTower, Tree, Pine, Flag
+// To keep phones fast, each moving part is baked into ONE mesh with vertex colours (one draw call per part),
+// and props that repeat (bridge segments, pool walkway, trees, tents, towers) are drawn as instanced meshes.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+export const HAT_NAMES = ['Cap', 'Beanie', 'Crown', 'Propeller', 'Bunny', 'Chef', 'Viking', 'Headphones'];
+let buddySrc = null, props = null;
+
+export async function loadBridgeModels(base = '/models/') {
+  const L = new GLTFLoader();
+  const [b, p] = await Promise.all([L.loadAsync(base + 'buddy.glb'), L.loadAsync(base + 'bbb-props.glb')]);
+  buddySrc = b.scene.getObjectByName('Buddy'); props = p.scene;
+  buddySrc.updateMatrixWorld(true); props.updateMatrixWorld(true);
+  return true;
+}
+export const bridgeModelsReady = () => !!(buddySrc && props);
+
+// ---------- baking ----------
+const tmpC = new THREE.Color();
+// Merge every mesh under `node` (stopping at child pivots listed in `stop`) into one geometry in node space,
+// colouring vertices by material. `paint` replaces the colour of materials named in `recolor`.
+function bake(node, stop, recolor = {}) {
+  const inv = new THREE.Matrix4().copy(node.matrixWorld).invert(), solid = [], glow = [];
+  const visit = (o) => {
+    if (o !== node && stop.has(o)) return;
+    if (!o.visible) return; // hidden hats are left out
+    if (o.isMesh && o.visible) {
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      const g0 = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', g0.getAttribute('position')); if (g0.getAttribute('normal')) g.setAttribute('normal', g0.getAttribute('normal')); else g.computeVertexNormals();
+      g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+      const m = mats[0], col = recolor[m.name] ? tmpC.set(recolor[m.name]) : tmpC.copy(m.color), n = g.getAttribute('position').count;
+      const ca = new Float32Array(n * 3); for (let i = 0; i < n; i++) { ca[i * 3] = col.r; ca[i * 3 + 1] = col.g; ca[i * 3 + 2] = col.b; }
+      g.setAttribute('color', new THREE.BufferAttribute(ca, 3));
+      const isGlow = m.emissive && m.emissive.r + m.emissive.g + m.emissive.b > 0.3 && !recolor[m.name];
+      (isGlow ? glow : solid).push(g); g0.dispose();
+    }
+    for (const c of o.children) visit(c);
+  };
+  visit(node);
+  return { solid: solid.length ? mergeGeometries(solid) : null, glow: glow.length ? mergeGeometries(glow) : null };
+}
+const MAT = {};
+function mats(low) {
+  const k = low ? 'low' : 'high';
+  if (!MAT[k]) MAT[k] = {
+    solid: low ? new THREE.MeshLambertMaterial({ vertexColors: true }) : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.05 }),
+    glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
+  };
+  return MAT[k];
+}
+function meshesFor(baked, low, shadow) {
+  const out = [], m = mats(low);
+  if (baked.solid) { const s = new THREE.Mesh(baked.solid, m.solid); s.castShadow = shadow; s.receiveShadow = shadow; out.push(s); }
+  if (baked.glow) out.push(new THREE.Mesh(baked.glow, m.glow));
+  return out;
+}
+// Build a light copy of a hierarchy: an empty Group per kept pivot (same local transform), carrying its baked mesh.
+function rebuild(src, keep, recolor, low, shadow) {
+  const stop = new Set(keep.map((n) => src.getObjectByName(n)).filter(Boolean)), map = {};
+  const make = (node) => {
+    const g = new THREE.Group(); g.name = node.name; g.position.copy(node.position); g.quaternion.copy(node.quaternion); g.scale.copy(node.scale);
+    for (const m of meshesFor(bake(node, stop, recolor), low, shadow)) g.add(m);
+    map[node.name] = g;
+    // kept pivots below this node (not below another kept pivot) become children
+    const kids = []; const find = (o) => { for (const c of o.children) { if (stop.has(c)) kids.push(c); else find(c); } }; find(node);
+    for (const k of kids) { const kg = make(k); if (k.parent !== node) { /* keep its transform relative to node */ const rel = new THREE.Matrix4().multiplyMatrices(new THREE.Matrix4().copy(node.matrixWorld).invert(), k.matrixWorld); rel.decompose(kg.position, kg.quaternion, kg.scale); } g.add(kg); }
+    return g;
+  };
+  return { root: make(src), parts: map };
+}
+
+// ---------- the Blob Buddy ----------
+const BUDDY_KEEP = ['Body', 'EyeL', 'EyeR', 'ArmL', 'ArmR', 'LegL', 'LegR', 'HatAnchor', 'Prop'];
+const bakedBuddies = new Map(); // colour|hat|quality -> geometry set (shared by everyone with the same look)
+export function makeBuddy(color, hat = 0, low = false, shadow = true) {
+  hat = ((hat % 8) + 8) % 8;
+  for (let i = 0; i < 8; i++) { const h = buddySrc.getObjectByName('Hat' + i); if (h) h.visible = i === hat; }
+  const r = rebuild(buddySrc, BUDDY_KEEP, { Paint: color }, low, shadow);
+  for (let i = 0; i < 8; i++) { const h = buddySrc.getObjectByName('Hat' + i); if (h) h.visible = true; }
+  const P = r.parts;
+  return { root: r.root, body: P.Body, eyes: [P.EyeL, P.EyeR], arms: [P.ArmL, P.ArmR], legs: [P.LegL, P.LegR], prop: P.Prop || null, hat: P.HatAnchor,
+    rest: { arms: [P.ArmL.rotation.clone(), P.ArmR.rotation.clone()], eyes: [P.EyeL.position.clone(), P.EyeR.position.clone()] } };
+}
+export function disposeBuddy(b) { b.root.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); }
+
+// ---------- props ----------
+const propCache = {};
+function bakedProp(name, keep = [], recolor = {}, low = false) {
+  const src = props.getObjectByName(name); return rebuild(src, keep, recolor, low, !low);
+}
+// a slingshot whose grip band matches the shooter; TipL / TipR are where the rubber band is tied
+export function makeSling(color, low) {
+  const r = bakedProp('Slingshot', ['TipL', 'TipR'], { Band: color }, low);
+  return { root: r.root, tips: [r.parts.TipL, r.parts.TipR] };
+}
+export function makeProp(name, low) { return bakedProp(name, [], {}, low).root; }
+// many copies of one prop as instanced meshes (one draw call per material for all copies)
+export function instanceProp(name, matrices, low) {
+  const key = name + (low ? ':low' : ':high'); propCache[key] ||= bake(props.getObjectByName(name), new Set(), {});
+  const g = new THREE.Group(), m = mats(low), b = propCache[key];
+  for (const [geo, mat, sh] of [[b.solid, m.solid, !low], [b.glow, m.glow, false]]) {
+    if (!geo) continue;
+    const im = new THREE.InstancedMesh(geo, mat, matrices.length); im.castShadow = sh; im.receiveShadow = sh;
+    matrices.forEach((mx, i) => im.setMatrixAt(i, mx)); im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); g.add(im);
+  }
+  return g;
+}

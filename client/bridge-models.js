@@ -89,7 +89,7 @@ export function makeBuddy(color, hat = 0, low = false, shadow = true) {
   for (let i = 0; i < 9; i++) { const h = buddySrc.getObjectByName('Hat' + i); if (h) h.visible = true; }
   const P = r.parts;
   return { root: r.root, body: P.Body, eyes: [P.EyeL, P.EyeR], arms: [P.ArmL, P.ArmR], legs: [P.LegL, P.LegR], prop: P.Prop || null, hat: P.HatAnchor,
-    rest: { arms: [P.ArmL.rotation.clone(), P.ArmR.rotation.clone()], eyes: [P.EyeL.position.clone(), P.EyeR.position.clone()] } };
+    rest: { bodyY: P.Body.position.y, arms: [P.ArmL.rotation.clone(), P.ArmR.rotation.clone()], eyes: [P.EyeL.position.clone(), P.EyeR.position.clone()] } };
 }
 export function disposeBuddy(b) { b.root.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); }
 

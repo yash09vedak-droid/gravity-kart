@@ -55,12 +55,12 @@ const deckTex = (L) => canvasTex(128, 256, (g, w, h) => {
   g.fillStyle = '#ffc21a'; g.fillRect(0, 0, 9, h); g.fillRect(w - 9, 0, 9, h);
 }, [1, L / 4]);
 const waterTex = canvasTex(256, 256, (g, w, h) => { // bright pool water with soft caustic lines
-  g.fillStyle = '#2fb4e6'; g.fillRect(0, 0, w, h);
-  g.strokeStyle = 'rgba(255,255,255,.28)'; g.lineWidth = 3;
+  g.fillStyle = '#1a78d2'; g.fillRect(0, 0, w, h); // deeper pool blue (v1.41.7)
+  g.strokeStyle = 'rgba(200,232,255,.24)'; g.lineWidth = 3;
   for (let i = 0; i < 40; i++) { const x = Math.random() * w, y = Math.random() * h, r = 14 + Math.random() * 30; g.beginPath(); g.ellipse(x, y, r, r * 0.6, Math.random() * 3, 0, Math.PI * (0.6 + Math.random())); g.stroke(); }
   g.strokeStyle = 'rgba(0,60,120,.12)'; g.lineWidth = 6; for (let i = 0; i < 18; i++) { g.beginPath(); g.arc(Math.random() * w, Math.random() * h, 20 + Math.random() * 40, 0, 2); g.stroke(); }
 }, [10, 10]);
-const floorTex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#8fe0f5'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 3; for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(i * 32, 0); g.lineTo(i * 32, h); g.moveTo(0, i * 32); g.lineTo(w, i * 32); g.stroke(); } }, [12, 30]);
+const floorTex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#4f9fe0'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(220,240,255,.45)'; g.lineWidth = 3; for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(i * 32, 0); g.lineTo(i * 32, h); g.moveTo(0, i * 32); g.lineTo(w, i * 32); g.stroke(); } }, [12, 30]);
 const bannerTex = canvasTex(256, 384, (g, w, h) => { // the event banner on the scaffold towers
   g.fillStyle = '#141a3a'; g.fillRect(0, 0, w, h);
   g.fillStyle = '#ff6a1a'; g.beginPath(); g.moveTo(0, h); g.lineTo(w, h * 0.55); g.lineTo(w, h * 0.72); g.lineTo(0, h); g.fill();

@@ -631,6 +631,7 @@ function toMenu() {
   stopSpec();
   $('bChat').hidden = true; closeChat();
   if (sumo.demoing()) { sumo.stop(); $('bump').classList.remove('live'); }
+  homeScene(false);
   state = 'menu'; online = null; showNet(); $('menu').style.display = 'flex'; $('home').style.display = 'none'; $('bump').style.display = 'none'; $('hud').style.display = 'none'; $('tools').style.display = 'none';
   $('touch').style.display = 'none'; $('res').style.display = 'none'; $('cd').style.display = 'none'; $('tune').style.display = 'none';
 }
@@ -1090,10 +1091,42 @@ addEventListener('keydown', (e) => {
   if (e.code === 'ArrowLeft' || e.code === 'KeyA') specStep(-1); else if (e.code === 'ArrowRight' || e.code === 'KeyD') specStep(1); else if (e.code === 'Escape') $('spBack').click();
 });
 
+
+// ---------- home screen: a live scene made only from the game's own models ----------
+// The real jungle track just past the START gate, the real gravity kart and the Blob Buddy waving beside it. Because it is the game itself,
+// it always matches what you play, and it gets better whenever the game's models and scenery do.
+const HOME = { s: 43, kartD: -1.2, kartPsi: -0.9, buddyD: 0.9, dist: 8.2, camH: 0.9, side: -1.2, aim: 0.85, at: [0.68, 0.5], fov: 50 }; // at: where on screen the pair sits (fraction of width, height)
+let homeG = null, homeBuddy = null;
+const homeOn = () => !!homeG && $('home').style.display !== 'none' && state === 'menu';
+function placeOnTrack(obj, s, d, psi) { kartFrame({ s, d, psi, h: 0, vy: 0, v: 1 }); obj.position.copy(vP); const m = new THREE.Matrix4().makeBasis(vX, vN, vF.clone().negate()); obj.quaternion.setFromRotationMatrix(m); }
+function homeScene(on) {
+  if (homeG) { scene.remove(homeG); homeG = null; homeBuddy = null; if (camera.view?.enabled) camera.clearViewOffset(); }
+  $('home').classList.toggle('live', !!on);
+  if (!on) return;
+  homeG = new THREE.Group(); scene.add(homeG);
+  if (modelsReady()) { const k = new THREE.Group(), m = buildKartModel(0, '#ffb21a', !shiny()); k.add(...m.parts); placeOnTrack(k, HOME.s, HOME.kartD, HOME.kartPsi); homeG.add(k); } // an empty kart, waiting
+  if (buddyReady()) { homeBuddy = makeBuddy('#ffc21a', 3, !shiny(), !lowQ()); placeOnTrack(homeBuddy.root, HOME.s + 0.3, HOME.buddyD, 0); homeG.add(homeBuddy.root); }
+}
+function homeTick(t) {
+  kartFrame({ s: HOME.s, d: (HOME.kartD + HOME.buddyD) / 2, psi: 0, h: 0, vy: 0, v: 1 }); // between the Buddy and the kart; vF points downhill, toward the camera
+  const C = vP.clone().addScaledVector(vN, HOME.aim), sway = Math.sin(t * 0.25) * 0.3;
+  const far = innerWidth < 900 ? 1.9 : 1; // phones: further back so the pair fits between the title and the cards
+  camera.position.copy(C).addScaledVector(vF, HOME.dist * far).addScaledVector(vN, HOME.camH).addScaledVector(vR, HOME.side + sway); camera.up.set(0, 1, 0); camera.lookAt(C);
+  if (camera.fov !== HOME.fov) { camera.fov = HOME.fov; camera.updateProjectionMatrix(); }
+  const W = innerWidth, H = innerHeight, narrow = W < 900; // the pair sits right of the title on wide screens, under it on phones
+  camera.setViewOffset(W, H, -(HOME.at[0] - 0.5) * W * (narrow ? 0 : 1), (0.5 - (narrow ? 0.47 : HOME.at[1])) * H, W, H);
+  const b = homeBuddy; if (!b) return;
+  b.body.position.y = b.rest.bodyY + Math.abs(Math.sin(t * 2.2)) * 0.05; b.body.rotation.z = Math.sin(t * 1.1) * 0.06; // a happy little bounce
+  b.arms[1].rotation.copy(b.rest.arms[1]); b.arms[1].rotation.z += HOME_WAVE.up + Math.sin(t * 7) * HOME_WAVE.swing; // waving
+  if (b.prop) b.prop.rotation.y += 0.25; // the propeller hat spins
+}
+const HOME_WAVE = { up: 2.3, swing: 0.35 };
+
 // ---------- camera ----------
 let shake = 0, povT = 0;
 function updCamera(dt, t) {
   if (state === 'sumo' || sumo.demoing()) return; // bumper sumo runs its own camera
+  if (homeOn()) { homeTick(t); return; }
   if (state === 'menu' || !race) {
     sample(tr, 60, O); const a = t * 0.08;
     camera.position.set(O.x + Math.cos(a) * 45, O.y + 18, O.z + Math.sin(a) * 45); camera.up.set(0, 1, 0); camera.lookAt(O.x, O.y, O.z);
@@ -1796,6 +1829,7 @@ $('suAgain').addEventListener('click', () => { if (sumo.online()) { leaveSumoVie
 // ---------- home page: Gravity Karts or Bumpy Karts ----------
 function showSection(which) {
   for (const id of ['home', 'menu', 'bump']) $(id).style.display = id === which ? 'flex' : 'none';
+  homeScene(which === 'home');
   if (which === 'bump' && state === 'menu') { if (!sumo.demoing()) sumo.startDemo(); $('bump').classList.add('live'); } // live bumper match behind the menu
   else if (sumo.demoing()) { sumo.stop(); $('bump').classList.remove('live'); }
   if (which === 'menu') { setTrack(Number(S.track) || 0); trackText(); } }

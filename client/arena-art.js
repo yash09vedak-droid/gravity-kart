@@ -77,7 +77,7 @@ function wallTex() {
   g.fillStyle = '#ffd36a'; g.fillRect(0, 150, 1024, 6); g.fillRect(0, 44, 1024, 3); g.fillStyle = 'rgba(255,200,90,.22)'; g.fillRect(0, 138, 1024, 30);
   const t = tex(c, true); t.repeat.set(10, 1); return t;
 }
-// Water: bright blue with moving caustic lines. Voronoi cell edges on a tile that wraps, so it repeats without a seam.
+// Water: deep pool blue (v1.41.7) with moving caustic lines. Voronoi cell edges on a tile that wraps, so it repeats without a seam.
 function causticCanvas(seed, cells, base) {
   const S = 256, c = canvas(S, S), g = c.getContext('2d'), img = g.createImageData(S, S), d = img.data; let r = seed;
   const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647, px = [], py = [];
@@ -86,8 +86,8 @@ function causticCanvas(seed, cells, base) {
     let d1 = 1e9, d2 = 1e9;
     for (let i = 0; i < cells; i++) { let dx = Math.abs(px[i] - x), dy = Math.abs(py[i] - y); if (dx > S / 2) dx = S - dx; if (dy > S / 2) dy = S - dy; const dd = Math.sqrt(dx * dx + dy * dy); if (dd < d1) { d2 = d1; d1 = dd; } else if (dd < d2) d2 = dd; }
     const e = Math.max(0, 1 - (d2 - d1) / 7), k = e * e, o = (y * S + x) * 4;
-    if (base) { const m = 0.5 + 0.5 * Math.sin((x + y) * 0.05), br = 22 + 18 * m, bg = 150 + 30 * m, bb = 230 + 15 * m; d[o] = br + (225 - br) * k; d[o + 1] = bg + (252 - bg) * k; d[o + 2] = bb + (255 - bb) * k; d[o + 3] = 255; }
-    else { d[o] = 170 * k; d[o + 1] = 235 * k; d[o + 2] = 255 * k; d[o + 3] = 255; }
+    if (base) { const m = 0.5 + 0.5 * Math.sin((x + y) * 0.05), br = 6 + 12 * m, bg = 92 + 26 * m, bb = 198 + 26 * m; d[o] = br + (150 - br) * k; d[o + 1] = bg + (222 - bg) * k; d[o + 2] = bb + (255 - bb) * k; d[o + 3] = 255; }
+    else { d[o] = 110 * k; d[o + 1] = 190 * k; d[o + 2] = 255 * k; d[o + 3] = 255; }
   }
   g.putImageData(img, 0, 0); return c;
 }
@@ -152,7 +152,7 @@ export function build({ R0 = 13, quality = 'low' }) {
   // water
   let waterA = null, waterB = null;
   const wg = new THREE.CircleGeometry(POOL_R, 48).rotateX(-Math.PI / 2); disposables.push(wg);
-  if (T.water === 'flat') { const m = new THREE.MeshBasicMaterial({ color: '#1ba4e8' }); disposables.push(m); waterA = new THREE.Mesh(wg, m); }
+  if (T.water === 'flat') { const m = new THREE.MeshBasicMaterial({ color: '#1572d0' }); disposables.push(m); waterA = new THREE.Mesh(wg, m); }
   else {
     causticBase ||= causticCanvas(11, 34, true); const t = tex(causticBase, true); t.repeat.set(8, 8); disposables.push(t);
     const m = new THREE.MeshBasicMaterial({ map: t }); disposables.push(m); waterA = new THREE.Mesh(wg, m); waterA.userData.map = t;

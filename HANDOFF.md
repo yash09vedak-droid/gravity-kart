@@ -1,10 +1,10 @@
-# Chaos Club (Gravity Kart repo) — handoff (as of v1.39.0, 8 Dec 2026)
+# Chaos Club (Gravity Kart repo) — handoff (as of v1.39.1, 8 Dec 2026)
 
 Paste this whole file into a new Claude chat to continue. It is written to be enough on its own.
 
 ## 0. Read first: what is on GitHub
 - **origin/main (checked 8 Dec morning): … → v1.34.1 (4f965fa) → v1.37.0 (2152a69: pool, slingshots, water balloons, Blob Buddies).**
-- **Not pushed yet: v1.37.1 (real home card), v1.38.0 (balloon tubs), v1.39.0 (full-power aiming, realistic slingshot, movement + dive).** All three are in `bridge-basket-blast-v1.39.zip` (18 files, made against 2152a69). Yash keeps Bridge Basket Blast builds in `C:\YASH VEDAK\Game development\Wall Crossing\` until he decides to deploy.
+- v1.37.1, v1.38.0 and v1.39.0 were committed together as one commit (8054059, 8 Dec) on top of v1.37.0 (2152a69), then v1.39.1 (WebGL message). Check `git log origin/main` to see what is pushed.
 - Push only from the repo folder (the Wall Crossing folder is not a repo).
 
 ## 1. What it is
@@ -23,7 +23,7 @@ Owner rules (keep them): solo developer, keep scope tight and push back on creep
 - The repo has `changelog-v1.22 … v1.39.md`.
 
 ## 3. Stack and layout
-three.js 0.160, Vite (multipage: `client/index.html`, `client/pad.html`, `client/bridge.html`), Node `ws` server, `qrcode-generator`. Tests: `node --test tests/*.mjs` (210 pass at v1.39.0; about 8 minutes).
+three.js 0.160, Vite (multipage: `client/index.html`, `client/pad.html`, `client/bridge.html`), Node `ws` server, `qrcode-generator`. Tests: `node --test tests/*.mjs` (210 pass at v1.39.1; about 8 minutes).
 ```
 shared/  (simulation + protocol, runs on server and client, NO rendering)
   core.js      track build, kart physics 120 Hz, bots, jumps, revenge steering, makeRng
@@ -53,6 +53,7 @@ art/
 Coordinates: Blender Z up, characters and the bridge face +Y (glTF export → -z). Bridge sim: s (along the bridge) → world -z, x → x, y up; deck y 6, water 0 (|x| < 11), walkway top 1.0, slingshot spots x = ±13, pouch/muzzle at y 2.5 (fork 0.5 m toward the pool). Sim yaw: direction (ds, dx) = (cos yaw, sin yaw); three.js group rotation.y = -yaw.
 
 ## 4. What exists (by version, newest first)
+- **v1.39.1** `client/public/boot-check.js` (plain script on `/` and `/bridge`): if the browser has no WebGL, the loader becomes a "Chaos Club can't start" box with fix steps (graphics acceleration, update/other browser, work laptop, open outside WhatsApp/Instagram, get.webgl.org) and a Refresh button; if the loader is still up after 25 s, it says "Still loading…" with Refresh.
 - **v1.39.0** Shooters aim **yaw + pitch** at **full power only** (V_SHOT 24 m/s, pitch 0.6–1.4 rad, no flat shots; draw 0.6 s, early release cancels; input {yaw, pitch, pull}); camera right behind the shooter, tilting with pitch; first part of the arc shown as dots. Realistic Blender slingshot (forked branch, cord ties, paracord grip in player colour, sandbagged base); live amber tubes thin as they stretch, leather pouch drawn opposite the shot, snap-through spring and frame shudder; shooter holds the pouch with both hands. Runner momentum (ACCEL 9 / DECEL 14 / AIR_CONTROL 0.35, strafe acceleration) and **double-tap dive** (DIVE_TAP 0.35 s, push 2.2, slide 0.5 s, get-up 0.35 s, low hitbox DIVE_TOP 0.45). Bots: ~4–5 hits per run.
 - **v1.38.0** Inflatable **balloon tub** beside every slingshot (6 colours); reload = turn, bend, pick a random balloon, carry it to the pouch (RELOAD 0.9 s); balloon colour chosen in the sim (seeded).
 - **v1.37.1** Home card shows a real in-game screenshot (`client/public/cards/bridge.jpg`).
@@ -75,7 +76,7 @@ Coordinates: Blender Z up, characters and the bridge face +Y (glTF export → -z
 - Real-phone checks for the kart games; no playtest night yet.
 
 ## 7. Suggested next steps (in order)
-1. Push v1.39.0 (includes v1.37.1 + v1.38) when Yash is ready; play /bridge on PC and phone; tune from feedback.
+1. Play /bridge on PC and phone (v1.39); tune from feedback. Ask the friend with WebGL off to open the site and follow the new message.
 2. Bridge Basket Blast online rooms (server runs shared/bridge.js; runner predicted locally, balloons from snapshots).
 3. Blob Buddies in Gravity Karts / Bumpy Karts if wanted; graphics build for those games.
 4. ElevenLabs intro / home loop when Yash has the files.

@@ -7,7 +7,7 @@ const H = 1 / 120;
 // ctx: { scene, camera, $, toast, input(), racers(n) -> [{ name, color, char, me }], riderFor(char, color) -> Object3D|null, sfx(name, ...args) (client/sfx.js), showWorld(on), quality() -> 'lite'|'low'|'medium'|'high', look(on) (indoor light and fog), onExit() }
 export function createSumo(ctx) {
   const { scene, camera, $ } = ctx;
-  let lastOpts = {}, net = null, A = null, R0 = SUMO.R0, me = -1, acc = 0, group = null, cars = [], info = [], zoneR = -1, stadium = null, zoneMesh = null, lineMesh = null, camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camInit = false, shake = 0, bannerT = 0, said = { shrink: false }, lastHud = 0;
+  let demo = false, demoT = 0, lastOpts = {}, net = null, A = null, R0 = SUMO.R0, me = -1, acc = 0, group = null, cars = [], info = [], zoneR = -1, stadium = null, zoneMesh = null, lineMesh = null, camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camInit = false, shake = 0, bannerT = 0, said = { shrink: false }, lastHud = 0;
 
   // ---------- the arena ----------
   function floorTex(icy) {
@@ -105,16 +105,25 @@ export function createSumo(ctx) {
 
   // ---------- running a match ----------
   function start(opts = {}) {
-    stop(); ctx.showWorld(false);
+    stop(); demo = false; ctx.showWorld(false);
     info = ctx.racers((opts.bots ?? 5) + 1); me = info.findIndex((r) => r.me);
     A = createArena({ humans: 1, bots: info.length - 1, seed: (Math.random() * 1e9) | 0, options: opts.options || {} }); R0 = A.cfg.R0; lastOpts = opts;
     // the arena puts bots first; line our names up the same way (player is the last car)
     const bots = info.filter((r) => !r.me), mine = info.find((r) => r.me); info = [...bots, mine]; me = info.length - 1;
     show('Play again', 'Menu');
   }
+  // Menu backdrop: a bots-only match behind the Bumpy Karts menu (no HUD, no sounds but the crowd, a slow orbiting camera). Restarts when it ends.
+  function startDemo() {
+    stop(); ctx.showWorld(false); demo = true; demoT = 0;
+    info = ctx.racers(6).map((r) => ({ ...r, me: false })); me = -1;
+    A = createArena({ humans: 0, bots: info.length, seed: (Math.random() * 1e9) | 0, options: { rounds: 3 } }); R0 = A.cfg.R0;
+    ctx.look?.(true); group = buildArena(); scene.add(group); zoneR = -1; setZone(R0);
+    cars = info.map((r) => carMesh(r)); acc = 0; camInit = false; said = { shrink: true };
+    $('suHud').hidden = true; $('suEnd').hidden = true;
+  }
   // Online: the server runs the match, `o` (client/sumo-net.js) keeps its copy of the arena up to date. people: one per car, in car order.
   function startOnline(o, people) {
-    stop(); ctx.showWorld(false);
+    stop(); demo = false; ctx.showWorld(false);
     net = o; A = o.A; R0 = A.cfg.R0; me = o.myId; info = people;
     show('Back to the room', 'Leave room');
   }
@@ -127,10 +136,11 @@ export function createSumo(ctx) {
   }
   function stop() {
     if (!A) return;
-    for (const g of cars) scene.remove(g); cars = []; if (group) scene.remove(group); group = null; stadium?.dispose(); stadium = null; ctx.look?.(false); A = null; net = null;
+    for (const g of cars) scene.remove(g); cars = []; if (group) scene.remove(group); group = null; stadium?.dispose(); stadium = null; ctx.look?.(false); A = null; net = null; if (demo && camera.view?.enabled) camera.clearViewOffset(); demo = false;
     $('suHud').hidden = true; $('suEnd').hidden = true; ctx.showWorld(true); ctx.sfx('crowd', 0); ctx.sfx('motor', 0, false);
   }
   function onEvents(ev) {
+    if (demo) { for (const e of ev) { if (e.type === 'bump' && e.power > 4) stadium?.cheer(0.5); else if (e.type === 'out') stadium?.cheer(0.9); } return; }
     for (const e of ev) {
       if (e.type === 'go') { banner('GO!', 0.9); ctx.sfx('bell', 3); } // ding ding ding: like a wrestling match
       else if (e.type === 'round') { banner(`Round ${A.round}`, 2.2); camInit = false; said.shrink = false; }
@@ -150,12 +160,12 @@ export function createSumo(ctx) {
     if (!A) return;
     const inp = ctx.input();
     if (net) { net.update(dt, inp); onEvents(net.takeEvents()); } // online: the server's match, your car predicted
-    else { acc += dt; const inputs = new Map([[me, inp]]); while (acc >= H) { acc -= H; onEvents(stepArena(A, H, inputs)); } }
+    else { acc += dt; const inputs = demo ? new Map() : new Map([[me, inp]]); while (acc >= H) { acc -= H; onEvents(stepArena(A, H, inputs)); } }
     if (A.phase === 'play' && A.R < R0 - 0.05 && !said.shrink) { said.shrink = true; banner('The ring is shrinking!', 1.8, false); }
-    if (A.phase === 'count') { const n = Math.ceil(-A.t); if (n >= 1 && n <= 3) { $('suBanner').textContent = String(n); $('suBanner').className = 'big'; $('suBanner').style.opacity = 1; bannerT = 0.3; } }
-    if ((A.phase === 'done' || net?.results) && $('suEnd').hidden) showEnd();
+    if (A.phase === 'count' && !demo) { const n = Math.ceil(-A.t); if (n >= 1 && n <= 3) { $('suBanner').textContent = String(n); $('suBanner').className = 'big'; $('suBanner').style.opacity = 1; bannerT = 0.3; } }
+    if ((A.phase === 'done' || net?.results) && $('suEnd').hidden && !demo) showEnd();
     setZone(A.R); stadium?.update(dt);
-    const mc = A.cars[me]; ctx.sfx('crowd', A.phase === 'done' ? 0.4 : 1); if (mc) ctx.sfx('motor', Math.min(1, Math.hypot(mc.vx, mc.vz) / 7.5), A.phase === 'play' && !mc.out); // crowd and your motor
+    const mc = A.cars[me]; if (demo) ctx.sfx('crowd', 0.3); else ctx.sfx('crowd', A.phase === 'done' ? 0.4 : 1); if (mc) ctx.sfx('motor', Math.min(1, Math.hypot(mc.vx, mc.vz) / 7.5), A.phase === 'play' && !mc.out); // crowd and your motor
     // place the cars
     const t = performance.now() / 1000;
     A.cars.forEach((c, i) => {
@@ -167,6 +177,13 @@ export function createSumo(ctx) {
       wobble(g.userData, c, dt);
       g.userData.label.visible = i !== me;
     });
+    if (demo) { // menu backdrop: a slow, low orbit round the ring; a new match a moment after this one ends
+      const a = t * 0.09, tall = camera.aspect < 1, r = R0 * (tall ? 2.3 : 1.55); camera.position.set(Math.sin(a) * r, R0 * (tall ? 1.25 : 0.62), Math.cos(a) * r); camera.up.set(0, 1, 0); camera.lookAt(0, 0.6, 0);
+      if (tall) { const W = innerWidth, Hh = innerHeight; camera.setViewOffset(W, Hh, 0, Hh * 0.3, W, Hh); } else if (camera.view?.enabled) camera.clearViewOffset(); // phones: the ring sits under the title, above the panels
+      if (Math.abs(camera.fov - 55) > 0.5) { camera.fov = 55; camera.updateProjectionMatrix(); }
+      if (A.phase === 'done' && (demoT += dt) > 2.5) startDemo();
+      return;
+    }
     // camera: behind your car; once you are out, a high view of the ring
     const c = A.cars[me], f = new THREE.Vector3(Math.sin(c.h), 0, Math.cos(c.h));
     let want, look;
@@ -200,5 +217,5 @@ export function createSumo(ctx) {
     $('suWinner').textContent = A.champion === null ? 'Time up: no champion' : A.champion === me ? 'You are the Sumo champion! 🏆' : `${info[A.champion].name} is the Sumo champion`;
     $('suEnd').hidden = false;
   }
-  return { start, startOnline, stop, frame, active: () => !!A, online: () => net, again: () => start(lastOpts) };
+  return { start, startDemo, demoing: () => demo, startOnline, stop, frame, active: () => !!A, online: () => net, again: () => start(lastOpts) };
 }

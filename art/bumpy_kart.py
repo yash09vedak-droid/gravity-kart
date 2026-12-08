@@ -1,7 +1,7 @@
 # Bumpy Karts bumper car, v1.41.5 (bright candy redesign).  Run: python3 art/bumpy_kart.py  -> client/public/models/bumper.glb + art/bumpy-kart.blend
 # Blender: Z up, the car faces +Y (the game turns this into facing -z). Ground is z = 0.
 # Node names the game needs: BumpRoot (root), Cap* (glowing ball on the pole), Seat (empty where the rider's bottom goes).
-# Materials: Paint (racer colour), PaintDark (bumper ring, a deeper shade of the racer colour), White, Cushion, Chrome, Dark, Under, Lamp, TailLamp, Spark.
+# Materials: Paint (racer colour), Rubber (black bumper ring), White, Cushion, Chrome, Dark, Under, Lamp, TailLamp, Spark.
 import math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy, bmesh
@@ -10,7 +10,7 @@ from bbb_common import reset, mat, obj, empty, bm_cyl, bm_sphere, bm_tube, merge
 
 HERE = os.path.dirname(os.path.abspath(__file__)); REPO = os.path.dirname(HERE)
 reset()
-M = dict(paint=mat('Paint', '#ff6a1a', 0.22), ring=mat('PaintDark', '#c2410a', 0.35), white=mat('White', '#ffffff', 0.3), cushion=mat('Cushion', '#fff4e2', 0.55),
+M = dict(paint=mat('Paint', '#ff6a1a', 0.22), ring=mat('Rubber', '#141518', 0.5), white=mat('White', '#ffffff', 0.3), cushion=mat('Cushion', '#fff4e2', 0.55),
          chrome=mat('Chrome', '#e6ebf2', 0.18, 0.9), dark=mat('Dark', '#262a36', 0.45), under=mat('Under', '#1b1f2a', 0.8),
          lamp=mat('Lamp', '#fff6c8', 0.2, emit='#fff6c8'), tail=mat('TailLamp', '#ff3048', 0.2, emit='#ff3048'), spark=mat('Spark', '#ffd23a', 0.2, emit='#ffd23a'))
 

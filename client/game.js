@@ -630,6 +630,7 @@ function onlineRace(o) {
 function toMenu() {
   stopSpec();
   $('bChat').hidden = true; closeChat();
+  if (sumo.demoing()) { sumo.stop(); $('bump').classList.remove('live'); }
   state = 'menu'; online = null; showNet(); $('menu').style.display = 'flex'; $('home').style.display = 'none'; $('bump').style.display = 'none'; $('hud').style.display = 'none'; $('tools').style.display = 'none';
   $('touch').style.display = 'none'; $('res').style.display = 'none'; $('cd').style.display = 'none'; $('tune').style.display = 'none';
 }
@@ -1092,7 +1093,7 @@ addEventListener('keydown', (e) => {
 // ---------- camera ----------
 let shake = 0, povT = 0;
 function updCamera(dt, t) {
-  if (state === 'sumo') return; // bumper sumo runs its own camera
+  if (state === 'sumo' || sumo.demoing()) return; // bumper sumo runs its own camera
   if (state === 'menu' || !race) {
     sample(tr, 60, O); const a = t * 0.08;
     camera.position.set(O.x + Math.cos(a) * 45, O.y + 18, O.z + Math.sin(a) * 45); camera.up.set(0, 1, 0); camera.lookAt(O.x, O.y, O.z);
@@ -1728,11 +1729,11 @@ function frame(now) {
     finishSequence(dt);
     if (finSeq && finSeq.done) { resTimer += dt; if (spec) updSpec(); else if ($('res').style.display !== 'flex') showResults(); else if (Math.floor(resTimer * 2) !== Math.floor((resTimer - dt) * 2)) showResults(); }
   } else if (state === 'replay') replayFrame(dt, t);
-  else if (state === 'sumo') { sumo.frame(dt); AU.update(null); }
+  else if (state === 'sumo' || sumo.demoing()) { sumo.frame(dt); AU.update(null); } // a match, or the bots' match behind the Bumpy Karts menu
   else AU.update(null);
   AU.score(); updCamera(dt, t); updSky(dt); SC.update(camera.position, dt, race && player ? player.v : 0, !!race && (state === 'race' || state === 'online')); updEmotes(dt); updSays(dt);
   renderer.render(scene, camera);
-  if (state !== 'replay' && state !== 'sumo') drawMirror();
+  if (state !== 'replay' && state !== 'sumo' && !sumo.demoing()) drawMirror();
 }
 // ---------- Bumper Sumo (solo vs bots) ----------
 function sumoInput() {
@@ -1793,7 +1794,11 @@ $('suExit').addEventListener('click', exitSumo); $('suMenu').addEventListener('c
 $('suAgain').addEventListener('click', () => { if (sumo.online()) { leaveSumoView(); lobby.rematch(); } else sumo.again(); }); // online: back to the room, marked ready
 
 // ---------- home page: Gravity Karts or Bumpy Karts ----------
-function showSection(which) { for (const id of ['home', 'menu', 'bump']) $(id).style.display = id === which ? 'flex' : 'none'; if (which === 'menu') { setTrack(Number(S.track) || 0); trackText(); } }
+function showSection(which) {
+  for (const id of ['home', 'menu', 'bump']) $(id).style.display = id === which ? 'flex' : 'none';
+  if (which === 'bump' && state === 'menu') { if (!sumo.demoing()) sumo.startDemo(); $('bump').classList.add('live'); } // live bumper match behind the menu
+  else if (sumo.demoing()) { sumo.stop(); $('bump').classList.remove('live'); }
+  if (which === 'menu') { setTrack(Number(S.track) || 0); trackText(); } }
 $('goGravity').addEventListener('click', () => { AU.init(); showSection('menu'); });
 $('goBumpy').addEventListener('click', () => { AU.init(); showSection('bump'); });
 $('menuBack').addEventListener('click', () => showSection('home'));

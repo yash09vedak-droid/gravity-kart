@@ -17,15 +17,17 @@ import { createTilt } from './tilt.js';
 import { padLink, PAD_URL } from './padlink.js';
 import { unpackPad, PAD_STALE_MS } from '../shared/protocol.js';
 import qrcode from 'qrcode-generator';
+import * as SC from './scenery.js';
 import { drawPreview, trackFacts } from './preview.js';
 
 try { await Promise.race([Promise.all([document.fonts.load('400 56px Bungee'), document.fonts.load('700 36px Barlow')]), new Promise((r) => setTimeout(r, 2500))]); } catch (e) {}
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-const DEF = { track: 0, road: 'normal', ghost: 'off', length: '1', view: 'chase', quality: isTouch ? 'low' : 'high', assist: isTouch ? 'on' : 'off', tilt: 'off', char: '0', rivals: 'on', bSize: 'medium', bShrink: 'on', bRounds: '2', bFloor: 'normal', bDiff: 'normal', bBots: 5, music: 60, sfx: 100, others: 'ahead', tune: { ...TUNE_DEFAULT } };
+const DEF = { track: 0, road: 'normal', ghost: 'off', length: '1', view: 'chase', quality: isTouch ? 'low' : 'high', scene: 'jungle', fps: '30', assist: isTouch ? 'on' : 'off', tilt: 'off', char: '0', rivals: 'on', bSize: 'medium', bShrink: 'on', bRounds: '2', bFloor: 'normal', bDiff: 'normal', bBots: 5, music: 60, sfx: 100, others: 'ahead', tune: { ...TUNE_DEFAULT } };
 let S = DEF;
 try { const j = JSON.parse(localStorage.getItem('gk-settings') || 'null'); if (j) S = { ...DEF, ...j, tune: { ...TUNE_DEFAULT, ...(j.tune || {}) } }; } catch (e) {}
 const save = () => { try { localStorage.setItem('gk-settings', JSON.stringify(S)); } catch (e) {} };
+const lowQ = () => S.quality === 'low' || S.quality === 'lite'; // Lite and Low both keep the cheap materials and effects
 
 let tr = trackFor(Number(S.track) || 0);
 const UP = new THREE.Vector3(0, 1, 0);
@@ -34,6 +36,7 @@ const O = {};
 // ---------- renderer & scene ----------
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isTouch, powerPreference: 'high-performance' });
+renderer.info.autoReset = false; // __gkInfo() reports a whole frame (main view, mirror, overlay); frame() resets it
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25; // filmic: richer colour, highlights that roll off instead of clipping
@@ -42,7 +45,7 @@ const SKY = new THREE.Color('#cfdde4'); // the haze colour at the horizon
 scene.background = SKY;
 scene.fog = new THREE.Fog(SKY, 70, 420);
 const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 1200);
-scene.add(new THREE.HemisphereLight('#d6e8ff', '#7d6c4a', 1.15)); // blue sky above, warm bounce from the ground
+const hemi = new THREE.HemisphereLight('#d6e8ff', '#7d6c4a', 1.15); scene.add(hemi); // sky above, bounce from the ground (colours set per scene in scenery.js)
 const sun = new THREE.DirectionalLight('#ffd9a8', 2.3); // warm late-afternoon sun
 sun.position.set(70, 95, 45);
 sun.shadow.mapSize.set(2048, 2048);
@@ -74,11 +77,12 @@ const skyGroup = new THREE.Group(); scene.add(skyGroup);
 }
 const cloudTex = tex(256, 128, (g, w, h) => { for (let i = 0; i < 16; i++) { const x = 50 + Math.random() * 156, y = 46 + Math.random() * 30, r = 22 + Math.random() * 26, gr = g.createRadialGradient(x, y, 2, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,.95)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); } });
 const clouds = []; for (let i = 0; i < 14; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTex, transparent: true, depthWrite: false, fog: false, opacity: 0.9 })); const a = Math.random() * 6.283, d = 250 + Math.random() * 450; sp.position.set(Math.cos(a) * d, 120 + Math.random() * 140, Math.sin(a) * d); const w = 160 + Math.random() * 200; sp.scale.set(w, w * 0.45, 1); skyGroup.add(sp); clouds.push(sp); }
+const skyFloor = skyGroup.children.find((c) => c.geometry?.type === 'CircleGeometry'); SC.initSky(skyGroup, camera); // the cone hills go; two bands of painted jungle come
 function updSky(dt) { skyGroup.position.copy(camera.position); for (const c of clouds) { c.position.x += dt * 3; if (c.position.x > 700) c.position.x = -700; } } // the whole sky follows the camera; clouds drift
 // Reflections for the glossy kart materials (Medium and High): a small environment map made once from the sky itself
 let envTex = null;
 function setEnv() {
-  const on = S.quality !== 'low';
+  const on = !lowQ();
   if (on && !envTex) {
     const es = new THREE.Scene(), dome = skyGroup.children[0];
     es.add(new THREE.Mesh(dome.geometry, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
@@ -155,12 +159,12 @@ const tier = (r, h, y) => new THREE.ConeGeometry(r, h, 8).translate(0, y, 0);
 const crowns = new THREE.InstancedMesh(mergeGeometries([tier(2.0, 3.4, -1.4), tier(1.55, 3.0, 0.15), tier(1.05, 2.6, 1.6)]), lam({ color: '#ffffff' }), TREE_MAX); // a pine in three tiers; each tree gets its own shade
 const ROCK_MAX = 150, rockGeo = new THREE.IcosahedronGeometry(1, 1);
 { const p = rockGeo.attributes.position; for (let i = 0; i < p.count; i++) { const f = 0.78 + 0.34 * Math.abs(Math.sin(p.getX(i) * 5.1 + p.getY(i) * 3.7 + p.getZ(i) * 4.3)); p.setXYZ(i, p.getX(i) * f, p.getY(i) * f * 0.7, p.getZ(i) * f); } rockGeo.computeVertexNormals(); }
-const rocks = new THREE.InstancedMesh(rockGeo, lam({ color: '#ffffff' }), ROCK_MAX); rocks.castShadow = true; scene.add(rocks);
+const rocks = new THREE.InstancedMesh(rockGeo, lam({ color: '#ffffff' }), ROCK_MAX); rocks.count = 0;
 const TREE_COL = ['#2b6433', '#2f6a35', '#376f38', '#2a5a35', '#40763a', '#4f7a34'].map((c) => new THREE.Color(c)), ROCK_COL = ['#8d8a82', '#7b7870', '#9a958a', '#6f6c66'].map((c) => new THREE.Color(c));
-trunks.castShadow = crowns.castShadow = true; scene.add(trunks, crowns);
-let rocksPlaced = 0; const rockCap = () => (S.quality === 'low' ? 40 : S.quality === 'medium' ? 90 : ROCK_MAX);
-const treeCap = () => (S.quality === 'low' ? 120 : S.quality === 'medium' ? 320 : TREE_MAX);
+trunks.count = crowns.count = 0; // the old procedural pines and boulders are gone: scenery.js draws the jungle
+let builtQ = null, builtKind = null; // what the world was last built for
 function clearWorld() {
+  SC.clear();
   for (const c of [...world.children]) { world.remove(c); c.geometry?.dispose(); }
   for (const m of worldMats) { m.dispose(); const i = mats.indexOf(m); if (i >= 0) mats.splice(i, 1); }
   for (const t of worldTex) t.dispose();
@@ -242,7 +246,10 @@ function buildWorld() {
     ban.rotation.y = Math.atan2(-(b.z - a.z), b.x - a.x);
     world.add(ban);
   }
-  banner(36.6, 'START', '#0f6b45'); banner(FIN + 1, 'FINISH', '#c0261a');
+  function gateAt(s, text, color, finish) { sample(tr, s, O); const a = new THREE.Vector3(), b = new THREE.Vector3(); worldPos(O, -tr.halfW - 0.4, a); worldPos(O, tr.halfW + 0.4, b); const r = SC.gate(world, finish, a, b, tr.halfW, text, color); if (r) worldTex.push(r.tex); return r; }
+  if (!gateAt(36.6, 'START', '#0f6b45', false)) banner(36.6, 'START', '#0f6b45'); // the old flat banner is the fallback if the models fail to load
+  if (!gateAt(FIN + 1, 'FINISH', '#c0261a', true)) banner(FIN + 1, 'FINISH', '#c0261a');
+  strip(0, OPEN, -tr.halfW, tr.halfW, 0.012, 1 / 30, wlam({ map: SC.shadeTexture(), transparent: true, opacity: S.scene === 'snow' ? 0.5 : 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 2); // sun through the leaves
   
   // terrain
   minX = 1e9; maxX = -1e9; minZ = 1e9; maxZ = -1e9;
@@ -268,46 +275,28 @@ function buildWorld() {
     const { d, i: bi } = nearest(x, z), by = tr.py[bi];
     if (tr.ramps.length && bi * DSTEP > FIN && d < LAND_W + 4) return { d: 0, y: by - 0.4 }; // under the landing area
     const rise = Math.max(0, d - tr.halfW - 4) * 0.22;
-    return { d, y: by - 2 + Math.min(rise, 30) + Math.sin(x * 0.05) * Math.cos(z * 0.04) * Math.min(1, rise / 4) * 3 };
+    return { d, y: by - 1 + Math.min(rise, 30) + Math.sin(x * 0.05) * Math.cos(z * 0.04) * Math.min(1, rise / 4) * 3 };
   }
   // terrain: 400 m tiles, only where the track passes (a long track gets more tiles, not coarser ones)
   {
     const TILE = 400, SEG = 50, tiles = new Set();
     for (let i = 0; i < tr.n; i += 20) for (const ox of [-180, 0, 180]) for (const oz of [-180, 0, 180]) tiles.add(`${Math.floor((tr.px[i] + ox) / TILE)},${Math.floor((tr.pz[i] + oz) / TILE)}`);
-    const c1 = new THREE.Color('#5d8a37'), c2 = new THREE.Color('#9b8f57'), c3 = new THREE.Color('#3f6f2c'), c = new THREE.Color(); // meadow, dry grass, dark patches
-    const mat = wlam({ vertexColors: true });
+    const [c1, c2, c3] = SC.groundColors(S.scene), soil = SC.soilColor(S.scene), c = new THREE.Color(); // the scene's ground colours; soil by the road
+    const mat = wlam({ vertexColors: true, map: SC.groundTexture(S.scene) });
     for (const t of tiles) {
       const [tx, tz] = t.split(',').map(Number), g = new THREE.PlaneGeometry(TILE, TILE, SEG, SEG); g.rotateX(-Math.PI / 2);
       const pa = g.attributes.position; const cols = new Float32Array(pa.count * 3);
       for (let i = 0; i < pa.count; i++) {
         const x = pa.getX(i) + (tx + 0.5) * TILE, z = pa.getZ(i) + (tz + 0.5) * TILE; const r = groundAt(x, z);
         const patch = Math.sin(x * 0.013 + z * 0.007) * Math.cos(z * 0.011 - x * 0.004); // big soft patches, so the hills are not one flat colour
-        pa.setXYZ(i, x, r.y, z); c.copy(c1).lerp(c2, Math.min(1, Math.max(0, (r.d - 8) / 40)) * 0.45 + Math.max(0, patch) * 0.35 + Math.random() * 0.1).lerp(c3, Math.max(0, -patch) * 0.5);
+        pa.setXYZ(i, x, r.y, z); c.copy(c1).lerp(c2, Math.min(1, Math.max(0, (r.d - 8) / 40)) * 0.45 + Math.max(0, patch) * 0.35 + Math.random() * 0.1).lerp(c3, Math.max(0, -patch) * 0.5); c.lerp(soil, Math.max(0, 1 - Math.max(0, r.d - tr.halfW) / 5) * 0.8);
         cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
       }
       g.setAttribute('color', new THREE.BufferAttribute(cols, 3)); g.computeVertexNormals(); g.computeBoundingSphere();
       const m = new THREE.Mesh(g, mat); m.receiveShadow = true; world.add(m); // each tile is culled on its own when out of view
     }
   }
-  // trees
-  {
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3(); let n = 0, tries = 0;
-    while (n < TREE_MAX && tries < 8000) {
-      tries++; const i = Math.floor(Math.random() * tr.n), a = Math.random() * 6.283, dist = 14 + Math.random() * Math.random() * 130;
-      const x = tr.px[i] + Math.cos(a) * dist, z = tr.pz[i] + Math.sin(a) * dist; const r = groundAt(x, z); // trees stand near the track, whatever its length
-      if (r.d < 13) continue; const k = 0.7 + Math.random() * 0.8;
-      sv.set(k, k, k); pv.set(x, r.y + k, z); m.compose(pv, q, sv); trunks.setMatrixAt(n, m);
-      pv.set(x, r.y + k * 4.2, z); m.compose(pv, q, sv); crowns.setMatrixAt(n, m); crowns.setColorAt(n, TREE_COL[Math.floor(Math.random() * TREE_COL.length)]); n++;
-    }
-    let rn = 0; tries = 0; // boulders by the roadside, flat-bottomed
-    while (rn < ROCK_MAX && tries < 4000) {
-      tries++; const i = Math.floor(Math.random() * tr.n), a = Math.random() * 6.283, dist = 10 + Math.random() * 55;
-      const x = tr.px[i] + Math.cos(a) * dist, z = tr.pz[i] + Math.sin(a) * dist, r = groundAt(x, z); if (r.d < 9.5) continue;
-      const k = 0.4 + Math.random() * Math.random() * 1.8; q.setFromAxisAngle(UP, Math.random() * 6.283); sv.set(k * (0.8 + Math.random() * 0.6), k * (0.7 + Math.random() * 0.5), k * (0.8 + Math.random() * 0.6)); pv.set(x, r.y + k * 0.2, z); m.compose(pv, q, sv); rocks.setMatrixAt(rn, m); rocks.setColorAt(rn, ROCK_COL[rn % ROCK_COL.length]); rn++;
-    }
-    q.identity(); rocks.count = Math.min(rn, rockCap()); rocks.instanceMatrix.needsUpdate = true; if (rocks.instanceColor) rocks.instanceColor.needsUpdate = true; rocksPlaced = rn;
-    trunks.count = crowns.count = Math.min(n, treeCap()); trunks.instanceMatrix.needsUpdate = crowns.instanceMatrix.needsUpdate = true; if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true; treesPlaced = n;
-  }
+  SC.build({ tr, groundAt, world, kind: S.scene, quality: S.quality }); builtQ = S.quality; builtKind = S.scene; // jungle plants, in chunks along the track
   buildTrackside(groundAt);
 }
 
@@ -318,7 +307,7 @@ function chevronTex(dir) { return tex(128, 128, (g) => { g.fillStyle = '#f5c400'
 function buildTrackside(groundAt) {
   const o = {}, p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(1, 1, 1), m = new THREE.Matrix4(), col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
   const yaw = (tx, tz) => q.setFromAxisAngle(up, Math.atan2(-tz, tx)); // a box's x axis is along the track
-  const quality = S.quality === 'low' ? 0.4 : S.quality === 'medium' ? 0.7 : 1;
+  const quality = S.quality === 'lite' ? 0.25 : S.quality === 'low' ? 0.4 : S.quality === 'medium' ? 0.7 : 1;
   // 1. padding on the outside of every sharp corner, in red, white and blue
   const bags = instanced(SIDE.bag, '#ffffff', 420); const pal = ['#d8342b', '#f2f2f2', '#2f64b8']; let nb = 0;
   for (let s = 60; s < FIN - 20 && nb < 420; s += 1.8) {
@@ -347,16 +336,13 @@ function buildTrackside(groundAt) {
     mk(new THREE.BoxGeometry(w, h, d), hutM, 0, h / 2, 0); mk(new THREE.BoxGeometry(w + 0.6, 0.25, d + 0.6), roofM, 0, h + 0.12, 0);
     const win = mk(new THREE.BoxGeometry(w * 0.6, h * 0.35, 0.05), glassM, 0, h * 0.62, side > 0 ? -d / 2 - 0.03 : d / 2 + 0.03); void win;
   };
-  hut(30, -1, 5, 3, 4); hut(FIN - 16, 1, 4, 5.5, 4);
-  // 4. rocks near the track
-  const rocks = instanced(SIDE.rock, '#8c8a84', Math.round(150 * quality)); let nr = 0;
-  for (let t = 0; t < 1200 && nr < Math.round(150 * quality); t++) {
-    const i = Math.floor(Math.random() * tr.n), a = Math.random() * 6.283, dist = 12 + Math.random() * 60; const x = tr.px[i] + Math.cos(a) * dist, z = tr.pz[i] + Math.sin(a) * dist, r = groundAt(x, z);
-    if (r.d < 11) continue; const k = 0.4 + Math.random() * Math.random() * 2.2;
-    p.set(x, r.y + k * 0.3, z); q.setFromEuler(new THREE.Euler(Math.random() * 3, Math.random() * 3, Math.random() * 3)); sc.set(k * (0.8 + Math.random() * 0.6), k * 0.7, k * (0.8 + Math.random() * 0.6)); m.compose(p, q, sc);
-    rocks.setMatrixAt(nr, m); rocks.setColorAt(nr, col.setHSL(0.09, 0.05, 0.38 + Math.random() * 0.2)); nr++;
+  const placeHut = (s, side) => { sample(tr, s, o); worldPos(o, side * (tr.halfW + 7.5), p); const gy = groundAt(p.x, p.z).y; worldPos(o, 0, m3); SC.prop(world, 'Hut', p.x, gy, p.z, Math.atan2(-(m3.x - p.x), -(m3.z - p.z))); }; // the window faces the road
+  const m3 = new THREE.Vector3();
+  if (!SC.ready()) { hut(30, -1, 5, 3, 4); hut(FIN - 16, 1, 4, 5.5, 4); } else {
+    placeHut(30, -1); placeHut(FIN - 16, 1);
+    let lastT = -999, nT = 0; // tyre walls on the outside of the sharpest bends
+    for (let s = 70; s < FIN - 40 && nT < 4; s += 3) { sample(tr, s, o); if (Math.abs(o.kap) > 0.045 && s - lastT > 80) { worldPos(o, -Math.sign(o.kap) * (tr.halfW + 2.6), p); SC.prop(world, 'TyreWall', p.x, groundAt(p.x, p.z).y, p.z, Math.atan2(-o.tz, o.tx)); lastT = s; nT++; } }
   }
-  rocks.count = nr; rocks.instanceMatrix.needsUpdate = true; if (rocks.instanceColor) rocks.instanceColor.needsUpdate = true;
   // 5. spectators at the start, the finish and behind the padding of the sharpest corners
   const maxP = Math.round(90 * quality), bodies = instanced(SIDE.body, '#ffffff', maxP), heads = instanced(SIDE.head, '#c99a78', maxP); let np = 0;
   const crowd = (s0, s1, n, dMin, dMax) => {
@@ -446,7 +432,7 @@ function numberPlate(n) { const t = tex(64, 40, (g) => { g.fillStyle = '#fff'; g
 // Low quality keeps the cheap matte material (phones).
 const glossHi = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 0.75 }), metalHi = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.9, roughness: 0.22, envMapIntensity: 1.1 });
 const visorHi = new THREE.MeshPhysicalMaterial({ color: '#0e1620', metalness: 0.6, roughness: 0.05, clearcoat: 1, envMapIntensity: 1.6 });
-const shiny = () => S.quality !== 'low';
+const shiny = () => !lowQ();
 const kartMat = lam({ vertexColors: true }), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _m = new THREE.Matrix4(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
 function bake(parts) {
   const list = parts.map(([geom, color, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1]) => {
@@ -794,7 +780,7 @@ function syncSeg() {
   $('botR').value = S.tune.bots; $('botN').textContent = S.tune.bots;
 }
 document.querySelectorAll('.seg[data-k]').forEach((seg) => seg.addEventListener('click', (e) => {
-  const b = e.target.closest('button'); if (!b) return; S[seg.dataset.k] = seg.dataset.k === 'track' ? +b.dataset.v : b.dataset.v; save(); if (['track', 'road', 'length'].includes(seg.dataset.k)) { setTrack(S.track); trackText(); } syncSeg(); if (seg.dataset.k === 'quality') applyQuality(); if (seg.dataset.k === 'tilt') applyTilt();
+  const b = e.target.closest('button'); if (!b) return; S[seg.dataset.k] = seg.dataset.k === 'track' ? +b.dataset.v : b.dataset.v; save(); if (['track', 'road', 'length'].includes(seg.dataset.k)) { setTrack(S.track); trackText(); } syncSeg(); if (seg.dataset.k === 'quality') applyQuality(); if (seg.dataset.k === 'scene') { buildWorld(); applyScene(); } if (seg.dataset.k === 'tilt') applyTilt();
 }));
 // ---- tilt steering and the phone controller panel ----
 function syncTilt() { $('touch').classList.toggle('tilt', tilt.on && S.tilt === 'on'); }
@@ -864,14 +850,18 @@ function adapt(ms) {
   if (slowT > 1200 && resScale > 0.5) { resScale = Math.max(0.5, resScale - 0.12); slowT = 0; ftEma = 18; setPR(); }
   else if (fastT > 4000 && resScale < 1) { resScale = Math.min(1, resScale + 0.08); fastT = 0; setPR(); }
 }
+function applyScene() { // light, fog, sky and backdrop for the chosen scene and quality
+  SC.applyLook({ scene, SKY, hemi, sun, floor: skyFloor, dome: skyGroup.children[0] }, S.scene, S.quality);
+  envTex?.dispose(); envTex = null; setEnv(); // the glossy karts reflect this sky
+}
 function applyQuality() {
   const q = S.quality, dpr = window.devicePixelRatio || 1;
-  basePR = Math.min(dpr, q === 'low' ? 1 : q === 'medium' ? 1.5 : 2); resScale = 1; slowT = fastT = 0; ftEma = 16; warm = 0; renderer.setPixelRatio(basePR);
-  const sh = q !== 'low'; renderer.shadowMap.enabled = sh; sun.castShadow = sh; // medium too, at a smaller shadow map
+  basePR = Math.min(dpr, q === 'lite' ? 0.7 : q === 'low' ? 1 : q === 'medium' ? 1.5 : 2); resScale = 1; slowT = fastT = 0; ftEma = 16; warm = 0; renderer.setPixelRatio(basePR);
+  const sh = q === 'medium' || q === 'high'; renderer.shadowMap.enabled = sh; sun.castShadow = sh; // medium too, at a smaller shadow map
   const ms = q === 'high' ? 2048 : 1024; if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); sun.shadow.map?.dispose(); sun.shadow.map = null; }
-  trunks.count = crowns.count = Math.min(treesPlaced, treeCap()); rocks.count = Math.min(rocksPlaced, rockCap());
+  if (builtQ !== null && (builtQ !== q || builtKind !== S.scene)) buildWorld(); // plant density depends on the tier
   setEnv();
-  scene.fog.far = q === 'low' ? 260 : 420;
+  applyScene();
   for (const m of mats) m.needsUpdate = true;
   renderer.setSize(innerWidth, innerHeight);
 }
@@ -889,6 +879,7 @@ function setTrack(id, opt = roadOpt()) {
   tr = t; buildWorld(); buildMini();
 }
 function trackText() { $('menuTrack').textContent = `Downhill racing · ${TRACKS[tr.id].name}`; $('menuBlurb').textContent = TRACKS[tr.id].name; $('pvMenuInfo').textContent = trackFacts(tr.id); drawPreview($('pvMenu'), tr.id); }
+await Promise.race([SC.load(), new Promise((r) => setTimeout(r, 6000))]); // the jungle props (157 KB); without them the world draws bare
 buildWorld(); buildMini(); trackText();
 function drawMini() {
   mg.clearRect(0, 0, 260, 260); mg.lineWidth = 9; mg.lineJoin = 'round'; mg.strokeStyle = 'rgba(255,255,255,.85)'; mg.beginPath();
@@ -1165,7 +1156,7 @@ function emitBoost(k, dt) {
   }
 }
 // ---------- scrape sparks and dust, tyre smoke, wind streaks (art pass 2) ----------
-const fxRate = () => (S.quality === 'low' ? 0.35 : S.quality === 'medium' ? 0.7 : 1);
+const fxRate = () => (S.quality === 'lite' ? 0.2 : S.quality === 'low' ? 0.35 : S.quality === 'medium' ? 0.7 : 1);
 const count = (perSec, dt) => { const e = perSec * dt; let n = Math.floor(e); if (Math.random() < e - n) n++; return n; };
 const vS = new THREE.Vector3();
 function emitFx(k, dt) {
@@ -1188,7 +1179,7 @@ wind.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Arra
 const respawnWind = (w, far) => { const a = Math.random() * 6.283, r = 1.4 + Math.random() * 4.5; w.x = Math.cos(a) * r; w.y = Math.sin(a) * r * 0.7; w.z = -(far ? 3 + Math.random() * 22 : 24); };
 for (let i = 0; i < WS; i++) { const w = {}; respawnWind(w, true); windP.push(w); }
 function stepWind(dt, v) {
-  const on = S.quality !== 'low' && state !== 'menu' && v > 12; wind.visible = on; if (!on) return;
+  const on = !lowQ() && state !== 'menu' && v > 12; wind.visible = on; if (!on) return;
   wind.material.opacity = Math.min(0.5, (v - 12) / 30); const a = wind.geometry.attributes.position.array, len = 0.4 + v * 0.1;
   windP.forEach((w, i) => { w.z += v * 1.1 * dt; if (w.z > -1.5) respawnWind(w, false); const o6 = i * 6; a[o6] = w.x; a[o6 + 1] = w.y; a[o6 + 2] = w.z; a[o6 + 3] = w.x; a[o6 + 4] = w.y; a[o6 + 5] = w.z - len; });
   wind.geometry.attributes.position.needsUpdate = true;
@@ -1214,7 +1205,7 @@ const ovScene = new THREE.Scene(), ovCam = new THREE.OrthographicCamera(-1, 1, 1
 }
 let mirrorN = 0, mirrorShown = false;
 function drawMirror() {
-  const on = !!race && (state === 'online' || state === 'race') && S.quality !== 'low' && !lookingBack();
+  const on = !!race && (state === 'online' || state === 'race') && !lowQ() && !lookingBack();
   if (on !== mirrorShown) { mirrorShown = on; $('mirror').style.display = on ? 'block' : 'none'; }
   if (!on) return;
   const idx = race.karts.indexOf(player), mesh = meshes[idx];
@@ -1223,7 +1214,8 @@ function drawMirror() {
     mirrorCam.position.copy(vP).addScaledVector(vN, 1.05).addScaledVector(vF, 0.1); mirrorCam.up.copy(vN);
     mirrorCam.lookAt(vE.copy(mirrorCam.position).addScaledVector(vF, -10).addScaledVector(vN, -0.5));
     const wasVisible = mesh.visible, auto = renderer.shadowMap.autoUpdate; mesh.visible = false; renderer.shadowMap.autoUpdate = false;
-    renderer.setRenderTarget(mirrorRT); renderer.render(scene, mirrorCam); renderer.setRenderTarget(null);
+    const undoCull = SC.mirrorCull(vP);
+    renderer.setRenderTarget(mirrorRT); renderer.render(scene, mirrorCam); renderer.setRenderTarget(null); undoCull();
     mesh.visible = wasVisible; renderer.shadowMap.autoUpdate = auto;
   }
   const r = $('mirror').getBoundingClientRect(), x = r.left + 3, y = innerHeight - r.bottom + 3, w = r.width - 6, h = r.height - 6;
@@ -1688,10 +1680,21 @@ function drawRace(dt, t) {
   if (hNow <= 0.01 && p._top > 0.15) { AU.thump(3 + p._top * 8); shake = Math.max(shake, Math.min(0.35, p._top * 0.4)); p._top = 0; } else if (hNow <= 0.01) p._top = 0;
   hudT += dt; if (hudT > 0.05) { updHud(); hudT = 0; }
 }
+let lastDraw = 0, lagT = 0, liteAsked = false;
+function lagCheck(ms) { // Low is still too slow after the automatic resolution drop: offer Lite (never switch without asking)
+  if (ms > 200) return;
+  if (liteAsked || S.quality !== 'low' || (state !== 'race' && state !== 'online')) { lagT = 0; return; }
+  lagT = ftEma > 30 ? lagT + ms : 0; if (lagT < 6000) return; liteAsked = true;
+  const el = document.createElement('div'); el.className = 'toast'; el.style.pointerEvents = 'auto'; el.textContent = 'Running slow? ';
+  const b = document.createElement('button'); b.textContent = 'Switch to Lite'; b.className = 'btn'; b.style.marginLeft = '8px';
+  b.onclick = () => { S.quality = 'lite'; save(); syncSeg(); applyQuality(); el.remove(); }; el.append(b); $('toasts').appendChild(el); setTimeout(() => el.remove(), 9000);
+}
 function frame(now) {
   requestAnimationFrame(frame);
+  if (S.quality === 'lite' && S.fps !== 'max' && now - lastDraw < 29) return; lastDraw = now; // Lite: 30 fps by default (the 120 Hz simulation is unaffected)
+  renderer.info.reset();
   const real = Math.max(0, Math.min(0.25, (now - last) / 1000)); // online must make 120 inputs a second even at low frame rates
-  const dt = Math.min(0.05, real); adapt((now - last) || 16); last = now; const t = now / 1000;
+  const dt = Math.min(0.05, real); adapt((now - last) || 16); lagCheck((now - last) || 16); last = now; const t = now / 1000;
   if (race && state === 'online') {
     readInput(); online.update(real, input); // our kart is predicted, the server has the final word
     drawRace(dt, t); updNet(dt);
@@ -1711,7 +1714,7 @@ function frame(now) {
   } else if (state === 'replay') replayFrame(dt, t);
   else if (state === 'sumo') { sumo.frame(dt); AU.update(null); }
   else AU.update(null);
-  AU.score(); updCamera(dt, t); updSky(dt); updEmotes(dt); updSays(dt);
+  AU.score(); updCamera(dt, t); updSky(dt); SC.update(camera.position, dt, race && player ? player.v : 0, !!race && (state === 'race' || state === 'online')); updEmotes(dt); updSays(dt);
   renderer.render(scene, camera);
   if (state !== 'replay' && state !== 'sumo') drawMirror();
 }
@@ -1734,7 +1737,7 @@ const sumoRacers = (n) => [...ROSTER.slice(0, Math.max(1, n - 1)).map((r) => ({ 
 const sumo = createSumo({ scene, camera, $, toast, input: sumoInput, racers: sumoRacers, sfx: (name, ...a) => AU.play(name, ...a),
   riderFor: (char, color) => (modelsReady() ? buildKartModel(char, color, !shiny()).upper : null),
   bumper: (color) => buildBumperModel(color, !shiny()),
-  showWorld: (on) => { world.visible = rocks.visible = trunks.visible = crowns.visible = on; } });
+  showWorld: (on) => { world.visible = on; } });
 const touchLabels = { tT: 'Tuck', tB: 'Brake' };
 function sumoScreen() {
   AU.init(); stopSpec(); setupPowers(false); clearSays();
@@ -1798,3 +1801,4 @@ syncSeg(); buildTune(); applyQuality();
 $('load').style.display = 'none';
 lobby.openFromLink();
 requestAnimationFrame(frame);
+globalThis.__gkInfo = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, fps: Math.round(1000 / ftEma), quality: S.quality, ...SC.stats() }); // for the browser checks

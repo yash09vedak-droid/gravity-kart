@@ -1,0 +1,218 @@
+// Gravity Karts scenery (v1.40.0): Jungle and Snow Jungle. Client only; the simulation never sees any of this.
+//   models/gk-jungle.glb (art/gk_jungle.py) -> every prop is baked into ONE vertex-coloured geometry and drawn as instanced meshes.
+//   The vegetation is cut into 96 m chunks along the track, so only the stretch you can see is drawn (three.js cannot skip single instances).
+//   Each quality tier (lite / low / medium / high) has its own density, draw distance, fog and snow.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { sample, worldPos } from '../shared/core.js';
+
+export const SCENES = ['jungle', 'snow'];
+let src = null;
+export const ready = () => !!src;
+export async function load(base = import.meta.env?.BASE_URL || '/') {
+  try { const g = await new GLTFLoader().loadAsync(`${base}models/gk-jungle.glb`); src = g.scene; src.updateMatrixWorld(true); return true; }
+  catch (e) { console.warn('jungle props unavailable', e); src = null; return false; }
+}
+
+// ---------- look and quality tables ----------
+export const LOOK = {
+  jungle: { top: '#3f86c9', mid: '#9fcbe9', hor: '#cfe8bd', fog: '#b6dcaa', hemiSky: '#e6f4d8', hemiGround: '#4a6b3a', hemi: 1.1, sun: '#ffe1a8', sunI: 2.3, floor: '#27502a',
+    ground: ['#2b5b28', '#4a4a2a', '#1b411f'], soil: '#4b3a28', crowns: ['#1a5a2a', '#23702f', '#2f8438', '#17501f'] },
+  snow: { top: '#7fa6c9', mid: '#c9dcea', hor: '#e6eef4', fog: '#dde8f0', hemiSky: '#eaf2ff', hemiGround: '#8e9aa6', hemi: 1.25, sun: '#fff3e6', sunI: 2.0, floor: '#e8f0f5',
+    ground: ['#e9f0f5', '#d3dfe8', '#b9c9d6'], soil: '#b7aea0', crowns: ['#5f8f78', '#6fa28a', '#7bb095', '#4e7f69'] },
+};
+// dens: near / mid / far plants; range: draw distance of each band (m); fog [near, far]; snow: flakes; scale: render scale of the screen
+// (anything past the fog is invisible, so no band is drawn further than its fog allows)
+const TIERS = {
+  lite: { dens: [0.22, 0.25, 0], range: [45, 65, 0], fog: [14, 85], snow: 0, full: false, chunk: 160 },
+  low: { dens: [0.35, 0.35, 0.3], range: [60, 80, 105], fog: [25, 150], snow: 150, full: true },
+  medium: { dens: [0.6, 0.6, 0.6], range: [75, 100, 140], fog: [30, 200], snow: 300, full: true },
+  high: { dens: [1, 1, 1], range: [95, 130, 180], fog: [35, 260], snow: 450, full: true },
+};
+export const tier = (q) => TIERS[q] || TIERS.low;
+
+// ---------- baking props into one coloured geometry ----------
+const DOUBLE = new Set(['Palm_A', 'Fern_A', 'Fern_B', 'BroadLeaf_A', 'Flower_Pink_A', 'Hibiscus_A', 'Vine_A']);
+const FROST = new THREE.Color('#eef4f8'), DULL = new THREE.Color('#8fb3a4'), tmp = new THREE.Color();
+const baked = new Map();
+function bake(name, kind, skip) {
+  const key = `${kind}|${name}|${skip || ''}`; if (baked.has(key)) return baked.get(key);
+  const root = src?.getObjectByName(name); if (!root) return null;
+  const parts = [];
+  root.traverse((o) => {
+    if (!o.isMesh || (skip && skip.test(o.name))) return;
+    const m = Array.isArray(o.material) ? o.material[0] : o.material;
+    const g0 = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); g0.applyMatrix4(o.matrixWorld);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', g0.getAttribute('position')); g.setAttribute('normal', g0.getAttribute('normal'));
+    const n = g.getAttribute('position').count, nrm = g.getAttribute('normal'), ca = new Float32Array(n * 3), leafy = /^(Leaf|Moss|Flower|Stamen)/.test(m.name), glow = m.emissive && m.emissive.r + m.emissive.g + m.emissive.b > 0.3;
+    for (let i = 0; i < n; i++) {
+      tmp.copy(m.color);
+      if (kind === 'snow' && !glow && !/^(Gate|Hut|Tyre|Check|Board)/.test(m.name)) { // frost: leaves go dull and white, every upward face gets snow
+        if (leafy) tmp.lerp(DULL, 0.28);
+        const up = Math.min(1, Math.max(0, (nrm.getY(i) - 0.05) / 0.5)); tmp.lerp(FROST, Math.min(0.92, (leafy ? 0.4 : 0.1) + up * 0.62));
+      }
+      ca[i * 3] = tmp.r; ca[i * 3 + 1] = tmp.g; ca[i * 3 + 2] = tmp.b;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(ca, 3)); parts.push(g); g0.dispose();
+  });
+  if (!parts.length) return null;
+  const out = mergeGeometries(parts); parts.forEach((p) => p.dispose()); baked.set(key, out); return out;
+}
+const matFront = new THREE.MeshLambertMaterial({ vertexColors: true }), matDouble = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+export function clearBaked() { for (const g of baked.values()) g.dispose(); baked.clear(); }
+
+// ---------- scatter ----------
+// rate: instances per metre of track (both sides); off: metres beyond the road edge; band 0 near plants, 1 trees, 2 far trees
+const SPECS = [
+  { n: ['Fern_A', 'Fern_B', 'BroadLeaf_A'], rate: 6.0, off: [1.6, 14], sc: [1.2, 2.3], band: 0 },
+  { n: ['Hibiscus_A'], rate: 0.36, off: [1.2, 10], sc: [1.0, 1.7], band: 0 },
+  { n: ['Flower_Pink_A'], rate: 0.27, off: [1.2, 10], sc: [1.0, 1.7], band: 0 },
+  { n: ['RockMoss_A', 'RockMoss_B'], rate: 0.13, off: [1.6, 11], sc: [0.8, 2.4], band: 0 },
+  { n: ['TreeBig_A', 'TreeBig_B'], rate: 0.33, off: [6.3, 15], sc: [1.2, 1.8], band: 1, vine: 0.5 },
+  { n: ['TreeBig_A', 'TreeBig_B', 'Palm_A', 'TreeThin_A'], rate: 0.4, off: [8.8, 22], sc: [0.9, 1.6], band: 1 },
+  { n: ['TreeBig_A_Lite', 'TreeBig_B_Lite', 'TreeThin_A', 'Palm_A'], rate: 0.7, off: [16, 36], sc: [0.9, 1.6], band: 1 }, // simpler trees filling in behind
+  { n: ['TreeBig_A_Lite', 'TreeBig_B_Lite', 'TreeThin_A', 'Palm_A'], rate: 0.8, off: [26, 100], sc: [1.0, 1.8], band: 2 },
+];
+const CHUNK = 96, CAP = 7000; // metres of track per chunk (the far trees are split by side as well); most instances of one kind on one track
+const group = new THREE.Group(); let culls = [], info = { instances: 0, meshes: 0 }, curKind = 'jungle', curQ = 'high';
+const rng = (seed) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+
+export function clear() {
+  for (const e of culls) { e.mesh.dispose(); }
+  culls = []; info = { instances: 0, meshes: 0 }; group.clear();
+}
+// ctx: { tr, groundAt(x, z) -> { d, y }, world, kind, quality }
+export function build(ctx) {
+  clear(); if (!src) return; const { tr, groundAt, world } = ctx, T = tier(ctx.quality); curKind = ctx.kind; curQ = ctx.quality; if (group.parent !== world) world.add(group);
+  const CH = T.chunk || CHUNK, R = rng(1234 + tr.n), o = {}, p = new THREE.Vector3(), q = new THREE.Quaternion(), sv = new THREE.Vector3(), mm = new THREE.Matrix4(), UPV = new THREE.Vector3(0, 1, 0);
+  const buckets = new Map(); // `${band}|${chunk}|${prop}` -> flat matrices
+  const put = (band, s, name, x, y, z, k, rot, side) => {
+    const key = `${band}|${Math.floor(s / CH)}${band === 2 ? side : ''}|${name}`; let a = buckets.get(key); if (!a) buckets.set(key, a = []);
+    q.setFromAxisAngle(UPV, rot); sv.set(k * (0.92 + R() * 0.16), k * (0.9 + R() * 0.25), k * (0.92 + R() * 0.16)); mm.compose(p.set(x, y, z), q, sv); a.push(...mm.elements);
+  };
+  for (const sp of SPECS) {
+    const dens = T.dens[sp.band]; if (dens <= 0) continue;
+    let count = sp.rate * tr.len * dens; count = Math.min(count, CAP); count = Math.round(count);
+    for (let i = 0; i < count; i++) {
+      const s = R() * tr.len, side = R() < 0.5 ? -1 : 1, off = sp.off[0] + R() * (sp.off[1] - sp.off[0]), k = sp.sc[0] + R() * (sp.sc[1] - sp.sc[0]);
+      sample(tr, s, o); worldPos(o, side * (tr.halfW + off), p); const x = p.x, z = p.z, g = groundAt(x, z); if (g.d < tr.halfW + 1.4) continue; // not on another stretch of road
+      let name = sp.n[Math.floor(R() * sp.n.length)];
+      if (sp.band === 1 && !T.full && !/_Lite$|Thin|Palm/.test(name)) name += '_Lite'; // lite: simple trees only
+      const rot = R() * 6.283; put(sp.band, s, name, x, g.y - (sp.band === 0 ? 0.05 : 0.2), z, k, rot, side);
+      if (sp.vine && R() < sp.vine * dens) { const a = R() * 6.283; put(1, s, 'Vine_A', x + Math.cos(a) * 1.6 * k, g.y + 6.6 * k, z + Math.sin(a) * 1.6 * k, 1, R() * 6.283, side); }
+    }
+  }
+  for (const [key, arr] of buckets) {
+    const [bs, , name] = key.split('|'), band = +bs, geo = bake(name, curKind); if (!geo) continue;
+    const n = arr.length / 16, mesh = new THREE.InstancedMesh(geo, DOUBLE.has(name) ? matDouble : matFront, n);
+    mesh.instanceMatrix.array.set(arr); mesh.instanceMatrix.needsUpdate = true; mesh.castShadow = mesh.receiveShadow = false; mesh.computeBoundingSphere(); mesh.matrixAutoUpdate = false;
+    group.add(mesh); culls.push({ mesh, band, c: mesh.boundingSphere.center, r: mesh.boundingSphere.radius, range: T.range[band] }); info.instances += n; info.meshes++;
+  }
+}
+let acc = 99;
+export function update(camPos, dt, speed, active) {
+  if ((acc += dt) > 0.1) { acc = 0; for (const e of culls) e.mesh.visible = Math.hypot(camPos.x - e.c.x, camPos.z - e.c.z) < e.range + e.r; }
+  if (snow) {
+    snow.visible = active && curKind === 'snow' && snowN > 0; if (!snow.visible) return;
+    const a = snow.geometry.attributes.position.array, t = performance.now() / 1000;
+    for (let i = 0; i < snowN; i++) {
+      const j = i * 3; a[j + 2] += speed * dt; a[j + 1] -= (2.2 + (i % 5) * 0.35) * dt; a[j] += Math.sin(t * 0.7 + i) * 0.4 * dt;
+      if (a[j + 2] > -1.2) { a[j] = (Math.random() - 0.5) * 18; a[j + 1] = Math.random() * 9 - 2; a[j + 2] = -(14 + Math.random() * 24); } else if (a[j + 1] < -5) a[j + 1] = 5 + Math.random() * 2;
+    }
+    snow.geometry.attributes.position.needsUpdate = true;
+  }
+}
+// the rear-view mirror is a 384 px picture: draw only the plants close to the road in it. Returns a function that puts everything back.
+export function mirrorCull(pos) {
+  const saved = culls.map((e) => e.mesh.visible);
+  for (const e of culls) if (e.band === 2 || (e.band === 1 && Math.hypot(pos.x - e.c.x, pos.z - e.c.z) > 60 + e.r * 0.5)) e.mesh.visible = false;
+  return () => culls.forEach((e, i) => { e.mesh.visible = saved[i]; });
+}
+export const stats = () => { // visible-by-distance triangles per band (before the camera's own frustum culling)
+  const tri = [0, 0, 0], n = [0, 0, 0];
+  for (const e of culls) if (e.mesh.visible) { const b = e.band; tri[b] += (e.mesh.geometry.getAttribute('position').count / 3) * e.mesh.count; n[b]++; }
+  return { ...info, scene: curKind, quality: curQ, bandTris: tri.map(Math.round), bandMeshes: n };
+};
+
+// ---------- gates, hut, tyre walls ----------
+const solid = new THREE.MeshLambertMaterial({ vertexColors: true });
+function labelTex(text, bg) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 64; const g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, 512, 64);
+  g.fillStyle = 'rgba(255,255,255,.9)'; g.fillRect(0, 0, 512, 4); g.fillRect(0, 60, 512, 4);
+  g.fillStyle = '#fff'; g.font = '400 50px Bungee, Barlow, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 256, 35);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+// a, b: the two world points either side of the road. Returns false if the models are missing (the caller then draws the old banner).
+export function gate(world, finish, a, b, halfW, text, bg) {
+  const geo = bake(finish ? 'FinishArch' : 'StartGate', curKind, /Board/); if (!geo) return false;
+  const g = new THREE.Group(), m = new THREE.Mesh(geo, solid); m.castShadow = true; g.add(m);
+  const t = labelTex(text, bg), pm = new THREE.MeshBasicMaterial({ map: t });
+  for (const sd of [-1, 1]) { const pl = new THREE.Mesh(new THREE.PlaneGeometry(10.6, 1.15), pm); pl.position.set(0, 4.9, sd * 0.36); if (sd < 0) pl.rotation.y = Math.PI; g.add(pl); }
+  g.position.set((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); g.rotation.y = Math.atan2(-(b.z - a.z), b.x - a.x); g.scale.x = (halfW + 1.1) / 5.3;
+  world.add(g); return { group: g, tex: t };
+}
+// one-off props (Hut, TyreWall): front toward -z of the prop; yaw is the three.js rotation about y
+export function prop(world, name, x, y, z, yaw, scale = 1) {
+  const geo = bake(name, curKind); if (!geo) return false;
+  const m = new THREE.Mesh(geo, solid); m.position.set(x, y, z); m.rotation.y = yaw; m.scale.setScalar(scale); m.castShadow = m.receiveShadow = true; world.add(m); return true;
+}
+
+// ---------- ground texture (detail multiplied over the vertex colours) ----------
+const gTex = {};
+export function groundTexture(kind) {
+  if (gTex[kind]) return gTex[kind];
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), r = rng(kind === 'snow' ? 5 : 9);
+  g.fillStyle = kind === 'snow' ? '#f2f4f6' : '#d9d9d9'; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 900; i++) { const v = kind === 'snow' ? 215 + r() * 40 : 130 + r() * 125; g.fillStyle = `rgba(${v},${v},${v},${0.25 + r() * 0.4})`; const s = 2 + r() * (kind === 'snow' ? 10 : 7); g.beginPath(); g.ellipse(r() * 256, r() * 256, s, s * 0.45, r() * 3, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(70, 70); t.anisotropy = 2; return gTex[kind] = t;
+}
+// soft dark blotches that tile along the road: sunlight through leaves
+let shadeTex = null;
+export function shadeTexture() {
+  if (shadeTex) return shadeTex;
+  const c = document.createElement('canvas'); c.width = 128; c.height = 512; const g = c.getContext('2d'), r = rng(21); g.clearRect(0, 0, 128, 512);
+  for (let i = 0; i < 20; i++) { const x = r() * 128, y = r() * 512, s = 14 + r() * 26; for (const dy of [-512, 0, 512]) { const gr = g.createRadialGradient(x, y + dy, 1, x, y + dy, s); gr.addColorStop(0, 'rgba(10,30,10,.42)'); gr.addColorStop(1, 'rgba(10,30,10,0)'); g.fillStyle = gr; g.beginPath(); g.ellipse(x, y + dy, s, s * 1.8, 0, 0, 7); g.fill(); } }
+  shadeTex = new THREE.CanvasTexture(c); shadeTex.colorSpace = THREE.SRGBColorSpace; shadeTex.wrapS = shadeTex.wrapT = THREE.RepeatWrapping; return shadeTex;
+}
+
+// ---------- sky, backdrop, light, fog ----------
+let skyG = null, bands = [], snow = null, snowN = 0;
+function backdropTex(kind, far) {
+  const L = LOOK[kind], c = document.createElement('canvas'); c.width = 1024; c.height = 256; const g = c.getContext('2d'), r = rng(far ? 7 : 3), haze = new THREE.Color(L.fog), mix = far ? 0.62 : 0.36;
+  const col = (hex) => `#${new THREE.Color(hex).lerp(haze, mix).getHexString()}`;
+  g.fillStyle = col(L.crowns[3]); g.fillRect(0, 150, 1024, 106);
+  for (let i = 0; i < 120; i++) {
+    const x = r() * 1024, y = 62 + r() * 90, rad = 18 + r() * 34; g.fillStyle = col(L.crowns[Math.floor(r() * 4)]);
+    for (const dx of [-1024, 0, 1024]) { g.beginPath(); g.ellipse(x + dx, y, rad * 1.15, rad * 0.8, 0, 0, 7); g.fill(); if (kind === 'snow') { g.fillStyle = 'rgba(244,248,251,.8)'; g.beginPath(); g.ellipse(x + dx, y - rad * 0.38, rad * 0.8, rad * 0.32, 0, 0, 7); g.fill(); g.fillStyle = col(L.crowns[Math.floor(r() * 4)]); } }
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.repeat.set(far ? 2 : 3, 1); return t;
+}
+// skyGroup: the group in game.js that follows the camera (dome first). Removes the old cone hills and adds two bands of painted jungle.
+export function initSky(group_, camera) {
+  skyG = group_;
+  for (const ch of [...skyG.children]) if (ch.geometry?.type === 'ConeGeometry') { skyG.remove(ch); }
+  for (const [r, h, base, far] of [[420, 170, -70, true], [300, 120, -55, false]]) {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 48, 1, true), new THREE.MeshBasicMaterial({ transparent: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+    m.position.y = base + h / 2; m.renderOrder = -2; m.userData.far = far; skyG.add(m); bands.push(m);
+  }
+  const pts = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: '#ffffff', size: 0.14, transparent: true, opacity: 0.9, depthWrite: false, fog: false }));
+  pts.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(450 * 3), 3)); pts.frustumCulled = false; pts.visible = false; camera.add(pts); snow = pts;
+}
+const fogCol = new THREE.Color();
+// ctx: { scene, SKY, hemi, sun, floor (mesh), dome (mesh) }
+export function applyLook(ctx, kind, quality) {
+  const L = LOOK[kind], T = tier(quality); curKind = kind; curQ = quality;
+  ctx.SKY.set(L.fog); ctx.scene.fog.color.copy(ctx.SKY); const k = kind === 'snow' ? 0.85 : 1; ctx.scene.fog.near = T.fog[0] * k; ctx.scene.fog.far = T.fog[1] * k;
+  ctx.hemi.color.set(L.hemiSky); ctx.hemi.groundColor.set(L.hemiGround); ctx.hemi.intensity = L.hemi; ctx.sun.color.set(L.sun); ctx.sun.intensity = L.sunI;
+  ctx.floor.material.color.set(L.floor);
+  const pos = ctx.dome.geometry.attributes.position, cols = ctx.dome.geometry.attributes.color, top = new THREE.Color(L.top), mid = new THREE.Color(L.mid), hor = new THREE.Color(L.hor), c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) { const h = Math.max(0, pos.getY(i) / 850); if (h < 0.25) c.copy(hor).lerp(mid, h / 0.25); else c.copy(mid).lerp(top, Math.min(1, (h - 0.25) / 0.6)); cols.setXYZ(i, c.r, c.g, c.b); }
+  cols.needsUpdate = true;
+  for (const b of bands) { b.material.map?.dispose(); b.material.map = backdropTex(kind, b.userData.far); b.material.needsUpdate = true; b.visible = T.range[2] > 0 || true; }
+  snowN = Math.min(450, T.snow); if (snow) snow.geometry.setDrawRange(0, snowN);
+  if (snow && snowN) { const a = snow.geometry.attributes.position.array; for (let i = 0; i < 450; i++) { a[i * 3] = (Math.random() - 0.5) * 18; a[i * 3 + 1] = Math.random() * 12 - 5; a[i * 3 + 2] = -(2 + Math.random() * 36); } snow.geometry.attributes.position.needsUpdate = true; }
+}
+// the colours the terrain tiles use for each scene
+export const groundColors = (kind) => LOOK[kind].ground.map((h) => new THREE.Color(h));
+export const soilColor = (kind) => new THREE.Color(LOOK[kind].soil);

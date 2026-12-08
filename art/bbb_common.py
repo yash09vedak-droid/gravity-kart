@@ -81,10 +81,14 @@ def smooth_profile(pts, n=4):
 
 def bm_tube(points, radius, seg=10, cap=True):
     """A tube along a polyline (list of xyz), constant radius, with round-ish caps."""
-    bm = bmesh.new(); pts = [Vector(p) for p in points]; rings = []
+    bm = bmesh.new(); pts = [Vector(p) for p in points]; rings = []; u = None
     for i, p in enumerate(pts):
         d = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
-        up = Vector((0, 0, 1)) if abs(d.z) < 0.9 else Vector((1, 0, 0)); u = d.cross(up).normalized(); v = d.cross(u).normalized()
+        if u is None:
+            up = Vector((0, 0, 1)) if abs(d.z) < 0.9 else Vector((1, 0, 0)); u = d.cross(up).normalized()
+        else:  # carry the previous frame along (no sudden flips, so no twists)
+            u = (u - d * u.dot(d)).normalized()
+        v = d.cross(u).normalized()
         r = radius(i / (len(pts) - 1)) if callable(radius) else radius
         rings.append([bm.verts.new(p + (u * math.cos(2 * math.pi * k / seg) + v * math.sin(2 * math.pi * k / seg)) * r) for k in range(seg)])
     for a, b in zip(rings, rings[1:]):

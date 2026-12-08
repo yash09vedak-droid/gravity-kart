@@ -48,6 +48,8 @@ export function createBridgeAudio({ music = 60, sfx = 100 } = {}) {
     twang(t, near = 1) { const l = 0.3 + 0.7 * near; const o = tone(t, 200, 95, 0.35, 'triangle', 0.7 * l); tone(t, 400, 190, 0.18, 'sawtooth', 0.12 * l); hiss(t, 'bandpass', 1200, 2, 0.25 * l, 0.12); },
     pop(t, near = 1) { const l = 0.3 + 0.7 * near; hiss(t, 'highpass', 2500, 0.7, 0.6 * l, 0.09, fx, 0.001); tone(t, 260, 80, 0.12, 'sine', 0.5 * l); hiss(t + 0.03, 'bandpass', 900, 1.2, 0.35 * l, 0.35, fx, 0.01, 400); },
     plop(t, near = 1) { const l = 0.25 + 0.75 * near; const o = tone(t, 500, 900, 0.12, 'sine', 0.4 * l); hiss(t, 'lowpass', 1400, 0.8, 0.3 * l, 0.25); },
+    whoosh(t, near = 1) { hiss(t, 'bandpass', 500, 1.5, 0.4 * near, 0.35, fx, 0.04, 2200); },
+    slide(t, near = 1) { hiss(t, 'lowpass', 900, 0.7, 0.35 * near, 0.5, fx, 0.01, 300); tone(t, 90, 60, 0.2, 'sine', 0.3 * near); },
     splash(t) { hiss(t, 'lowpass', 2500, 0.6, 0.9, 1.0, fx, 0.01, 500); hiss(t, 'bandpass', 4000, 1, 0.35, 0.6, fx, 0.02); tone(t, 120, 50, 0.3, 'sine', 0.6); for (let i = 0; i < 8; i++) tone(t + 0.15 + Math.random() * 0.6, 700 + Math.random() * 900, 1400, 0.06, 'sine', 0.08); },
   };
   let str = null; // the band creak while pulling

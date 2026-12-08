@@ -61,5 +61,5 @@ test('bbb-props.glb has the bridge, the slingshot (band tips and Band colour), p
   const j = glb('bbb-props.glb'), names = new Set(j.nodes.map((n) => n.name));
   for (const n of ['BridgeSeg', 'Slingshot', 'TipL', 'TipR', 'PoolEdge', 'FinishGate', 'Tower', 'LifeRing', 'Tent', 'BannerTower', 'BannerSpot', 'Tree', 'Pine', 'Flag']) assert.ok(names.has(n), n);
   assert.ok(j.materials.some((m) => m.name === 'Band'));
-  const kb = statSync(new URL('../client/public/models/bbb-props.glb', import.meta.url)).size / 1024; assert.ok(kb < 250, `${kb.toFixed(0)} KB`);
+  const kb = statSync(new URL('../client/public/models/bbb-props.glb', import.meta.url)).size / 1024; assert.ok(kb < 300, `${kb.toFixed(0)} KB`);
 });

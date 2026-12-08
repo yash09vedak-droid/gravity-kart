@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { loadBridgeModels, makeBuddy, makeSling, makeProp, instanceProp, HAT_NAMES } from './bridge-models.js';
 import { createRig, stepRig, kick } from './buddy-physics.js';
-import { createBridge, stepBridge, platform, platformCount, muzzle, speedFor } from '../shared/bridge.js';
+import { createBridge, stepBridge, platform, platformCount, muzzle } from '../shared/bridge.js';
 import { ROSTER } from '../shared/rivals.js';
 import { COLORS } from '../shared/protocol.js';
 import { createBridgeAudio } from './bridge-audio.js';
@@ -84,16 +84,17 @@ function nameTag(name, color) { // names come from players: drawn as text on a c
 const G = {
   balloon: new THREE.SphereGeometry(0.24, 16, 12).scale(1, 1.12, 1), balloonLow: new THREE.SphereGeometry(0.24, 9, 7).scale(1, 1.12, 1), knot: new THREE.ConeGeometry(0.05, 0.08, 6).rotateX(Math.PI).translate(0, -0.29, 0),
   dot: new THREE.SphereGeometry(0.06, 6, 4), drop: new THREE.SphereGeometry(0.07, 5, 4), ripple: new THREE.RingGeometry(0.8, 1, 32).rotateX(-Math.PI / 2),
-  band: new THREE.CylinderGeometry(0.028, 0.028, 1, 6).translate(0, 0.5, 0), pouch: new THREE.BoxGeometry(0.22, 0.14, 0.1),
+  band: new THREE.CylinderGeometry(1, 1, 1, 8, 1, true).translate(0, 0.5, 0), pouch: new THREE.SphereGeometry(0.15, 14, 6, 0, Math.PI * 2, Math.PI * 0.62, Math.PI * 0.38).scale(1.15, 1, 0.75).rotateX(-Math.PI / 2),
   blob: new THREE.CircleGeometry(0.45, 16).rotateX(-Math.PI / 2),
 };
 const lam = (c) => new THREE.MeshLambertMaterial({ color: c });
-const balloonMats = new Map(); // one glossy balloon material per shooter colour
+const BALLOON_PAL = ['#ff4d6d', '#ffb703', '#3ddc84', '#3fa9ff', '#b06bff', '#ff7ad9']; // tub colours (index = sim's balloon col)
+const balloonMats = new Map(); // one glossy balloon material per colour
 const balloonMat = (col) => { if (!balloonMats.has(col)) balloonMats.set(col, new THREE.MeshStandardMaterial({ color: new THREE.Color(col).lerp(new THREE.Color('#ffffff'), 0.15), roughness: 0.22, metalness: 0.05 })); return balloonMats.get(col); };
 const M = {
   steel: lam('#4b4f60'), steel2: lam('#2d3040'), yellow: new THREE.MeshStandardMaterial({ color: '#ffc21a', roughness: 0.45, metalness: 0.2 }), dark: lam('#1c1e28'),
   red: new THREE.MeshBasicMaterial({ color: '#ff2a3a' }), lamp: new THREE.MeshBasicMaterial({ color: '#fff4c8' }), railRed: lam('#d8344a'),
-  dot: new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.75 }), band: lam('#3a2a20'), pouch: lam('#5a3a22'),
+  dot: new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.75 }), band: new THREE.MeshStandardMaterial({ color: '#d99a3a', roughness: 0.35, side: THREE.DoubleSide }), pouch: new THREE.MeshStandardMaterial({ color: '#6b3f22', roughness: 0.8, side: THREE.DoubleSide }),
   drop: new THREE.MeshBasicMaterial({ color: '#ffffff' }), ripple: new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.6, depthWrite: false }),
   blob: new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.3, depthWrite: false }), skin: lam('#e0b08a'),
 };
@@ -115,7 +116,7 @@ function animPerson(p, dt, st) {
   m.legs.forEach((l, i) => (l.rotation.x = P.legs[i]));
   m.eyes.forEach((e, i) => { e.scale.y = P.blink; e.position.y = p.restEyeY[i] + P.eyeY * 0.4; });
   if (m.prop) m.prop.rotation.y = P.prop;
-  p.spin.rotation.set(P.tumble[0], P.tumble[1], P.tumble[2]);
+  p.spin.rotation.set(P.tumble[0] - P.tilt, P.tumble[1], P.tumble[2]); p.spin.position.y = TUMBLE_Y - 0.3 * Math.sin(Math.max(0, P.tilt)); // dive: tip forward onto the belly, close to the deck
   p.group.scale.setScalar(BUDDY_SCALE * P.scale);
 }
 
@@ -190,19 +191,39 @@ function bakeStatic(g) {
 }
 
 // ---------- a Blender slingshot (grip in the shooter's colour) with a live rubber band, and its shooter ----------
-const POUCH = new THREE.Vector3(0, 1.5, 0.05), POUCH_BACK = 0.85;
+// The slingshot: tubes tied at TipL/TipR, a leather pouch that sits just behind the fork (REST) and is drawn back DRAW metres,
+// straight away from where the shot will go. On release it springs forward past the fork and wobbles (see pouchPhysics).
+const REST = new THREE.Vector3(0, 1.52, 0.07), DRAW = 0.95, TUBE_R = 0.03, TUB = new THREE.Vector3(0.95, 0, 0.8); // tub to the shooter's right
 function makeCannon(color, hat, name, mine) {
-  const sl = makeSling(color, low()), g = new THREE.Group(), yaw = new THREE.Group(); g.add(yaw); yaw.add(sl.root);
-  const bands = sl.tips.map(() => { const b = new THREE.Mesh(G.band, M.band); yaw.add(b); return b; });
+  const sl = makeSling(color, low()), g = new THREE.Group(), yaw = new THREE.Group(), frame = new THREE.Group(); g.add(yaw); yaw.add(frame); frame.add(sl.root);
+  const bands = sl.tips.map(() => { const b = new THREE.Mesh(G.band, M.band); b.castShadow = !low(); yaw.add(b); return b; });
   const pouch = new THREE.Mesh(G.pouch, M.pouch); yaw.add(pouch);
-  const loaded = new THREE.Mesh(low() ? G.balloonLow : G.balloon, balloonMat(color)); yaw.add(loaded);
+  const loaded = new THREE.Mesh(low() ? G.balloonLow : G.balloon, balloonMat(BALLOON_PAL[0])); yaw.add(loaded);
   const who = makePerson(hat, color); who.group.position.set(0, 0, 0.75); yaw.add(who.group);
+  // the inflatable tub of spare balloons beside the shooter, and the one being carried to the pouch
+  const tub = makeProp('BalloonTub', low()); tub.position.copy(TUB); yaw.add(tub);
+  const slots = Array.from({ length: 6 }, (_, i) => {
+    const a = (i / 5) * Math.PI * 2, at = i === 5 ? new THREE.Vector3(0, 0.36, 0) : new THREE.Vector3(Math.cos(a) * 0.3, 0.28, Math.sin(a) * 0.3);
+    const m = new THREE.Mesh(low() ? G.balloonLow : G.balloon, balloonMat(BALLOON_PAL[(i * 7 + hat) % 6])); m.position.copy(at); m.rotation.set(Math.random() - 0.5, Math.random() * 6, Math.random() - 0.5); tub.add(m);
+    return { m, at, back: 0 };
+  });
+  const held = new THREE.Mesh(low() ? G.balloonLow : G.balloon, balloonMat(BALLOON_PAL[0])); held.visible = false; yaw.add(held);
   const tag = nameTag(name, color); tag.position.set(0, 2.6, 0.7); tag.visible = !mine; g.add(tag);
-  scene.add(g); return { group: g, yaw, tips: sl.tips.map((t) => t.position.clone()), bands, pouch, loaded, who, color, recoil: 0 };
+  scene.add(g); return { group: g, yaw, frame, tips: sl.tips.map((t) => t.position.clone()), bands, pouch, loaded, who, color, tub, slots, held, pick: null, d: 0, dv: 0, w: 0, wv: 0, shud: 0, shudv: 0, releasing: false };
 }
 // stretch a band mesh (unit cylinder along +y) from a to b, in the slingshot's own space
 const up = new THREE.Vector3(0, 1, 0), tmpA = new THREE.Vector3();
-function stretchBand(m, a, b) { tmpA.subVectors(b, a); const l = tmpA.length(); m.position.copy(a); m.scale.set(1, Math.max(0.01, l), 1); m.quaternion.setFromUnitVectors(up, tmpA.normalize()); }
+// a rubber tube from a to b: it gets thinner as it stretches (same rubber, longer tube)
+function stretchBand(m, a, b, rest = 0.22) { tmpA.subVectors(b, a); const l = Math.max(0.01, tmpA.length()), r = Math.max(0.011, TUBE_R * Math.sqrt(rest / Math.max(rest, l))); m.position.copy(a); m.scale.set(r, l, r); m.quaternion.setFromUnitVectors(up, tmpA.normalize()); }
+// pouch spring: while drawing, the hands set the pull; after release, a stiff lightly damped spring snaps it forward past the fork and lets it wobble out
+function pouchPhysics(v, c, dt) {
+  if (c.pulling) { v.releasing = false; v.d += (c.pull * DRAW - v.d) * Math.min(1, dt * 14); v.dv = 0; v.w *= 0.9; v.wv = 0; }
+  else if (v.releasing) {
+    for (let t = dt; t > 0; t -= 1 / 240) { const h = Math.min(t, 1 / 240); v.dv += (-900 * v.d - 9 * v.dv) * h; v.d += v.dv * h; v.wv += (-500 * v.w - 6 * v.wv) * h; v.w += v.wv * h; v.shudv += (-600 * v.shud - 10 * v.shudv) * h; v.shud += v.shudv * h; }
+    if (Math.abs(v.d) + Math.abs(v.dv) * 0.02 + Math.abs(v.w) < 0.002) { v.releasing = false; v.d = v.dv = v.w = v.wv = 0; }
+  } else { v.d *= Math.max(0, 1 - dt * 12); v.w = 0; } // let go early: the hands ease the band back
+  if (!v.releasing) { v.shud *= Math.max(0, 1 - dt * 8); }
+}
 
 // ---------- splashes: droplets and ripples ----------
 const DROPS = 260, drops = Array.from({ length: DROPS }, () => ({ life: 0, p: new THREE.Vector3(), v: new THREE.Vector3(), s: 1 }));
@@ -235,7 +256,7 @@ let B = null, me = 0, view = null, players = [], acc = 0, last = 0, state = 'men
 const ballMeshes = new Map();
 let dots = [], pullHeld = false, camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camInit = false, shake = 0;
 const keys = new Set(), touch = { j: false }, stick = { on: false, id: null, x: 0, y: 0, cx: 0, cy: 0 };
-let aim = { s: 0, x: 0, has: false }, aimTouchId = null;
+let myAim = { yaw: 0, pitch: 1, set: false }, aimTouchId = null, aimLast = null;
 
 function setupPlayers() {
   const nb = Math.max(1, Math.min(5, +S.wbBots || 4)), mine = (+S.wbHat || 0) % 8; // char = which hat
@@ -262,8 +283,8 @@ function buildRound() {
   view = { runner, cannons, tag };
   for (const m of ballMeshes.values()) scene.remove(m); ballMeshes.clear(); pullHeld = false; audio.stretch(false);
   if (!dots.length) dots = Array.from({ length: 9 }, () => { const d = new THREE.Mesh(G.dot, M.dot); scene.add(d); return d; });
-  const myC = B.cannons.find((c) => c.id === me); aim = { s: myC ? myC.aimS : 0, x: 0, has: false };
-  camInit = false; $('touch').style.display = isTouch && r.id === me ? 'block' : 'none';
+  const myC = B.cannons.find((c) => c.id === me); myAim = { yaw: myC ? myC.yaw : 0, pitch: myC ? myC.pitch : 1, set: !!myC }; if (!myC && document.pointerLockElement) document.exitPointerLock();
+  camInit = false; $('touch').style.display = isTouch ? 'block' : 'none'; $('touch').classList.toggle('shoot', r.id !== me);
 }
 const iRun = () => B && B.runner.id === me;
 
@@ -271,26 +292,32 @@ function message(html, secs = 1.6) { const m = $('hMsg'); m.innerHTML = html; m.
 function roundIntro() {
   const r = B.runner, name = iRun() ? 'YOU' : esc(players[r.id].name);
   message(`ROUND ${B.round} / ${B.rounds}<small>${name} ${iRun() ? 'RUN' : 'RUNS'}!</small>`, B.cfg.INTRO);
-  $('hHint').textContent = iRun() ? (isTouch ? 'Stick to walk or run · JUMP · dodge the water balloons' : 'W run · Shift+W walk · S back · A/D dodge · Space jump · dodge the water balloons') : (isTouch ? 'Touch and hold to pull, drag to aim, lift to fire' : 'Hold left click to pull the band · aim with the mouse · let go to fire');
+  $('hHint').textContent = iRun() ? (isTouch ? 'Stick to walk or run · JUMP · dodge the water balloons' : 'W run · Shift+W walk · S back · A/D dodge · Space jump · dodge the water balloons') : (isTouch ? 'Drag to aim up/down/left/right · hold PULL to draw · lift to fire' : 'Mouse or WASD to aim · hold left click to draw the band · let go to fire');
 }
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // ---------- input ----------
 addEventListener('keydown', (e) => { if (state !== 'play') return; keys.add(e.code); if (e.code === 'Space') e.preventDefault(); if (e.code === 'Escape') toMenu(); });
 addEventListener('keyup', (e) => keys.delete(e.code));
-const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hitP = new THREE.Vector3();
-function aimAt(cx, cy) {
-  if (!B || iRun()) return; plane.constant = -(B.cfg.DECK + B.cfg.BALL_R);
-  ndc.set((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
-  if (ray.ray.intersectPlane(plane, hitP)) { aim.s = -hitP.z; aim.x = hitP.x; aim.has = true; }
-}
-canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') aimAt(e.clientX, e.clientY); else if (e.pointerId === aimTouchId) aimAt(e.clientX, e.clientY - 70); });
-canvas.addEventListener('pointerdown', (e) => { // hold to pull the slingshot band
-  audio.unlock(); if (state !== 'play' || iRun()) return;
-  if (e.pointerType === 'mouse') { if (e.button !== 0) return; aimAt(e.clientX, e.clientY); pullHeld = true; } else { aimTouchId = e.pointerId; aimAt(e.clientX, e.clientY - 70); pullHeld = true; }
+// shooter aim: mouse movement (the pointer is captured on the first click), WASD / arrows, or a finger dragging on the screen
+const AIM_X = 0.0022, AIM_Y = 0.0018;
+function nudgeAim(dyaw, dpitch) { if (!B || iRun() || !myAim.set) return; const S = B.cfg; myAim.yaw += dyaw; myAim.pitch = Math.max(S.PITCH_MIN, Math.min(S.PITCH_MAX, myAim.pitch + dpitch)); }
+canvas.addEventListener('pointermove', (e) => {
+  if (state !== 'play') return;
+  if (e.pointerType === 'mouse') nudgeAim(e.movementX * AIM_X, -e.movementY * AIM_Y);
+  else if (e.pointerId === aimTouchId && aimLast) { nudgeAim((e.clientX - aimLast[0]) * 0.006, -(e.clientY - aimLast[1]) * 0.005); aimLast = [e.clientX, e.clientY]; }
 });
-const letGo = (e) => { if (e.pointerType === 'mouse' ? e.button === 0 : e.pointerId === aimTouchId) { aimTouchId = null; pullHeld = false; } };
+canvas.addEventListener('pointerdown', (e) => { // mouse: hold to draw the band; touch: drag to aim
+  audio.unlock(); if (state !== 'play' || iRun()) return;
+  if (e.pointerType === 'mouse') { if (e.button !== 0) return; if (!document.pointerLockElement) canvas.requestPointerLock?.(); pullHeld = true; }
+  else { aimTouchId = e.pointerId; aimLast = [e.clientX, e.clientY]; }
+});
+const letGo = (e) => { if (e.pointerType === 'mouse') { if (e.button === 0) pullHeld = false; } else if (e.pointerId === aimTouchId) { aimTouchId = null; aimLast = null; } };
 canvas.addEventListener('pointerup', letGo); canvas.addEventListener('pointercancel', letGo); addEventListener('blur', () => { pullHeld = false; keys.clear(); });
+{ // PULL button (phones): hold to draw, lift to fire
+  const el = $('tPull'); el.addEventListener('pointerdown', (e) => { e.preventDefault(); audio.unlock(); pullHeld = true; el.setPointerCapture(e.pointerId); });
+  for (const ev of ['pointerup', 'pointercancel']) el.addEventListener(ev, () => { pullHeld = false; });
+}
 { // JUMP button
   const el = $('tJ'); el.addEventListener('pointerdown', (e) => { e.preventDefault(); audio.unlock(); touch.j = true; el.setPointerCapture(e.pointerId); });
   for (const ev of ['pointerup', 'pointercancel']) el.addEventListener(ev, () => { touch.j = false; });
@@ -312,7 +339,7 @@ function myInput() {
     return { steer, fwd, run, jump: keys.has('Space') || touch.j };
   }
   const c = B.cannons.find((q) => q.id === me); if (!c) return null;
-  return { aim: aim.has ? [aim.s, aim.x] : [c.aimS, c.aimX], pull: pullHeld || keys.has('Space') };
+  return { yaw: myAim.yaw, pitch: myAim.pitch, pull: pullHeld || keys.has('Space') };
 }
 
 // ---------- sound for sim events ----------
@@ -324,12 +351,14 @@ function onEvents(ev) {
       case 'go': audio.sfx('whistle'); message('GO!', 0.8); break;
       case 'pull': if (e.id === me) audio.stretch(true); break;
       case 'unpull': if (e.id === me) audio.stretch(false); break;
-      case 'fire': { const c = B.cannons.find((q) => q.id === e.id); if (e.id === me) audio.stretch(false); audio.sfx('twang', c ? nearness(c.s, c.x) : 0.5); const v = view.cannons.get(e.id); if (v) { v.recoil = 1; kick(v.who.rig, 'fire'); } break; }
-      case 'pop': { const at = W(e.s, e.x, e.y + 0.1); splash(at, players[e.by].color, e.on === 'water' ? 10 : 18, e.on === 'water' ? 3 : 4.5, e.on === 'water' ? 1.6 : 0); audio.sfx(e.on === 'water' ? 'plop' : 'pop', nearness(e.s, e.x)); break; }
+      case 'fire': { const c = B.cannons.find((q) => q.id === e.id); if (e.id === me) audio.stretch(false); audio.sfx('twang', c ? nearness(c.s, c.x) : 0.5); const v = view.cannons.get(e.id); if (v) { v.releasing = true; v.dv = 0; v.wv = (Math.random() - 0.5) * 3; v.shudv = 2.5; kick(v.who.rig, 'fire'); const slot = v.slots[Math.floor(Math.random() * v.slots.length)]; slot.m.material = balloonMat(BALLOON_PAL[e.next]); v.pick = { slot, col: e.next }; v.held.material = slot.m.material; } break; }
+      case 'pop': { const at = W(e.s, e.x, e.y + 0.1); splash(at, BALLOON_PAL[e.col ?? 0], e.on === 'water' ? 10 : 18, e.on === 'water' ? 3 : 4.5, e.on === 'water' ? 1.6 : 0); audio.sfx(e.on === 'water' ? 'plop' : 'pop', nearness(e.s, e.x)); break; }
       case 'splash': { splash(W(e.s, e.x, 0.1), '#ffffff', 46, 7, 4); audio.sfx('splash'); break; }
-      case 'hit': splash(W(e.s, e.x, e.y), players[e.by].color, 24, 4.5); audio.sfx('pop', 1); kick(view.runner.rig, 'hit', Math.sign(B.runner.kx) || 1); if (view.cannons.get(e.by)) kick(view.cannons.get(e.by).who.rig, 'cheer'); audio.sfx('hit'); shake = iRun() ? 0.5 : 0.15; if (e.by === me) message('HIT! +1', 0.7); else if (iRun()) message(`<small>${esc(players[e.by].name)} got you!</small>`, 0.8); break;
+      case 'hit': splash(W(e.s, e.x, e.y), BALLOON_PAL[e.col ?? 0], 24, 4.5); audio.sfx('pop', 1); kick(view.runner.rig, 'hit', Math.sign(B.runner.kx) || 1); if (view.cannons.get(e.by)) kick(view.cannons.get(e.by).who.rig, 'cheer'); audio.sfx('hit'); shake = iRun() ? 0.5 : 0.15; if (e.by === me) message('HIT! +1', 0.7); else if (iRun()) message(`<small>${esc(players[e.by].name)} got you!</small>`, 0.8); break;
       case 'fall': audio.sfx('ooh'); if (e.by === me) message('KNOCK-OFF! +3', 1.1); else if (iRun()) message('SPLAT!<small>back to the checkpoint</small>', 1.3); else if (e.by >= 0) message(`<small>${esc(players[e.by].name)} knocked them off!</small>`, 1.1); break;
       case 'jump': if (iRun()) audio.sfx('jump'); break;
+      case 'dive': audio.sfx('whoosh', iRun() ? 1 : 0.6); break;
+      case 'slide': kick(view.runner.rig, 'land'); audio.sfx('slide', iRun() ? 1 : 0.6); break;
       case 'respawn': kick(view.runner.rig, 'respawn'); break;
       case 'hop': if (e.id === me) { message('<small>moving up the pool…</small>', 1); audio.stretch(false); } audio.sfx('hop', 0.6); break;
       case 'checkpoint': if (iRun()) message('<small>✔ checkpoint</small>', 0.8); break;
@@ -343,42 +372,76 @@ function onEvents(ev) {
 
 // ---------- per-frame drawing ----------
 const tmpV = new THREE.Vector3();
+// Reload = turn to the tub, bend down, grab a random balloon, carry it over and drop it in the pouch.
+const tubWorld = new THREE.Vector3(), hp = new THREE.Vector3();
+function pickAnim(v, c, cfg, dt, pouchAt) {
+  for (const sl of v.slots) if (sl.back > 0) { sl.back -= dt; if (sl.back <= 0) { sl.m.visible = true; sl.m.material = balloonMat(BALLOON_PAL[Math.floor(Math.random() * 6)]); sl.m.scale.setScalar(0.2); } } // a fresh balloon pops into the empty spot
+  for (const sl of v.slots) if (sl.m.visible && sl.m.scale.x < 1) sl.m.scale.setScalar(Math.min(1, sl.m.scale.x + dt * 4));
+  const who = v.who, mm = who.m, P = v.pick;
+  if (!P || c.move > 0) { v.held.visible = false; if (P && c.move > 0) v.pick = null; who.group.rotation.y *= Math.max(0, 1 - dt * 10); return; }
+  const u = Math.min(1, 1 - Math.max(0, c.reload) / cfg.RELOAD); // 0 → 1 over the reload
+  const dx = TUB.x - who.group.position.x, dz = TUB.z - who.group.position.z, face = Math.atan2(-dx, -dz);
+  const turn = u < 0.3 ? u / 0.3 : u < 0.55 ? 1 : Math.max(0, 1 - (u - 0.55) / 0.3);
+  who.group.rotation.y = face * turn * (1 - (1 - turn) * 0); // turn to the tub and back
+  const bend = u < 0.45 ? Math.sin(Math.min(1, u / 0.45) * Math.PI) : 0;
+  mm.body.rotation.x = -0.6 * bend; mm.arms.forEach((a) => { a.rotation.x = -0.4 - 1.0 * bend - (u > 0.45 ? 1.1 : 0); a.rotation.z += (a === mm.arms[0] ? 0.25 : -0.25) * bend; });
+  if (u >= 0.32 && P.slot.m.visible && !P.taken) { P.slot.m.visible = false; P.taken = true; P.slot.back = 1.4; }
+  if (P.taken && u < 0.93) { // carry: up out of the tub, an arc over to the pouch
+    v.held.visible = true; tubWorld.copy(P.slot.at).add(TUB);
+    const k = Math.max(0, (u - 0.32) / 0.61), lift = new THREE.Vector3(TUB.x * 0.6, 1.25, TUB.z * 0.9);
+    hp.copy(tubWorld).lerp(lift, Math.min(1, k * 2)); if (k > 0.5) hp.copy(lift).lerp(pouchAt, (k - 0.5) * 2);
+    v.held.position.copy(hp);
+  } else v.held.visible = false;
+  if (u >= 1) { v.pick = null; v.held.visible = false; }
+}
 function draw(dt) {
   const cfg = B.cfg, r = B.runner, rv = view.runner;
   // runner
   const falling = r.fall > 0;
   rv.group.position.copy(W(r.s, r.x, r.y));
-  animPerson(rv, dt, { speed: falling ? 0 : r.vs, air: r.air, vy: r.vy, steer: r.steer - r.kx * 0.5, falling });
+  const accel = (r.vs - (rv.lastVs ?? r.vs)) / Math.max(dt, 1e-3); rv.lastVs = r.vs;
+  animPerson(rv, dt, { speed: falling ? 0 : r.vs, air: r.air, vy: r.vy, steer: (r.vx - r.kx) / 2.4, falling, dive: r.dive, accel });
   rv.blob.visible = !r.air && !falling; rv.group.visible = !(r.grace > 0 && Math.floor(r.grace * 10) % 2 === 1);
-  // slingshots: follow their spot, turn toward the aim, the band and pouch pull back with the pull, the shooter leans back holding it
+  // slingshots: stand at their spot turned to the aim; the pouch is drawn straight away from the shot (low for a high lob), tubes stretch thin,
+  // the shooter leans back holding it in both hands; on release the pouch snaps through the fork and the frame shudders
   for (const c of B.cannons) {
     const v = view.cannons.get(c.id); if (!v) continue;
-    v.group.position.set(c.x, cfg.WALK_Y + (c.move > 0 ? Math.abs(Math.sin(Math.PI * 3 * (1 - c.move / cfg.MOVE_TIME))) * 0.15 : 0), -c.s);
-    const m = muzzle(cfg, c), dx = c.aimX - m.x, ds = c.aimS - m.s, yaw = Math.atan2(-dx, ds);
-    let dy = yaw - v.yaw.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); v.yaw.rotation.y += dy * Math.min(1, dt * 10);
-    v.recoil = Math.max(0, v.recoil - dt * 6);
-    const pull = c.pulling ? c.pull : 0, wob = v.recoil * Math.sin(v.recoil * 30) * 0.12; // after a shot the band snaps forward and wobbles
-    const pp = POUCH.clone().add(new THREE.Vector3(0, -pull * 0.15, pull * POUCH_BACK - wob));
-    v.tips.forEach((t, i) => stretchBand(v.bands[i], t, pp)); v.pouch.position.copy(pp);
-    v.loaded.visible = c.move <= 0 && (c.pulling || c.reload <= 0); v.loaded.position.copy(pp).add(new THREE.Vector3(0, 0.05, 0.02));
-    v.who.group.position.z = 0.75 + pull * POUCH_BACK * 0.8;
+    const m = muzzle(cfg, c); v.group.position.set(m.x, cfg.WALK_Y + (c.move > 0 ? Math.abs(Math.sin(Math.PI * 3 * (1 - c.move / cfg.MOVE_TIME))) * 0.15 : 0), -m.s);
+    let dy = -c.yaw - v.yaw.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); v.yaw.rotation.y += dy * Math.min(1, dt * 12);
+    pouchPhysics(v, c, dt);
+    const dir = new THREE.Vector3(0, Math.sin(c.pitch), -Math.cos(c.pitch)); // the shot, in the slingshot's own space
+    const side = new THREE.Vector3(1, 0, 0), pp = REST.clone().addScaledVector(dir, -v.d).addScaledVector(side, v.w);
+    v.frame.rotation.x = -v.shud * 0.08;
+    v.pouch.position.copy(pp); v.pouch.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir);
+    v.tips.forEach((t, i) => { const tip = t.clone(); tip.z -= v.shud * 0.08 * tip.y; stretchBand(v.bands[i], tip, pp.clone().addScaledVector(side, (i ? 1 : -1) * 0.12)); });
+    const lm = balloonMat(BALLOON_PAL[c.load ?? 0]); if (v.loaded.material !== lm) v.loaded.material = lm;
+    v.loaded.visible = c.move <= 0 && (c.pulling || c.reload <= 0) && !v.releasing; v.loaded.position.copy(pp).addScaledVector(dir, 0.13);
+    // the shooter stands behind the pouch; while drawing, both hands hold it and the body leans back
+    const pz = pp.z, standZ = c.pulling ? Math.max(0.6, pz + 0.42) : 0.8;
+    v.who.group.position.z += (standZ - v.who.group.position.z) * Math.min(1, dt * 12);
     animPerson(v.who, dt, { speed: c.move > 0 ? 1.5 : 0, air: false, vy: 0, steer: 0, falling: false });
-    if (c.pulling) { const mm = v.who.m; mm.arms.forEach((a) => { a.rotation.x = -1.35 - pull * 0.2; }); mm.body.rotation.x = 0.12 + pull * 0.15; }
+    const mm = v.who.m;
+    if (c.pulling) {
+      const sh = 0.66, f = Math.max(0.05, v.who.group.position.z - pz), reach = Math.atan2(f, -(pp.y - sh));
+      mm.arms.forEach((a, i) => { a.rotation.x = -reach; a.rotation.z = (i ? -1 : 1) * 0.35; }); mm.body.rotation.x = 0.1 + 0.25 * c.pull;
+    }
+    pickAnim(v, c, cfg, dt, REST.clone().addScaledVector(dir, 0.13));
   }
   // water balloons: wobble in flight (no landing rings: the runner has to judge them)
   const live = new Set();
   for (const b of B.balls) {
     live.add(b.n); let m = ballMeshes.get(b.n);
-    if (!m) { m = new THREE.Mesh(low() ? G.balloonLow : G.balloon, balloonMat(players[b.by].color)); m.add(new THREE.Mesh(G.knot, m.material)); m.castShadow = !low(); scene.add(m); ballMeshes.set(b.n, m); }
+    if (!m) { m = new THREE.Mesh(low() ? G.balloonLow : G.balloon, balloonMat(BALLOON_PAL[b.col ?? 0])); m.add(new THREE.Mesh(G.knot, m.material)); m.castShadow = !low(); scene.add(m); ballMeshes.set(b.n, m); }
     m.position.copy(W(b.s, b.x, b.y)); const j = Math.sin(b.age * 26) * 0.07; m.scale.set(1 + j, 1 - j, 1 + j); m.rotation.z += dt * 2; m.rotation.x += dt * 1.3;
   }
   for (const [n, m] of ballMeshes) if (!live.has(n)) { scene.remove(m); ballMeshes.delete(n); }
-  // while I pull: only the first part of the arc (judging the pull is the skill)
-  const myC = B.cannons.find((c) => c.id === me), showArc = !!myC && myC.pulling && B.phase === 'play';
+  // my aim: the first part of the arc only (where it lands stays hidden)
+  const myC = B.cannons.find((c) => c.id === me), showArc = !!myC && myC.move <= 0 && B.phase === 'play';
   dots.forEach((d) => (d.visible = showArc));
   if (showArc) {
-    const m = muzzle(cfg, myC), ds = myC.aimS - m.s, dx = myC.aimX - m.x, l = Math.hypot(ds, dx) || 1, v = speedFor(cfg, myC.pull), vh = v * Math.cos(cfg.LAUNCH_ANG), vy = v * Math.sin(cfg.LAUNCH_ANG);
-    dots.forEach((dd, i) => { const t = 0.06 + i * 0.065; dd.position.copy(W(m.s + (ds / l) * vh * t, m.x + (dx / l) * vh * t, m.y + vy * t - 0.5 * cfg.BALL_GRAV * t * t)); dd.material.opacity = 0.8 - i * 0.07; });
+    const m = muzzle(cfg, myC), p = myC.pitch, vh = cfg.V_SHOT * Math.cos(p), vy = cfg.V_SHOT * Math.sin(p), yd = cfg.DECK + cfg.BALL_R - m.y;
+    const disc = vy * vy - 2 * cfg.BALL_GRAV * yd, T = disc > 0 ? (vy + Math.sqrt(disc)) / cfg.BALL_GRAV : (2 * vy) / cfg.BALL_GRAV;
+    dots.forEach((dd, i) => { const t = 0.03 * T + (i / (dots.length - 1)) * 0.3 * T; dd.position.copy(W(m.s + Math.cos(myAim.yaw) * vh * t, m.x + Math.sin(myAim.yaw) * vh * t, m.y + vy * t - 0.5 * cfg.BALL_GRAV * t * t)); dd.material.opacity = 0.85 - i * 0.07; });
   }
   // the pool: water drifts, life rings bob, the finish screen's arrows scroll
   waterTex.offset.x += dt * 0.012; waterTex.offset.y += dt * 0.02; arrowTex.offset.x -= dt * 0.8;
@@ -394,14 +457,14 @@ function draw(dt) {
       want = base.clone().add(new THREE.Vector3(0, 3.1, 5.4)); look = base.clone().add(new THREE.Vector3(0, 0.6, -7));
     }
   } else if (myC) {
-    const side = Math.sign(myC.x), cpos = W(myC.s, myC.x, cfg.WALK_Y);
-    const target = W(falling ? r.cp : r.s, 0, cfg.DECK), portrait = innerHeight > innerWidth;
-    want = cpos.clone().add(new THREE.Vector3(side * (portrait ? 6 : 4.8), portrait ? 8 : 6.2, 0)).add(tmpV.copy(cpos).sub(target).setY(0).normalize().multiplyScalar(portrait ? 7 : 6.5)); // high and behind: your slingshot sits low, the bridge stays clear
-    want.x = Math.sign(want.x) * Math.min(Math.abs(want.x), 18.5); // stay inside the banner towers
-    look = target.clone().lerp(W(myC.aimS, myC.aimX, cfg.DECK), 0.4).add(new THREE.Vector3(0, 0.5, 0));
+    // right behind your shooter, looking where you aim (yaw); aiming higher tilts the view up a little
+    const m = muzzle(cfg, myC), base = W(m.s, m.x, cfg.WALK_Y), portrait = innerHeight > innerWidth, yaw = myAim.yaw;
+    const fwd = new THREE.Vector3(Math.sin(yaw), 0, -Math.cos(yaw)), right = new THREE.Vector3(Math.cos(yaw), 0, Math.sin(yaw));
+    want = base.clone().addScaledVector(fwd, portrait ? -5.6 : -4.7).addScaledVector(right, 0.45).add(new THREE.Vector3(0, portrait ? 2.7 : 2.3, 0)); // your buddy's back, the slingshot and the bridge all in view
+    look = base.clone().addScaledVector(fwd, 14).add(new THREE.Vector3(0, 1.0 + (myAim.pitch - cfg.PITCH_MIN) * 8, 0)); // aim higher, look higher: you see the arc start
   }
   if (!camInit) { camPos.copy(want); camLook.copy(look); camInit = true; }
-  const k = Math.min(1, dt * 5); camPos.lerp(want, k); camLook.lerp(look, Math.min(1, dt * 7));
+  const aiming = !iRun() && !!myC, k = Math.min(1, dt * (aiming ? 14 : 5)); camPos.lerp(want, k); camLook.lerp(look, Math.min(1, dt * (aiming ? 18 : 7))); // the aim camera follows the mouse tightly
   camera.position.copy(camPos); if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake * 0.4; camera.position.y += (Math.random() - 0.5) * shake * 0.4; shake = Math.max(0, shake - dt * 2); }
   camera.lookAt(camLook);
   if (sun.castShadow) { sun.target.position.copy(W(r.s, 0, cfg.DECK)); sun.position.copy(sun.target.position).add(new THREE.Vector3(-20, 30, -40)); }
@@ -424,13 +487,13 @@ function hud(force) {
   for (const el of $('hStrip').querySelectorAll('.s')) el.textContent = B.players[+el.dataset.i].score;
   const myC = B.cannons.find((c) => c.id === me), rl = $('hReload');
   rl.style.display = myC && B.phase === 'play' ? 'block' : 'none';
-  if (myC) { const pulling = myC.pulling; rl.firstChild.style.width = `${Math.round((pulling ? myC.pull : 1 - Math.max(0, myC.reload) / cfg.RELOAD) * 100)}%`; rl.firstChild.style.background = pulling ? `hsl(${40 - myC.pull * 40} 100% 55%)` : '#3fa9ff'; }
+  if (myC) { const pulling = myC.pulling; rl.firstChild.style.width = `${Math.round((pulling ? myC.pull : 1 - Math.max(0, myC.reload) / cfg.RELOAD) * 100)}%`; rl.firstChild.style.background = pulling ? (myC.pull >= 1 ? '#3ddc84' : '#ffb21a') : '#3fa9ff'; } // orange while drawing, green when ready to let go
   $('hHint').style.opacity = B.phase === 'play' && B.t > 6 ? 0 : 1;
 }
 
 // ---------- results ----------
 function showResults() {
-  state = 'results'; audio.music(true); audio.sfx('cheer');
+  state = 'results'; audio.music(true); audio.sfx('cheer'); if (document.pointerLockElement) document.exitPointerLock();
   const order = [...B.players].sort((a, b) => b.score - a.score), champ = players[B.champion];
   $('rTitle').textContent = B.champion === me ? 'YOU WIN!' : `${champ.name.toUpperCase()} WINS!`;
   $('rSub').textContent = `${B.rounds} rounds · bridge ${B.cfg.L} m · ${B.cfg.difficulty} bots`;
@@ -442,6 +505,7 @@ function showResults() {
   $('res').style.display = 'block'; $('hHint').style.display = $('hReload').style.display = 'none'; $('touch').style.display = 'none'; $('quit').style.display = 'none';
 }
 function toMenu() {
+  if (document.pointerLockElement) document.exitPointerLock();
   if (view) { scene.remove(view.runner.group); view.cannons.forEach((c) => scene.remove(c.group)); view = null; }
   for (const m of ballMeshes.values()) scene.remove(m); ballMeshes.clear(); dots.forEach((d) => (d.visible = false)); pullHeld = false; audio.stretch(false);
   refreshMenuBuddy();
@@ -492,6 +556,7 @@ function frame(now) {
   if (state === 'menu') { menuCamera(now / 1000, dt); renderer.render(scene, camera); return; }
   if (state === 'play' && B) {
     acc += dt;
+    if (!iRun() && myAim.set) { const k = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0); nudgeAim((k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft')) * 1.2 * dt, (k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown')) * 0.8 * dt); }
     while (acc >= H) {
       const inputs = new Map(), inp = myInput(); if (inp) inputs.set(me, inp);
       onEvents(stepBridge(B, H, inputs)); acc -= H; if (state !== 'play') break;

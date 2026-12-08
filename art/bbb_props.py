@@ -5,8 +5,9 @@
 #               Material "Band" is re-coloured to the gunner's colour.
 #   PoolEdge    10 m of pool walkway (one side): wall face at x = 0 going down to -2.5, walkway top at z = 1.0 from x = 0 to 5,
 #               yellow railing at x = 4.7, wall lamps facing the water (-X). Water level is z = 0. Runs from y = 0 to 10.
-#   Slingshot   the shooters' slingshot (1.5 x a buddy): stand + Y frame, faces +Y; TipL / TipR empties hold the rubber band. "Band" = shooter colour.
+#   Slingshot   the shooters' slingshot (1.5 x a buddy): a natural forked branch on a sandbagged base, faces +Y; TipL / TipR = where the tubes are tied. "Band" = grip colour.
 #   LifeRing    red and white life ring, lying flat, centred
+#   BalloonTub  small inflatable round pool (two blue/white rings + floor) that holds the shooters' spare water balloons, centred, ground at z = 0
 #   Tent        orange canopy tent, 3.2 m square
 #   BannerTower scaffold tower pair with a top beam and lamps; the client hangs a banner between the legs (BannerSpot)
 #   Tree        round cartoon tree;  Pine  a cone tree;  Flag  a pole with an orange pennant
@@ -28,7 +29,8 @@ M = dict(deck=mat('Deck', '#3b3f4e', 0.85), stripe=mat('Stripe', '#ffc21a', 0.6)
          hazY=mat('HazardYellow', '#ffc21a', 0.6), hazK=mat('HazardBlack', '#202228', 0.7), rail=mat('Rail', '#ffcc22', 0.4, 0.3),
          wood=mat('Wood', '#b8743a', 0.7), wood2=mat('WoodDark', '#7d4a22', 0.75), rubberRed=mat('RingRed', '#e8413c', 0.5), ringWhite=mat('RingWhite', '#f6f6f6', 0.5),
          canvas=mat('TentOrange', '#ff8a2a', 0.8), canvasW=mat('TentWhite', '#fff3e0', 0.8), leaf=mat('Leaf', '#4fae4a', 0.8), leaf2=mat('Leaf2', '#3d8f3f', 0.8), trunk=mat('Trunk', '#7a5230', 0.9),
-         steel=mat('Scaffold', '#c9ced8', 0.4, 0.6), flag=mat('FlagOrange', '#ff6a1a', 0.7))
+         steel=mat('Scaffold', '#c9ced8', 0.4, 0.6), flag=mat('FlagOrange', '#ff6a1a', 0.7),
+         inflBlue=mat('InflatableBlue', '#2f8cff', 0.35), inflWhite=mat('InflatableWhite', '#f4f8ff', 0.35), inflFloor=mat('InflatableFloor', '#8fd3ff', 0.5))
 roots = []
 
 # ---------- bridge segment ----------
@@ -121,17 +123,27 @@ obj('Railing', rl, M['rail'], pe)
 wl = merge(*[bm_box(0.05, 0.6, 0.18, (-0.03, 1.25 + k * 2.5, 0.55)) for k in range(4)])
 obj('WallLamps', wl, M['white'], pe, smooth=False)
 
-# ---------- slingshot ----------
+# ---------- slingshot: a natural forked branch on a weighted base (the rubber tubes and leather pouch are drawn live by the game) ----------
 sl = empty('Slingshot'); roots.append(sl)
-obj('SlingBase', merge(bm_cyl(0.42, 0.5, 0.16, 18, (0, 0, 0.08)), bm_cyl(0.16, 0.2, 0.2, 12, (0, 0, 0.26))), M['dark'], sl)
-obj('Trunk', bm_tube([(0, 0, 0.3), (0, 0, 0.75), (0, 0.02, 1.0)], lambda t: 0.09 - 0.015 * t, 12), M['wood'], sl)
+M['bark'] = mat('Bark', '#6b4426', 0.9); M['woodLight'] = mat('WoodCut', '#d9a066', 0.7); M['cord'] = mat('Cord', '#2a2420', 0.8); M['sand'] = mat('Sandbag', '#c8b48a', 0.95); M['plate'] = mat('BasePlate', '#3a3d46', 0.5, 0.5)
+obj('BasePlate', bm_cyl(0.42, 0.45, 0.06, 20, (0, 0, 0.03)), M['plate'], sl)
+for k in range(5):  # sandbags round the foot of the branch
+    a_ = 2 * math.pi * k / 5 + 0.3
+    sb = obj('Sandbag%d' % k, bm_sphere(1, 10, 6, (0, 0, 0), (0.2, 0.12, 0.09)), M['sand'], sl, (0.3 * math.cos(a_), 0.3 * math.sin(a_), 0.11)); sb.rotation_euler = (0, 0, a_ + math.pi / 2)
+def branch(pts, r0, r1, seg=12):
+    return bm_tube(pts, lambda t: r0 + (r1 - r0) * t, seg)
+trunk = [(0, 0, 0.05), (0.015, 0.0, 0.35), (-0.01, 0.01, 0.7), (0.0, 0.0, 1.02)]
+obj('Trunk', branch(trunk, 0.085, 0.07, 14), M['bark'], sl)
+obj('Knot', bm_sphere(0.03, 8, 6, (0.07, 0.03, 0.55), (1, 0.6, 1)), M['woodLight'], sl)
 for sx, n in ((-1, 'L'), (1, 'R')):
-    pts = [(0, 0.02, 0.98), (sx * 0.12, 0.02, 1.12), (sx * 0.26, 0.02, 1.3), (sx * 0.33, 0.02, 1.48), (sx * 0.35, 0.02, 1.62)]
-    obj('Prong' + n, bm_tube(pts, lambda t: 0.07 - 0.02 * t, 10), M['wood'], sl)
-    obj('ProngCap' + n, bm_sphere(0.06, 10, 6), M['wood2'], sl, (sx * 0.35, 0.02, 1.66))
-    empty('Tip' + n, sl, (sx * 0.35, 0.02, 1.6))
-obj('Grip', bm_cyl(0.11, 0.11, 0.26, 14, (0, 0, 0)), M['band'], sl, (0, 0.0, 0.62))
-for z in (0.5, 0.74): obj('GripRing%.2f' % z, bm_cyl(0.118, 0.118, 0.03, 14, (0, 0, 0)), M['wood2'], sl, (0, 0, z))
+    pts = [(0, 0, 1.0), (sx * 0.08, 0.0, 1.12), (sx * 0.2, 0.0, 1.27), (sx * 0.29, 0.0, 1.43), (sx * 0.33, 0.0, 1.57), (sx * 0.34, 0.0, 1.66)]
+    obj('Prong' + n, branch(pts, 0.065, 0.045, 12), M['bark'], sl)
+    obj('ProngEnd' + n, bm_cyl(0.044, 0.044, 0.012, 12, (0, 0, 0)), M['woodLight'], sl, (sx * 0.34, 0.0, 1.69))  # the cut end shows pale wood
+    for dz in (0.0, 0.035, 0.07): obj('Tie%s%d' % (n, int(dz * 100)), bm_cyl(0.052, 0.052, 0.022, 10, (0, 0, 0), cap=False), M['cord'], sl, (sx * 0.335, 0.0, 1.55 + dz))
+    empty('Tip' + n, sl, (sx * 0.335, 0.0, 1.6))
+for k in range(7):  # paracord grip wrap in the shooter's colour
+    obj('Grip%d' % k, bm_cyl(0.083, 0.083, 0.03, 12, (0, 0, 0), cap=False), M['band'], sl, (0.0, 0.0, 0.78 + k * 0.035))
+obj('Crotch', bm_sphere(0.085, 12, 8, (0, 0, 1.03), (1.15, 0.9, 0.9)), M['bark'], sl)
 
 # ---------- life ring ----------
 lr = empty('LifeRing'); roots.append(lr)
@@ -140,6 +152,15 @@ for k in range(8):
     pts = [(0.42 * math.cos(a0 + (a1 - a0) * t), 0.42 * math.sin(a0 + (a1 - a0) * t), 0) for t in [i / 4 for i in range(5)]]
     obj('RingSeg%d' % k, bm_tube(pts, 0.11, 10, cap=False), M['rubberRed'] if k % 2 == 0 else M['ringWhite'], lr)
 
+# ---------- inflatable balloon tub ----------
+tb = empty('BalloonTub'); roots.append(tb)
+obj('TubFloor', bm_cyl(0.62, 0.62, 0.04, 24, (0, 0, 0.02)), M['inflFloor'], tb)
+for ring, (z, r_) in enumerate(((0.13, 0.13), (0.37, 0.12))):
+    for k in range(12):
+        a0, a1 = 2 * math.pi * k / 12, 2 * math.pi * (k + 1) / 12
+        pts = [(0.6 * math.cos(a0 + (a1 - a0) * t), 0.6 * math.sin(a0 + (a1 - a0) * t), z) for t in [i / 2 for i in range(3)]]
+        mt = M['inflBlue'] if (k + ring) % 2 == 0 else M['inflWhite']
+        obj('TubRing%d_%d' % (ring, k), bm_tube(pts, r_, 8, cap=False), mt, tb)
 # ---------- tent ----------
 tn = empty('Tent'); roots.append(tn)
 for sx in (-1, 1):

@@ -54,6 +54,7 @@ a.back{color:#9cc6ff;font-weight:700;text-decoration:none}
 #touch{position:fixed;inset:auto 0 0 0;z-index:5;display:none;pointer-events:none}
 #touch button{pointer-events:auto;position:absolute;bottom:max(70px,calc(env(safe-area-inset-bottom) + 60px));width:78px;height:78px;border-radius:50%;border:3px solid rgba(255,255,255,.55);background:rgba(10,20,48,.55);color:#fff;font:400 15px Bungee,sans-serif;touch-action:none}
 #tJ{right:22px;width:92px!important;height:92px!important;background:rgba(255,122,26,.7)!important}
+#tPull{right:22px;width:104px!important;height:104px!important;background:rgba(61,220,132,.65)!important;display:none}#touch.shoot #tPull{display:block}#touch.shoot #tJ,#touch.shoot #tStick{display:none}
 #tStick{pointer-events:auto;position:absolute;left:22px;bottom:max(60px,calc(env(safe-area-inset-bottom) + 50px));width:132px;height:132px;border-radius:50%;border:3px solid rgba(255,255,255,.45);background:rgba(10,20,48,.45);touch-action:none}
 #tKnob{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:rgba(255,255,255,.8);box-shadow:0 2px 8px rgba(0,0,0,.4)}
 /* results */
@@ -81,7 +82,7 @@ a.back{color:#9cc6ff;font-weight:700;text-decoration:none}
   <div class="f"><label class="f">Bot skill</label><div id="mDiff" class="seg"></div></div>
   <div class="f"><label class="f">Bridge</label><div id="mLen" class="seg"></div></div>
   <div class="f"><label class="f">Graphics</label><div id="mQual" class="seg"></div></div>
-  <p class="how"><b>Runner:</b> W to run, hold Shift to walk, S to step back, A/D to dodge, Space to jump (phone: stick + JUMP). No warning rings: <b>watch the balloons</b> coming in.<br><b>Slingshot:</b> aim with the mouse, <b>hold left click</b> to pull the band (pull harder = flies farther), let go to fire (phone: touch and hold, drag to aim, lift). Hit = 1 point, knock-off = 3.</p>
+  <p class="how"><b>Runner:</b> W run, Shift walk, S back, A/D dodge, Space jump, <b>double-tap Space to dive</b> (phone: stick + JUMP, double-tap JUMP). No warning rings: watch the balloons.<br><b>Slingshot:</b> always full power. Aim <b>left/right and up/down</b> with the mouse (or WASD), <b>hold left click</b> to draw the band, let go to fire. Aim higher for close targets (lob), lower for far ones (phone: drag to aim, hold PULL). Hit = 1 point, knock-off = 3.</p>
   <button id="mPlay" class="go">PLAY</button>
 </div>
 
@@ -96,7 +97,7 @@ a.back{color:#9cc6ff;font-weight:700;text-decoration:none}
   <div id="hStrip"></div>
 </div>
 <button id="quit" title="Back to menu">✕</button>
-<div id="touch"><div id="tStick"><i id="tKnob"></i></div><button id="tJ">JUMP</button></div>
+<div id="touch"><div id="tStick"><i id="tKnob"></i></div><button id="tJ">JUMP</button><button id="tPull">PULL</button></div>
 
 <div id="res" class="panel">
   <h2 id="rTitle">RESULTS</h2>

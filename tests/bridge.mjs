@@ -1,9 +1,9 @@
 // Bridge Basket Blast (v1.37): runner, slingshots and water balloons, hits and knock-offs, the pool, leapfrogging shooters, scoring and a full match.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BRIDGE, createBridge, stepBridge, launchSling, powerFor, flightTime, landing, muzzle, platform, platformCount, bridgeConfig } from '../shared/bridge.js';
+import { BRIDGE, createBridge, stepBridge, launchSling, pitchFor, flightTime, aimAtPoint, landing, muzzle, platform, platformCount, bridgeConfig } from '../shared/bridge.js';
 // fire a balloon from shooter c so it comes down on (ts, tx): aim there and use the pull that reaches it
-const shootAt = (B, c, ts, tx) => { c.aimS = ts; c.aimX = tx; const m = muzzle(B.cfg, c); return launchSling(B, c, powerFor(B.cfg, Math.hypot(ts - m.s, tx - m.x)) ?? 1); };
+const shootAt = (B, c, ts, tx, high = false) => { aimAtPoint(B.cfg, c, ts, tx); const m = muzzle(B.cfg, c), d = Math.hypot(ts - m.s, tx - m.x); c.pitch = pitchFor(B.cfg, d, high) ?? pitchFor(B.cfg, d, !high); return launchSling(B, c); };
 
 const H = 1 / 120;
 const humans = (n) => Array.from({ length: n }, () => ({ isBot: false }));
@@ -18,34 +18,59 @@ test('start: everyone runs once in a seeded order; one slingshot per shooter on 
   assert.deepEqual(createBridge({ players: humans(5), seed: 3 }).order, B.order, 'same seed, same order');
   assert.equal(B.phase, 'intro'); toPlay(B); assert.equal(B.phase, 'play');
 });
-test('runner: stands still with no input; runs, walks, steps back, steers right with +1; one jump per press', () => {
+test('runner: stands still with no input; runs, walks, steps back with momentum; sidesteps with momentum; one jump per press', () => {
   const B = createBridge({ players: humans(2), seed: 1 }); toPlay(B); const r = B.runner, me = new Map([[r.id, {}]]);
   B.cannons.forEach((c) => (c.reload = 99));
   run(B, 1, me); assert.equal(r.s, 0, 'no auto-run');
-  me.set(r.id, { fwd: 1, run: true }); run(B, 2, me); assert.ok(Math.abs(r.vs - BRIDGE.RUN_V) < 0.01 && r.s > 5, `s=${r.s}`);
+  me.set(r.id, { fwd: 1, run: true }); run(B, 0.1, me); assert.ok(r.vs > 0.5 && r.vs < 1.2, `speeds up, not instantly (${r.vs.toFixed(2)})`);
+  run(B, 2, me); assert.ok(Math.abs(r.vs - BRIDGE.RUN_V) < 0.01 && r.s > 5, `s=${r.s}`);
+  me.set(r.id, {}); run(B, 0.1, me); assert.ok(r.vs > 1.5, 'carries on a little'); run(B, 0.5, me); assert.equal(r.vs, 0, 'stops');
   me.set(r.id, { fwd: 1 }); run(B, 1, me); assert.ok(Math.abs(r.vs - BRIDGE.WALK_V) < 0.01);
   me.set(r.id, { fwd: -1 }); run(B, 1, me); assert.ok(Math.abs(r.vs + BRIDGE.BACK_V) < 0.01);
-  me.set(r.id, { steer: 1 }); run(B, 0.1, me); assert.ok(r.x > 0.15);
+  me.set(r.id, { steer: 1 }); run(B, 0.05, me); const v1 = r.vx; run(B, 0.3, me); assert.ok(v1 < 1 && Math.abs(r.vx - BRIDGE.STRAFE) < 0.01 && r.x > 0.3, 'sidestep builds up');
+  me.set(r.id, {}); run(B, 0.3, me); assert.equal(r.vx, 0, 'and stops'); r.x = 0;
   me.set(r.id, { jump: true }); let jumps = 0, top = 0;
   for (let i = 0; i < 360; i++) { jumps += stepBridge(B, H, me).filter((e) => e.type === 'jump').length; top = Math.max(top, r.y - BRIDGE.DECK); }
   assert.equal(jumps, 1, 'holding jump = one jump'); assert.ok(!r.air && top > 0.6 && top < 0.8, `jump height ${top.toFixed(2)}`);
   me.set(r.id, {}); stepBridge(B, H, me); me.set(r.id, { jump: true }); stepBridge(B, H, me); assert.ok(r.air, 'press again = jump again');
 });
-test('pull to aim: the pull that powerFor gives lands the balloon on the spot, after a 1-1.6 s flight', () => {
-  const B = createBridge({ players: humans(2), seed: 1 }); toPlay(B); const c = B.cannons[0];
-  for (const ds of [-4, 0, 6, 14]) {
-    const b = shootAt(B, c, c.s + ds, 0), L = landing(B.cfg, b);
-    assert.ok(L && Math.abs(L.s - (c.s + ds)) < 1e-6 && Math.abs(L.x) < 1e-6, `lands at ${ds}`); assert.ok(L.t > 0.95 && L.t < 1.7, `flight ${L.t.toFixed(2)} s`);
+test('dive: double tap jump = a forward dive, then a belly slide and getting up; a single tap is just a jump', () => {
+  const B = createBridge({ players: humans(2), seed: 1 }); toPlay(B); const r = B.runner; B.cannons.forEach((c) => (c.reload = 99));
+  const me = new Map([[r.id, { fwd: 1, run: true }]]); run(B, 1.5, me); const s0 = r.s;
+  const tap = () => { me.set(r.id, { fwd: 1, run: true, jump: true }); const e = stepBridge(B, H, me); me.set(r.id, { fwd: 1, run: true }); return e.concat(stepBridge(B, H, me)); };
+  const ev = [...tap()]; ev.push(...run(B, 0.15, me)); ev.push(...tap());
+  assert.ok(ev.some((e) => e.type === 'jump') && ev.some((e) => e.type === 'dive')); assert.equal(r.dive, 1); assert.ok(r.vs > BRIDGE.RUN_V + 1, 'forward push');
+  const ev2 = run(B, 3, me); assert.ok(ev2.some((e) => e.type === 'slide') && ev2.some((e) => e.type === 'getup')); assert.equal(r.dive, 0);
+  const sDive = r.s - s0;
+  const B2 = createBridge({ players: humans(2), seed: 1 }); toPlay(B2); B2.cannons.forEach((c) => (c.reload = 99)); const r2 = B2.runner, me2 = new Map([[r2.id, { fwd: 1, run: true }]]);
+  run(B2, 1.5, me2); const s2 = r2.s; me2.set(r2.id, { fwd: 1, run: true, jump: true }); stepBridge(B2, H, me2); me2.set(r2.id, { fwd: 1, run: true }); run(B2, 0.8, me2); me2.set(r2.id, { fwd: 1, run: true, jump: true }); const late = stepBridge(B2, H, me2);
+  assert.ok(!late.some((e) => e.type === 'dive'), 'second tap too late (after landing) = a new jump, not a dive');
+  assert.ok(sDive > 0, 'moved');
+});
+test('diving and sliding you lie low: a balloon at chest height flies over you', () => {
+  const B = createBridge({ players: humans(2), seed: 1 }); toPlay(B); const r = B.runner; r.s = 20; r.dive = 2; r.diveT = 9;
+  const ball = { n: 99, by: B.cannons[0].id, s: 20, x: 0, y: BRIDGE.DECK + 1.15, vs: 0, vx: 0, vy: 0, age: 1, hit: false, dead: false };
+  B.balls.push(ball); stepBridge(B, H, new Map([[r.id, {}]])); assert.equal(r.hits, 0, 'missed');
+  r.dive = 0; ball.y = BRIDGE.DECK + 1.15; ball.vy = 0; ball.dead = false; B.balls = [ball]; stepBridge(B, H, new Map([[r.id, {}]])); assert.equal(r.hits, 1, 'standing: hit');
+});
+test('aim by angle: the pitchFor angle lands the balloon on the spot; low arcs are fast, lobs are slow; no flat shots', () => {
+  const B = createBridge({ players: humans(2), seed: 1 }); toPlay(B); const c = B.cannons[0], m = muzzle(B.cfg, c);
+  for (const ds of [-4, 0, 6, 14]) for (const high of [false, true]) {
+    const d = Math.hypot(c.s + ds - m.s, m.x); if (pitchFor(B.cfg, d, high) === null) continue;
+    const b = shootAt(B, c, c.s + ds, 0, high), L = landing(B.cfg, b);
+    assert.ok(L && Math.abs(L.s - (c.s + ds)) < 1e-6 && Math.abs(L.x) < 1e-6, `lands at ${ds}`); assert.ok(L.t > 0.9 && L.t < 2.6, `flight ${L.t.toFixed(2)} s`);
   }
-  const m = muzzle(B.cfg, c); assert.ok(Math.abs(c.x - m.x) < 1 && Math.abs(c.x) >= 12, 'shooters stand on the walkway, about 13 m out');
-  assert.equal(powerFor(B.cfg, 60), null, 'too far for a full pull');
+  const d0 = Math.abs(m.x); assert.equal(pitchFor(B.cfg, d0, false), null, 'straight across: the fast low arc would be too flat'); assert.ok(pitchFor(B.cfg, d0, true) > 1.2, 'so it has to be a lob');
+  assert.ok(Math.abs(c.x - m.x) < 1 && Math.abs(c.x) >= 12, 'shooters stand on the walkway, about 13 m out');
+  assert.equal(pitchFor(B.cfg, 60), null, 'too far');
+  c.pitch = 0.05; launchSling(B, c); assert.ok(B.balls.at(-1).vy >= BRIDGE.V_SHOT * Math.sin(BRIDGE.PITCH_MIN) - 1e-9, 'flat aim is lifted to the minimum angle');
 });
 test('water balloons burst on whatever they touch: the deck, the pool or the walkway (no bounces)', () => {
   const B = createBridge({ players: humans(2), seed: 1 }); toPlay(B); B.cfg.TIME = 999; B.runner.s = -1; const c = B.cannons[0]; // the runner waits at the start
   const pops = (fn) => { fn(); const out = []; for (let i = 0; i < 600 && B.balls.length; i++) out.push(...stepBridge(B, H).filter((e) => e.type === 'pop')); return out; };
   assert.deepEqual(pops(() => shootAt(B, c, c.s + 2, 0)).map((e) => e.on), ['deck']);
-  assert.deepEqual(pops(() => { c.aimS = c.s; c.aimX = 0; launchSling(B, c, 0.1); }).map((e) => e.on), ['water']);
-  assert.deepEqual(pops(() => { c.aimS = c.s + 5; c.aimX = 50; launchSling(B, c, 1.0); }).map((e) => e.on), ['ground'], 'flung outward lands on the far walkway');
+  assert.deepEqual(pops(() => { aimAtPoint(B.cfg, c, c.s, 0); c.pitch = 1.4; launchSling(B, c); }).map((e) => e.on), ['water'], 'a near-vertical lob drops short into the pool');
+  assert.deepEqual(pops(() => { aimAtPoint(B.cfg, c, c.s + 5, -50); c.pitch = 0.8; launchSling(B, c); }).map((e) => e.on), ['ground'], 'fired away from the pool lands on the walkway/grass');
   assert.equal(B.cfg.BALL_R, 0.24, '80% of the basketball (0.3)');
 });
 test('a hit gives the shooter 1 point, bursts the balloon and shoves the runner; shoved off the edge = knock-off for 3 more', () => {
@@ -82,16 +107,26 @@ test('leapfrog: a shooter the runner has passed moves to the next free spot ahea
   assert.equal(first.move, 0); assert.equal(first.s, platform(B.cfg, ahead).s);
   assert.ok(platformCount(B.cfg) * B.cfg.PLAT_GAP + B.cfg.PLAT_FIRST > B.cfg.L, 'spots reach past the finish');
 });
-test('slingshot: hold to pull (full in 1 s), let go to fire; a longer pull flies farther; a tiny tug does not fire', () => {
-  const B = createBridge({ players: humans(2), seed: 1 }); toPlay(B); const r = B.runner, c = B.cannons[0]; c.reload = 0; B.runner.s = -1;
-  const hold = (secs) => { const ev = run(B, secs, new Map([[r.id, {}], [c.id, { aim: [c.s - 5, 0], pull: true }]])); ev.push(...stepBridge(B, H, new Map([[r.id, {}], [c.id, { aim: [c.s - 5, 0] }]]))); return ev; };
-  let ev = hold(0.04); assert.ok(ev.some((e) => e.type === 'unpull') && !ev.some((e) => e.type === 'fire'), 'tiny tug');
-  ev = hold(0.4); const f1 = ev.find((e) => e.type === 'fire'); assert.ok(f1 && Math.abs(f1.power - 0.4) < 0.02, `power ${f1 && f1.power}`);
-  const v1 = Math.hypot(B.balls.at(-1).vs, B.balls.at(-1).vx);
+test('slingshot: hold to draw (full in 0.6 s), let go to fire at full power; letting go early cancels; holding longer changes nothing', () => {
+  const B = createBridge({ players: humans(2), seed: 1 }); toPlay(B); const r = B.runner, c = B.cannons[0]; c.reload = 0; B.runner.s = -1; B.cfg.TIME = 999;
+  const hold = (secs) => { const ev = run(B, secs, new Map([[r.id, {}], [c.id, { pull: true }]])); ev.push(...stepBridge(B, H, new Map([[r.id, {}], [c.id, {}]]))); return ev; };
+  let ev = hold(0.3); assert.ok(ev.some((e) => e.type === 'unpull') && !ev.some((e) => e.type === 'fire'), 'half drawn: cancelled');
+  const speed = (ev) => { const b = B.balls.find((q) => q.n === ev.find((e) => e.type === 'fire').n); return Math.hypot(b.vs, b.vx, b.vy + BRIDGE.BALL_GRAV * b.age); }; // launch speed
+  ev = hold(0.65); assert.ok(ev.some((e) => e.type === 'fire')); const v1 = speed(ev);
   run(B, BRIDGE.RELOAD + 0.01, new Map([[r.id, {}]]));
-  ev = hold(2.0); const f2 = ev.find((e) => e.type === 'fire'); assert.equal(f2.power, 1, 'capped at a full pull');
-  assert.ok(Math.hypot(B.balls.at(-1).vs, B.balls.at(-1).vx) > v1 * 1.5, 'harder pull, faster balloon');
-  ev = run(B, 0.5, new Map([[r.id, {}], [c.id, { aim: [c.s - 5, 0], pull: true }]])); assert.ok(!ev.some((e) => e.type === 'pull'), 'reloading: no pull yet');
+  ev = hold(2.5); assert.ok(ev.some((e) => e.type === 'fire')); const v2 = speed(ev);
+  assert.ok(Math.abs(v1 - BRIDGE.V_SHOT) < 1e-6 && Math.abs(v2 - v1) < 1e-6, `always full power (${v1}, ${v2})`);
+  ev = run(B, 0.5, new Map([[r.id, {}], [c.id, { pull: true }]])); assert.ok(!ev.some((e) => e.type === 'pull'), 'reloading: no draw yet');
+});
+test('aim controls: yaw turns the shot left/right, pitch up/down changes how far it goes', () => {
+  const B = createBridge({ players: humans(3), seed: 1 }); toPlay(B); const c = B.cannons[1]; B.cfg.TIME = 999; B.runner.s = -1;
+  const shot = (yaw, pitch) => { stepBridge(B, H, new Map([[c.id, { yaw, pitch }]])); return launchSling(B, c); };
+  const a = shot(0.3, 0.8), b = shot(-0.3, 0.8); assert.ok(Math.sign(a.vx) !== Math.sign(b.vx), 'left/right');
+  const far = landing(B.cfg, shot(-Math.PI / 2, 0.75)), near = landing(B.cfg, shot(-Math.PI / 2, 1.3));
+  assert.equal(c.pitch, 1.3);
+  const rng = (p) => { const v = BRIDGE.V_SHOT, vh = v * Math.cos(p), vy = v * Math.sin(p), y = BRIDGE.DECK + BRIDGE.BALL_R - BRIDGE.MUZZLE_Y, t = (vy + Math.sqrt(vy * vy - 2 * BRIDGE.BALL_GRAV * y)) / BRIDGE.BALL_GRAV; return vh * t; };
+  assert.ok(rng(0.75) > rng(1.3), 'aiming higher than ~45 degrees lobs shorter');
+  stepBridge(B, H, new Map([[c.id, { pitch: 0.1 }]])); assert.equal(c.pitch, BRIDGE.PITCH_MIN); stepBridge(B, H, new Map([[c.id, { pitch: 3 }]])); assert.equal(c.pitch, BRIDGE.PITCH_MAX);
 });
 test('scoring: finishing = 10 + whole seconds left; time up = 1 point per 10% crossed', () => {
   const B = createBridge({ players: humans(2), seed: 1 }); toPlay(B); B.cannons.forEach((c) => (c.reload = 999));
@@ -103,6 +138,15 @@ test('scoring: finishing = 10 + whole seconds left; time up = 1 point per 10% cr
   const end2 = ev2.find((e) => e.type === 'roundEnd'); assert.ok(!end2.finished);
   assert.ok(r2.best > 33 && r2.best < 39, `slow walk all the way: ${r2.best.toFixed(1)} m`);
   assert.equal(end2.pts, Math.floor(r2.best / BRIDGE.L * 10));
+});
+test('balloon tub: each shot carries the colour that was loaded, then a random one is picked for the next shot (seeded)', () => {
+  const B = createBridge({ players: humans(3), seed: 5 }); toPlay(B); B.runner.s = -1; B.cfg.TIME = 999; const c = B.cannons[0], cols = new Set();
+  for (let k = 0; k < 24; k++) {
+    c.reload = 0; const loaded = c.load; assert.ok(Number.isInteger(loaded) && loaded >= 0 && loaded < BRIDGE.BALLOON_COLORS);
+    run(B, 0.7, new Map([[c.id, { aim: [c.s, 0], pull: true }]])); const ev = stepBridge(B, H, new Map([[c.id, { aim: [c.s, 0] }]]));
+    const f = ev.find((e) => e.type === 'fire'); assert.equal(B.balls.find((b) => b.n === f.n).col, loaded, 'flies in the loaded colour'); assert.equal(f.next, c.load); cols.add(c.load);
+  }
+  assert.ok(cols.size >= 4, `random colours (${cols.size} seen)`);
 });
 test('shooters fire from the pool walkway, up onto the deck: shots come down onto the bridge', () => {
   const B = createBridge({ players: humans(2), seed: 1 }); toPlay(B); const c = B.cannons[0];
@@ -132,10 +176,10 @@ test('balance: bot runners usually finish; bot shooters land some hits; harder b
       while (B.phase !== 'done' && t < 600) { stepBridge(B, H); t += H; } for (const p of B.players) { n++; fin += p.run.finished; hits += p.run.hits; } }
     return { fin: fin / n, hits: hits / n }; };
   const e = stat('easy'), nm = stat('normal'); console.log('easy', e, 'normal', nm);
-  assert.ok(e.fin >= 0.6, `easy finish rate ${e.fin}`); assert.ok(nm.hits >= 2, `normal bots hit sometimes (${nm.hits} per run)`);
+  assert.ok(e.fin >= 0.6, `easy finish rate ${e.fin}`); assert.ok(nm.hits >= 2, `normal bots hit sometimes (${nm.hits} per run)`); // ~5 per run
 });
 test('same seed and inputs = the same match', () => {
-  const go = () => { const B = createBridge({ players: [{ isBot: false }, ...Array(4).fill({ isBot: true })], seed: 9 }); let t = 0; while (B.phase !== 'done' && t < 400) { stepBridge(B, H, new Map([[0, { fwd: 1, run: true, steer: Math.sin(t), aim: [t % 30, 0], pull: (t * 2 | 0) % 3 !== 0 }]])); t += H; } return JSON.stringify(B.players); };
+  const go = () => { const B = createBridge({ players: [{ isBot: false }, ...Array(4).fill({ isBot: true })], seed: 9 }); let t = 0; while (B.phase !== 'done' && t < 400) { stepBridge(B, H, new Map([[0, { fwd: 1, run: true, steer: Math.sin(t), yaw: Math.sin(t) * 2, pitch: 0.6 + (t % 0.8), pull: (t * 2 | 0) % 3 !== 0, jump: (t * 5 | 0) % 7 === 0 }]])); t += H; } return JSON.stringify(B.players); };
   assert.equal(go(), go());
 });
 test('options: long bridge is 100 m with 70 s; unknown options fall back', () => {

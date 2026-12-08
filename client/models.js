@@ -25,12 +25,13 @@ export async function loadModels(base = import.meta.env?.BASE_URL || '/') {
 // Paint is re-coloured per racer; the rest is shared. Low quality swaps every material for a cheap matte one.
 const cache = new Map();
 function material(src, paint, low) {
-  const isPaint = src.name === 'Paint', key = `${src.uuid}|${isPaint ? paint : ''}|${low ? 1 : 0}`;
+  const isPaint = src.name === 'Paint', isDeep = src.name === 'PaintDark', key = `${src.uuid}|${isPaint || isDeep ? paint : ''}|${low ? 1 : 0}`;
   let m = cache.get(key); if (m) return m;
+  const col = isPaint ? new THREE.Color(paint) : isDeep ? new THREE.Color(paint).offsetHSL(0, 0.1, -0.22) : null; // PaintDark: a deeper shade (the bumper ring)
   if (low) {
-    m = new THREE.MeshLambertMaterial({ color: isPaint ? paint : src.color, vertexColors: !!src.vertexColors });
+    m = new THREE.MeshLambertMaterial({ color: col || src.color, vertexColors: !!src.vertexColors });
   } else {
-    m = src.clone(); if (isPaint) m.color.set(paint);
+    m = src.clone(); if (col) { m.color.copy(col); if (isPaint && m.isMeshStandardMaterial) m.roughness = Math.min(m.roughness, 0.28); }
   }
   cache.set(key, m); return m;
 }

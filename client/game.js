@@ -18,6 +18,7 @@ import { padLink, PAD_URL } from './padlink.js';
 import { unpackPad, PAD_STALE_MS } from '../shared/protocol.js';
 import qrcode from 'qrcode-generator';
 import * as SC from './scenery.js';
+import { loadBuddy, makeBuddy, buddyReady } from './bridge-models.js';
 import * as AR from './arena-art.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { drawPreview, trackFacts } from './preview.js';
@@ -861,8 +862,9 @@ function applyScene() { // light, fog, sky and backdrop for the chosen scene and
 let stadiumEnv = null;
 function sumoLook(on) {
   skyGroup.visible = !on;
+  renderer.toneMappingExposure = on ? 1.42 : 1.25; // brighter, juicier colour in the stadium
   if (!on) { scene.background = SKY; applyScene(); return; }
-  scene.background = new THREE.Color('#1d3068'); scene.fog = new THREE.Fog('#1d3068', 110, 300);
+  scene.background = new THREE.Color('#2c4fbf'); scene.fog = new THREE.Fog('#2c4fbf', 130, 320);
   hemi.color.set('#e2ecff'); hemi.groundColor.set('#8a9bc4'); hemi.intensity = 1.35;
   sun.color.set('#fff3dc'); sun.intensity = 1.5; sun.position.set(18, 70, 26); sun.target.position.set(0, 0, 0);
   if (!lowQ() && !stadiumEnv) { const pm = new THREE.PMREMGenerator(renderer); stadiumEnv = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose(); }
@@ -893,7 +895,7 @@ function setTrack(id, opt = roadOpt()) {
   tr = t; buildWorld(); buildMini();
 }
 function trackText() { $('menuTrack').textContent = `Downhill racing · ${TRACKS[tr.id].name}`; $('menuBlurb').textContent = TRACKS[tr.id].name; $('pvMenuInfo').textContent = trackFacts(tr.id); drawPreview($('pvMenu'), tr.id); }
-await Promise.race([Promise.all([SC.load(), AR.load()]), new Promise((r) => setTimeout(r, 6000))]); // the jungle props (157 KB) and the stadium props (68 KB); without them the world and the arena draw bare
+await Promise.race([Promise.all([SC.load(), AR.load(), loadBuddy().catch(() => {})]), new Promise((r) => setTimeout(r, 6000))]); // the jungle props (157 KB) and the stadium props (68 KB); without them the world and the arena draw bare
 buildWorld(); buildMini(); trackText();
 function drawMini() {
   mg.clearRect(0, 0, 260, 260); mg.lineWidth = 9; mg.lineJoin = 'round'; mg.strokeStyle = 'rgba(255,255,255,.85)'; mg.beginPath();
@@ -1748,8 +1750,17 @@ function sumoInput() {
   return { throttle: th, steer: st, dash };
 }
 const sumoRacers = (n) => [...ROSTER.slice(0, Math.max(1, n - 1)).map((r) => ({ name: r.name, color: COLORS[r.color], char: r.char, me: false })), { name: myName(), color: '#ff6a1a', char: (+S.char || 0) % 8, me: true }];
+const BUDDY_SIT = { leg: Math.PI / 2, arm: 1.1, armIn: 0.25, scale: 0.82, drop: -0.22 };
 const sumo = createSumo({ scene, camera, $, toast, input: sumoInput, racers: sumoRacers, sfx: (name, ...a) => AU.play(name, ...a),
   riderFor: (char, color) => (modelsReady() ? buildKartModel(char, color, !shiny()).upper : null),
+  buddyFor: (color) => { // the helmeted Blob Buddy, in the racer's colour, sitting in the seat: legs forward under the hood, hands on the wheel
+    if (!buddyReady()) return null;
+    const b = makeBuddy(color, 8, !shiny(), false);
+    for (const l of b.legs) l.rotation.x += BUDDY_SIT.leg;
+    b.arms.forEach((a, i) => { a.rotation.x += BUDDY_SIT.arm; a.rotation.z += (i ? -1 : 1) * BUDDY_SIT.armIn; });
+    b.root.scale.setScalar(BUDDY_SIT.scale); b.root.position.y = BUDDY_SIT.drop;
+    const seat = new THREE.Group(); seat.add(b.root); return seat;
+  },
   bumper: (color) => buildBumperModel(color, !shiny()),
   quality: () => S.quality, look: sumoLook,
   showWorld: (on) => { world.visible = on; } });

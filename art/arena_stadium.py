@@ -21,10 +21,10 @@ from bbb_common import reset, mat, obj, empty, bm_cyl, bm_box, merge, tris
 HERE = os.path.dirname(os.path.abspath(__file__)); REPO = os.path.dirname(HERE)
 reset()
 M = dict(
-    steel=mat('Steel', '#2c3540', 0.55, 0.35), steelL=mat('SteelLight', '#566170', 0.5, 0.4), conc=mat('Concrete', '#4a5662', 0.9), stone=mat('Stone', '#7b8794', 0.85), stoneD=mat('StoneDark', '#3c4651', 0.9),
-    tile=mat('PoolTile', '#8fd0e8', 0.6), yel=mat('Yellow', '#f5b800', 0.6), blk=mat('Black', '#16181b', 0.8), orange=mat('Orange', '#ff8f1f', 0.7), chev=mat('Chevron', '#ffc928', 0.6),
-    cream=mat('Cream', '#e9dfc9', 0.6), gold=mat('Gold', '#e0a93a', 0.4, 0.5), pot=mat('Pot', '#efe9de', 0.6), leaf=mat('Leaf', '#2f9a45', 0.7), leaf2=mat('Leaf2', '#52b94f', 0.7), soil=mat('Soil', '#4a3524', 0.9),
-    seat=mat('Seat', '#2c4a7a', 0.8), seat2=mat('SeatAlt', '#a33a2a', 0.8),
+    steel=mat('Steel', '#2f5fd8', 0.35, 0.3), steelL=mat('SteelLight', '#6b97ff', 0.35, 0.3), conc=mat('Concrete', '#c7d5f5', 0.7), stone=mat('Stone', '#f1f5ff', 0.6), stoneD=mat('StoneDark', '#8fa8e0', 0.7),
+    tile=mat('PoolTile', '#38d8ff', 0.4), yel=mat('Yellow', '#f5b800', 0.6), blk=mat('Black', '#24305a', 0.6), orange=mat('Orange', '#ff8f1f', 0.7), chev=mat('Chevron', '#ffc928', 0.6),
+    cream=mat('Cream', '#e9dfc9', 0.6), gold=mat('Gold', '#ffc23a', 0.3, 0.5), pot=mat('Pot', '#efe9de', 0.6), leaf=mat('Leaf', '#2f9a45', 0.7), leaf2=mat('Leaf2', '#52b94f', 0.7), soil=mat('Soil', '#4a3524', 0.9),
+    seat=mat('Seat', '#3d7cff', 0.5), seat2=mat('SeatAlt', '#ff4f7b', 0.5),
     neon=mat('NeonCyan', '#35e8ff', 0.3, emit='#35e8ff'), lamp=mat('Lamp', '#fff1c4', 0.3, emit='#fff1c4'), amber=mat('LampAmber', '#ffb45a', 0.3, emit='#ffb45a'),
     screen=mat('Screen', '#173a9a', 0.3, emit='#173a9a'), arrow=mat('Arrow', '#ffb81c', 0.3, emit='#ffb81c'),
 )

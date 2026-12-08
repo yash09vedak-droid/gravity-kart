@@ -1,5 +1,5 @@
 // Bridge Basket Blast models from Blender (art/bbb_buddy.py, art/bbb_props.py):
-//   models/buddy.glb      the Blob Buddy (one body, 8 hats)
+//   models/buddy.glb      the Blob Buddy (one body, 8 party hats + a racing helmet)
 //   models/bbb-props.glb  BridgeSeg, FinishGate, Tower, PoolEdge, Slingshot, LifeRing, Tent, BannerTower, Tree, Pine, Flag
 // To keep phones fast, each moving part is baked into ONE mesh with vertex colours (one draw call per part),
 // and props that repeat (bridge segments, pool walkway, trees, tents, towers) are drawn as instanced meshes.
@@ -17,6 +17,11 @@ export async function loadBridgeModels(base = '/models/') {
   buddySrc.updateMatrixWorld(true); props.updateMatrixWorld(true);
   return true;
 }
+export async function loadBuddy(base = '/models/') { // just the Buddy (Bumpy Karts needs no bridge props)
+  if (buddySrc) return true;
+  buddySrc = (await new GLTFLoader().loadAsync(base + 'buddy.glb')).scene.getObjectByName('Buddy'); buddySrc.updateMatrixWorld(true); return true;
+}
+export const buddyReady = () => !!buddySrc;
 export const bridgeModelsReady = () => !!(buddySrc && props);
 
 // ---------- baking ----------
@@ -78,10 +83,10 @@ function rebuild(src, keep, recolor, low, shadow) {
 const BUDDY_KEEP = ['Body', 'EyeL', 'EyeR', 'ArmL', 'ArmR', 'LegL', 'LegR', 'HatAnchor', 'Prop'];
 const bakedBuddies = new Map(); // colour|hat|quality -> geometry set (shared by everyone with the same look)
 export function makeBuddy(color, hat = 0, low = false, shadow = true) {
-  hat = ((hat % 8) + 8) % 8;
-  for (let i = 0; i < 8; i++) { const h = buddySrc.getObjectByName('Hat' + i); if (h) h.visible = i === hat; }
+  hat = ((hat % 9) + 9) % 9; // 0-7 party hats, 8 = racing helmet
+  for (let i = 0; i < 9; i++) { const h = buddySrc.getObjectByName('Hat' + i); if (h) h.visible = i === hat; }
   const r = rebuild(buddySrc, BUDDY_KEEP, { Paint: color }, low, shadow);
-  for (let i = 0; i < 8; i++) { const h = buddySrc.getObjectByName('Hat' + i); if (h) h.visible = true; }
+  for (let i = 0; i < 9; i++) { const h = buddySrc.getObjectByName('Hat' + i); if (h) h.visible = true; }
   const P = r.parts;
   return { root: r.root, body: P.Body, eyes: [P.EyeL, P.EyeR], arms: [P.ArmL, P.ArmR], legs: [P.LegL, P.LegR], prop: P.Prop || null, hat: P.HatAnchor,
     rest: { arms: [P.ArmL.rotation.clone(), P.ArmR.rotation.clone()], eyes: [P.EyeL.position.clone(), P.EyeR.position.clone()] } };

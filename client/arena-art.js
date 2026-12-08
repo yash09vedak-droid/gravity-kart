@@ -145,7 +145,7 @@ export function build({ R0 = 13, quality = 'low' }) {
   const screenM = panel(17.6, 9.6, sTex, screens, 0.42, 5.5); panel(5.2, 1.7, aL, arrowsL, 0.27, 1.2); panel(5.2, 1.7, aR, arrowsR, 0.27, 1.2);
   // the room: walls, ceiling and the floor round the pool
   const wallM = new THREE.MeshBasicMaterial({ map: wallTex(), side: THREE.BackSide }), wall = new THREE.Mesh(new THREE.CylinderGeometry(62, 62, 34, 48, 1, true), wallM); wall.position.y = 15; group.add(wall);
-  const ceilM = new THREE.MeshBasicMaterial({ color: '#2a3f7c' }), ceil = new THREE.Mesh(new THREE.CircleGeometry(62, 32).rotateX(Math.PI / 2), ceilM); ceil.position.y = 31.8; group.add(ceil);
+  const ceilM = new THREE.MeshBasicMaterial({ color: '#3d63d6' }), ceil = new THREE.Mesh(new THREE.CircleGeometry(62, 32).rotateX(Math.PI / 2), ceilM); ceil.position.y = 31.8; group.add(ceil);
   const floorM = new THREE.MeshLambertMaterial({ color: '#8f9bb2' }), flr = new THREE.Mesh(new THREE.RingGeometry(45.9, 62, 48).rotateX(-Math.PI / 2), floorM); flr.position.y = -1.02; group.add(flr);
   disposables.push(wallM, wall.geometry, ceilM, ceil.geometry, floorM, flr.geometry, wallM.map);
 

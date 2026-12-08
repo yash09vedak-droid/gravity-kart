@@ -12,9 +12,9 @@ export function createSumo(ctx) {
   // ---------- the arena ----------
   function floorTex(icy) {
     const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'), m = 512;
-    g.fillStyle = icy ? '#bfe3f5' : '#cfd5db'; g.fillRect(0, 0, 1024, 1024);
+    g.fillStyle = icy ? '#8fdcff' : '#e6edff'; g.fillRect(0, 0, 1024, 1024);
     if (icy) { g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 3; for (let i = 0; i < 140; i++) { const x = Math.random() * 1024, y = Math.random() * 1024, a = Math.random() * 6.28, l = 20 + Math.random() * 60; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); } } // frost scratches: you can see it's ice
-    for (let r = 480; r > 0; r -= 60) { g.strokeStyle = r % 120 ? 'rgba(40,50,60,.10)' : 'rgba(40,50,60,.18)'; g.lineWidth = 6; g.beginPath(); g.arc(m, m, r, 0, 7); g.stroke(); }
+    for (let r = 480; r > 0; r -= 60) { g.strokeStyle = r % 120 ? 'rgba(40,120,255,.35)' : 'rgba(255,70,120,.5)'; g.lineWidth = 6; g.beginPath(); g.arc(m, m, r, 0, 7); g.stroke(); }
     g.fillStyle = '#f5c400'; g.beginPath(); g.arc(m, m, 70, 0, 7); g.fill();
     g.fillStyle = '#16191c'; g.font = '700 46px Bungee, Barlow, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('BUMP!', m, m + 2);
     g.fillStyle = 'rgba(22,25,28,.55)'; g.font = '700 54px Bungee, Barlow, sans-serif'; g.fillText('CHAOS CLUB', m, m - 260); g.save(); g.translate(m, m + 260); g.rotate(Math.PI); g.fillText('BUMPY KARTS', 0, 0); g.restore();
@@ -23,7 +23,7 @@ export function createSumo(ctx) {
   function buildArena() {
     const g = new THREE.Group();
     const base = new THREE.Mesh(new THREE.CylinderGeometry(R0 + 0.5, R0 - 1, 2.4, 72), new THREE.MeshLambertMaterial({ color: '#4a525a' })); base.position.y = -1.2; base.receiveShadow = true; g.add(base);
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(R0, 72).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: floorTex(A.cfg.ICY), roughness: A.cfg.ICY ? 0.12 : 0.35, metalness: 0.05 })); floor.position.y = 0.01; floor.receiveShadow = true; g.add(floor);
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(R0, 72).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: floorTex(A.cfg.ICY), roughness: A.cfg.ICY ? 0.1 : 0.2, metalness: 0.05 })); floor.position.y = 0.01; floor.receiveShadow = true; g.add(floor);
     const edge = new THREE.Mesh(new THREE.RingGeometry(R0, R0 + 0.5, 72).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#ffb81c' })); edge.position.y = 0.012; edge.receiveShadow = true; g.add(edge); // one flat gold edge, flush with the platform (no raised kerb)
     if (AR.ready()) { stadium = AR.build({ R0, quality: ctx.quality?.() || 'low' }); g.add(stadium.group); } // the indoor stadium with the pool
     else { // props missing: the old field and pillars
@@ -58,7 +58,7 @@ export function createSumo(ctx) {
     const bm = ctx.bumper?.(r.color);
     if (bm) { // the Blender bumper car
       const g = new THREE.Group(); g.add(bm.group); bm.group.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-      const rider = ctx.riderFor(r.char, r.color), seat = bm.seat ? bm.seat.position.clone() : new THREE.Vector3(0, 0.96, 0.3);
+      const rider = ctx.buddyFor?.(r.color) || ctx.riderFor(r.char, r.color), seat = bm.seat ? bm.seat.position.clone() : new THREE.Vector3(0, 0.96, 0.3);
       const body = new THREE.Group(); body.position.copy(seat); g.add(body); if (rider) { rider.position.set(0, 0, 0); body.add(rider); }
       const blob = new THREE.Mesh(G.blob, M.blob); blob.position.y = 0.02; g.add(blob);
       const label = nameTag(r.name, r.color); label.position.set(0, 3.0, 0); g.add(label);

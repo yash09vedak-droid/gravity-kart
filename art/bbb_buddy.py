@@ -134,6 +134,13 @@ for sx in (-1, 1):
     c.rotation_euler = (0, math.radians(90), 0)
     obj('Pad%s' % ('L' if sx < 0 else 'R'), bm_cyl(0.075, 0.075, 0.02, 16, (0, 0, 0.05 * sx)), H['lime'], c)
 
+# 8 racing helmet (Bumpy Karts): racer-coloured shell, white stripe, dark visor
+h = hat(8, 'Racer')
+obj('RaceShell', bm_lathe(smooth_profile([(0.0, 0.3), (0.2, 0.28), (0.34, 0.14), (0.4, -0.04), (0.41, -0.22), (0.4, -0.3)], 3) + [(0.0, -0.3)], 32), M['paint'], h)
+obj('RaceStripe', bm_tube([(0, 0.41 * math.sin(math.radians(a)), 0.31 * math.cos(math.radians(a)) + 0.012) for a in range(-80, 81, 10)], 0.04, 8), H['white'], h)
+obj('RaceVisor', bm_sphere(1, 18, 10, (0, 0.33, -0.02), (0.27, 0.12, 0.12)), H['black'], h)
+obj('RaceRim', bm_cyl(0.405, 0.405, 0.045, 32, (0, 0, -0.3)), H['white'], h)
+
 # report and export
 total = sum(tris(o) for o in bpy.data.objects); print('Buddy triangles:', total)
 os.makedirs(os.path.join(REPO, 'client/public/models'), exist_ok=True)

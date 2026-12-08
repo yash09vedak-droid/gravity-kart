@@ -1789,13 +1789,18 @@ $('menuBack').addEventListener('click', () => showSection('home'));
 $('bumpBack').addEventListener('click', () => showSection('home'));
 $('bBotR').value = S.bBots; $('bBotN').textContent = S.bBots;
 $('bBotR').addEventListener('input', (e) => { S.bBots = +e.target.value; $('bBotN').textContent = S.bBots; save(); });
+for (const [id, d] of [['bBotM', -1], ['bBotP', 1]]) $(id).addEventListener('click', () => { const r = $('bBotR'); r.value = Math.max(1, Math.min(7, +r.value + d)); r.dispatchEvent(new Event('input')); });
+const soonToast = () => toast('Coming soon');
+for (const id of ['kCust', 'kLead']) $(id).addEventListener('click', soonToast);
+document.querySelectorAll('#bump .kmode.soon').forEach((b) => b.addEventListener('click', soonToast));
+$('kSet').addEventListener('click', () => modal('setBox')); $('kWho').addEventListener('click', () => modal('setBox'));
 document.addEventListener('visibilitychange', () => AU.levels());
 for (const [id, key] of [['musR', 'music'], ['sfxR', 'sfx']]) { // volume sliders on the home page
   const r = $(id), n = $(id.slice(0, 3) + 'N'); r.value = S[key]; n.textContent = S[key] + '%';
   r.addEventListener('input', () => { S[key] = +r.value; n.textContent = S[key] + '%'; save(); AU.init(); AU.levels(); });
 }
 // ---- Chaos Club home: top bar, settings and how-to panels, the card row
-function whoChip() { const n = $('mName').value.trim() || 'Racer'; $('hName').textContent = n; $('hAv').textContent = n[0].toUpperCase(); }
+function whoChip() { const n = $('mName').value.trim() || 'Racer'; $('hName').textContent = n; $('kName').textContent = n; $('hAv').textContent = n[0].toUpperCase(); }
 function modal(id) { for (const m of ['setBox', 'howBox']) $(m).hidden = m !== id; document.querySelectorAll('.hnav button').forEach((b) => b.classList.toggle('on', b.id === { setBox: 'nSet', howBox: 'nHow' }[id] || (!id && b.id === 'nHome'))); }
 $('nHome').addEventListener('click', () => { modal(null); $('home').scrollTo({ top: 0, behavior: 'smooth' }); });
 $('hLogo').addEventListener('click', (e) => { e.preventDefault(); modal(null); });

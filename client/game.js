@@ -18,7 +18,8 @@ import { padLink, PAD_URL } from './padlink.js';
 import { unpackPad, PAD_STALE_MS } from '../shared/protocol.js';
 import qrcode from 'qrcode-generator';
 import * as SC from './scenery.js';
-import { loadBuddy, makeBuddy, buddyReady } from './bridge-models.js';
+import { loadBuddy, makeBuddy, buddyReady, loadProps, propsReady } from './bridge-models.js';
+import { createHomeScene, HOME_VIEW } from './home-scene.js';
 import * as AR from './arena-art.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { drawPreview, trackFacts } from './preview.js';
@@ -631,9 +632,10 @@ function toMenu() {
   stopSpec();
   $('bChat').hidden = true; closeChat();
   if (sumo.demoing()) { sumo.stop(); $('bump').classList.remove('live'); }
-  homeScene(false);
+  homeScene(false); partyScene(false);
   state = 'menu'; online = null; showNet(); $('menu').style.display = 'flex'; $('home').style.display = 'none'; $('bump').style.display = 'none'; $('hud').style.display = 'none'; $('tools').style.display = 'none';
   $('touch').style.display = 'none'; $('res').style.display = 'none'; $('cd').style.display = 'none'; $('tune').style.display = 'none';
+  homeScene(true); // the Gravity Karts menu shows the start-gate scene
 }
 
 // ---------- input ----------
@@ -897,7 +899,7 @@ function setTrack(id, opt = roadOpt()) {
   tr = t; buildWorld(); buildMini();
 }
 function trackText() { $('menuTrack').textContent = `Downhill racing · ${TRACKS[tr.id].name}`; $('menuBlurb').textContent = TRACKS[tr.id].name; $('pvMenuInfo').textContent = trackFacts(tr.id); drawPreview($('pvMenu'), tr.id); }
-await Promise.race([Promise.all([SC.load(), AR.load(), loadBuddy().catch(() => {})]), new Promise((r) => setTimeout(r, 6000))]); // the jungle props (157 KB) and the stadium props (68 KB); without them the world and the arena draw bare
+await Promise.race([Promise.all([SC.load(), AR.load(), loadBuddy().catch(() => {}), loadProps().catch(() => {})]), new Promise((r) => setTimeout(r, 6000))]); // the jungle props (157 KB) and the stadium props (68 KB); without them the world and the arena draw bare
 buildWorld(); buildMini(); trackText();
 function drawMini() {
   mg.clearRect(0, 0, 260, 260); mg.lineWidth = 9; mg.lineJoin = 'round'; mg.strokeStyle = 'rgba(255,255,255,.85)'; mg.beginPath();
@@ -1092,16 +1094,15 @@ addEventListener('keydown', (e) => {
 });
 
 
-// ---------- home screen: a live scene made only from the game's own models ----------
+// ---------- Gravity Karts menu backdrop: a live scene made only from the game's own models ----------
 // The real jungle track just past the START gate, the real gravity kart and the Blob Buddy waving beside it. Because it is the game itself,
 // it always matches what you play, and it gets better whenever the game's models and scenery do.
 const HOME = { s: 43, kartD: -1.2, kartPsi: -0.9, buddyD: 0.9, dist: 8.2, camH: 0.9, side: -1.2, aim: 0.85, at: [0.68, 0.5], fov: 50 }; // at: where on screen the pair sits (fraction of width, height)
 let homeG = null, homeBuddy = null;
-const homeOn = () => !!homeG && $('home').style.display !== 'none' && state === 'menu';
+const homeOn = () => !!homeG && $('menu').style.display !== 'none' && state === 'menu';
 function placeOnTrack(obj, s, d, psi) { kartFrame({ s, d, psi, h: 0, vy: 0, v: 1 }); obj.position.copy(vP); const m = new THREE.Matrix4().makeBasis(vX, vN, vF.clone().negate()); obj.quaternion.setFromRotationMatrix(m); }
 function homeScene(on) {
   if (homeG) { scene.remove(homeG); homeG = null; homeBuddy = null; if (camera.view?.enabled) camera.clearViewOffset(); }
-  $('home').classList.toggle('live', !!on);
   if (!on) return;
   homeG = new THREE.Group(); scene.add(homeG);
   if (modelsReady()) { const k = new THREE.Group(), m = buildKartModel(0, '#ffb21a', !shiny()); k.add(...m.parts); placeOnTrack(k, HOME.s, HOME.kartD, HOME.kartPsi); homeG.add(k); } // an empty kart, waiting
@@ -1109,6 +1110,7 @@ function homeScene(on) {
 }
 function homeTick(t) {
   kartFrame({ s: HOME.s, d: (HOME.kartD + HOME.buddyD) / 2, psi: 0, h: 0, vy: 0, v: 1 }); // between the Buddy and the kart; vF points downhill, toward the camera
+  sun.position.set(vP.x + 70, vP.y + 95, vP.z + 45); sun.target.position.copy(vP);
   const C = vP.clone().addScaledVector(vN, HOME.aim), sway = Math.sin(t * 0.25) * 0.3;
   const far = innerWidth < 900 ? 1.9 : 1; // phones: further back so the pair fits between the title and the cards
   camera.position.copy(C).addScaledVector(vF, HOME.dist * far).addScaledVector(vN, HOME.camH).addScaledVector(vR, HOME.side + sway); camera.up.set(0, 1, 0); camera.lookAt(C);
@@ -1122,11 +1124,33 @@ function homeTick(t) {
 }
 const HOME_WAVE = { up: 2.3, swing: 0.35 };
 
+// ---------- Chaos Club home backdrop: all three games in one scene (client/home-scene.js), from the games' own models ----------
+let party = null;
+const partyOn = () => !!party && $('home').style.display !== 'none' && state === 'menu';
+function partyScene(on) {
+  if (party) { scene.remove(party.group); party.dispose(); party = null; world.visible = true; if (camera.view?.enabled) camera.clearViewOffset(); }
+  $('home').classList.toggle('live', !!on && propsReady());
+  if (!on || !propsReady()) return; // without the bridge props the home screen keeps its picture
+  party = createHomeScene({ low: !shiny(), seated: seatedBuddy, bumper: (c) => buildBumperModel(c, !shiny()),
+    kart: (c) => { if (!modelsReady()) return null; const k = new THREE.Group(); k.add(...buildKartModel(0, c, !shiny()).parts); return k; } });
+  scene.add(party.group); world.visible = false; // the jungle track is hidden while the home scene is up
+}
+function partyTick(dt, t) {
+  const V = HOME_VIEW, sway = Math.sin(t * 0.2) * 1.2;
+  camera.position.set(V.cam[0] + sway, V.cam[1], V.cam[2]); camera.up.set(0, 1, 0); camera.lookAt(V.look[0], V.look[1], V.look[2]);
+  if (camera.fov !== V.fov) { camera.fov = V.fov; camera.updateProjectionMatrix(); }
+  const W = innerWidth, H = innerHeight, narrow = W < 900;
+  camera.setViewOffset(W, H, narrow ? 0 : -(V.at[0] - 0.5) * W, (0.5 - (narrow ? 0.45 : V.at[1])) * H, W, H);
+  sun.position.set(70, 95, 45); sun.target.position.set(0, 0, -5);
+  party.update(dt, t);
+}
+
 // ---------- camera ----------
 let shake = 0, povT = 0;
 function updCamera(dt, t) {
   if (state === 'sumo' || sumo.demoing()) return; // bumper sumo runs its own camera
   if (homeOn()) { homeTick(t); return; }
+  if (partyOn()) { partyTick(dt, t); return; }
   if (state === 'menu' || !race) {
     sample(tr, 60, O); const a = t * 0.08;
     camera.position.set(O.x + Math.cos(a) * 45, O.y + 18, O.z + Math.sin(a) * 45); camera.up.set(0, 1, 0); camera.lookAt(O.x, O.y, O.z);
@@ -1785,16 +1809,18 @@ function sumoInput() {
 }
 const sumoRacers = (n) => [...ROSTER.slice(0, Math.max(1, n - 1)).map((r) => ({ name: r.name, color: COLORS[r.color], char: r.char, me: false })), { name: myName(), color: '#ff6a1a', char: (+S.char || 0) % 8, me: true }];
 const BUDDY_SIT = { leg: Math.PI / 2, arm: 1.1, armIn: 0.25, scale: 0.82, drop: -0.22 };
+function seatedBuddy(color) { // the helmeted Blob Buddy, in the racer's colour, sitting in the seat: legs forward under the hood, hands on the wheel
+  if (!buddyReady()) return null;
+  const b = makeBuddy(color, 8, !shiny(), false);
+  for (const l of b.legs) l.rotation.x += BUDDY_SIT.leg;
+  b.arms.forEach((a, i) => { a.rotation.x += BUDDY_SIT.arm; a.rotation.z += (i ? -1 : 1) * BUDDY_SIT.armIn; });
+  b.root.scale.setScalar(BUDDY_SIT.scale); b.root.position.y = BUDDY_SIT.drop;
+  const seat = new THREE.Group(); seat.add(b.root); return seat;
+}
 const sumo = createSumo({ scene, camera, $, toast, input: sumoInput, racers: sumoRacers, sfx: (name, ...a) => AU.play(name, ...a),
   riderFor: (char, color) => (modelsReady() ? buildKartModel(char, color, !shiny()).upper : null),
-  buddyFor: (color) => { // the helmeted Blob Buddy, in the racer's colour, sitting in the seat: legs forward under the hood, hands on the wheel
-    if (!buddyReady()) return null;
-    const b = makeBuddy(color, 8, !shiny(), false);
-    for (const l of b.legs) l.rotation.x += BUDDY_SIT.leg;
-    b.arms.forEach((a, i) => { a.rotation.x += BUDDY_SIT.arm; a.rotation.z += (i ? -1 : 1) * BUDDY_SIT.armIn; });
-    b.root.scale.setScalar(BUDDY_SIT.scale); b.root.position.y = BUDDY_SIT.drop;
-    const seat = new THREE.Group(); seat.add(b.root); return seat;
-  },
+  buddyFor: seatedBuddy,
+
   bumper: (color) => buildBumperModel(color, !shiny()),
   quality: () => S.quality, look: sumoLook,
   showWorld: (on) => { world.visible = on; } });
@@ -1829,9 +1855,9 @@ $('suAgain').addEventListener('click', () => { if (sumo.online()) { leaveSumoVie
 // ---------- home page: Gravity Karts or Bumpy Karts ----------
 function showSection(which) {
   for (const id of ['home', 'menu', 'bump']) $(id).style.display = id === which ? 'flex' : 'none';
-  homeScene(which === 'home');
   if (which === 'bump' && state === 'menu') { if (!sumo.demoing()) sumo.startDemo(); $('bump').classList.add('live'); } // live bumper match behind the menu
   else if (sumo.demoing()) { sumo.stop(); $('bump').classList.remove('live'); }
+  homeScene(which === 'menu'); partyScene(which === 'home'); // after the Bumpy demo stops (it turns the jungle world back on)
   if (which === 'menu') { setTrack(Number(S.track) || 0); trackText(); } }
 $('goGravity').addEventListener('click', () => { AU.init(); showSection('menu'); });
 $('goBumpy').addEventListener('click', () => { AU.init(); showSection('bump'); });

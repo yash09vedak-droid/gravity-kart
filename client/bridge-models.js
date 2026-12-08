@@ -22,6 +22,11 @@ export async function loadBuddy(base = '/models/') { // just the Buddy (Bumpy Ka
   buddySrc = (await new GLTFLoader().loadAsync(base + 'buddy.glb')).scene.getObjectByName('Buddy'); buddySrc.updateMatrixWorld(true); return true;
 }
 export const buddyReady = () => !!buddySrc;
+export async function loadProps(base = '/models/') { // just the bridge props (the home screen uses them)
+  if (props) return true;
+  props = (await new GLTFLoader().loadAsync(base + 'bbb-props.glb')).scene; props.updateMatrixWorld(true); return true;
+}
+export const propsReady = () => !!props;
 export const bridgeModelsReady = () => !!(buddySrc && props);
 
 // ---------- baking ----------

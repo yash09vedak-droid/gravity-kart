@@ -18,6 +18,8 @@ import { padLink, PAD_URL } from './padlink.js';
 import { unpackPad, PAD_STALE_MS } from '../shared/protocol.js';
 import qrcode from 'qrcode-generator';
 import * as SC from './scenery.js';
+import * as AR from './arena-art.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { drawPreview, trackFacts } from './preview.js';
 
 try { await Promise.race([Promise.all([document.fonts.load('400 56px Bungee'), document.fonts.load('700 36px Barlow')]), new Promise((r) => setTimeout(r, 2500))]); } catch (e) {}
@@ -853,6 +855,18 @@ function adapt(ms) {
 function applyScene() { // light, fog, sky and backdrop for the chosen scene and quality
   SC.applyLook({ scene, SKY, hemi, sun, floor: skyFloor, dome: skyGroup.children[0] }, S.scene, S.quality);
   envTex?.dispose(); envTex = null; setEnv(); // the glossy karts reflect this sky
+  if (state === 'sumo') sumoLook(true); // a settings change while Bumpy Karts is on screen keeps the indoor look
+}
+// Bumpy Karts is played indoors: no sky, cool floodlight, dark navy room. `on` switches it; off puts the chosen outdoor scene back.
+let stadiumEnv = null;
+function sumoLook(on) {
+  skyGroup.visible = !on;
+  if (!on) { scene.background = SKY; applyScene(); return; }
+  scene.background = new THREE.Color('#1d3068'); scene.fog = new THREE.Fog('#1d3068', 110, 300);
+  hemi.color.set('#e2ecff'); hemi.groundColor.set('#8a9bc4'); hemi.intensity = 1.35;
+  sun.color.set('#fff3dc'); sun.intensity = 1.5; sun.position.set(18, 70, 26); sun.target.position.set(0, 0, 0);
+  if (!lowQ() && !stadiumEnv) { const pm = new THREE.PMREMGenerator(renderer); stadiumEnv = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose(); }
+  scene.environment = lowQ() ? null : stadiumEnv;
 }
 function applyQuality() {
   const q = S.quality, dpr = window.devicePixelRatio || 1;
@@ -879,7 +893,7 @@ function setTrack(id, opt = roadOpt()) {
   tr = t; buildWorld(); buildMini();
 }
 function trackText() { $('menuTrack').textContent = `Downhill racing · ${TRACKS[tr.id].name}`; $('menuBlurb').textContent = TRACKS[tr.id].name; $('pvMenuInfo').textContent = trackFacts(tr.id); drawPreview($('pvMenu'), tr.id); }
-await Promise.race([SC.load(), new Promise((r) => setTimeout(r, 6000))]); // the jungle props (157 KB); without them the world draws bare
+await Promise.race([Promise.all([SC.load(), AR.load()]), new Promise((r) => setTimeout(r, 6000))]); // the jungle props (157 KB) and the stadium props (68 KB); without them the world and the arena draw bare
 buildWorld(); buildMini(); trackText();
 function drawMini() {
   mg.clearRect(0, 0, 260, 260); mg.lineWidth = 9; mg.lineJoin = 'round'; mg.strokeStyle = 'rgba(255,255,255,.85)'; mg.beginPath();
@@ -1737,6 +1751,7 @@ const sumoRacers = (n) => [...ROSTER.slice(0, Math.max(1, n - 1)).map((r) => ({ 
 const sumo = createSumo({ scene, camera, $, toast, input: sumoInput, racers: sumoRacers, sfx: (name, ...a) => AU.play(name, ...a),
   riderFor: (char, color) => (modelsReady() ? buildKartModel(char, color, !shiny()).upper : null),
   bumper: (color) => buildBumperModel(color, !shiny()),
+  quality: () => S.quality, look: sumoLook,
   showWorld: (on) => { world.visible = on; } });
 const touchLabels = { tT: 'Tuck', tB: 'Brake' };
 function sumoScreen() {

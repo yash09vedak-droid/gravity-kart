@@ -1,12 +1,13 @@
 // Bumper Sumo on screen: the arena, the bumper cars, the camera and the HUD. The rules and physics live in shared/arena.js.
 import * as THREE from 'three';
 import { SUMO, createArena, stepArena } from '../shared/arena.js';
+import * as AR from './arena-art.js';
 
 const H = 1 / 120;
-// ctx: { scene, camera, $, toast, input(), racers(n) -> [{ name, color, char, me }], riderFor(char, color) -> Object3D|null, sfx(name, ...args) (client/sfx.js), showWorld(on), onExit() }
+// ctx: { scene, camera, $, toast, input(), racers(n) -> [{ name, color, char, me }], riderFor(char, color) -> Object3D|null, sfx(name, ...args) (client/sfx.js), showWorld(on), quality() -> 'lite'|'low'|'medium'|'high', look(on) (indoor light and fog), onExit() }
 export function createSumo(ctx) {
   const { scene, camera, $ } = ctx;
-  let lastOpts = {}, net = null, A = null, R0 = SUMO.R0, me = -1, acc = 0, group = null, cars = [], info = [], zoneR = -1, zoneMesh = null, lineMesh = null, camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camInit = false, shake = 0, bannerT = 0, said = { shrink: false }, lastHud = 0;
+  let lastOpts = {}, net = null, A = null, R0 = SUMO.R0, me = -1, acc = 0, group = null, cars = [], info = [], zoneR = -1, stadium = null, zoneMesh = null, lineMesh = null, camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camInit = false, shake = 0, bannerT = 0, said = { shrink: false }, lastHud = 0;
 
   // ---------- the arena ----------
   function floorTex(icy) {
@@ -24,10 +25,13 @@ export function createSumo(ctx) {
     const base = new THREE.Mesh(new THREE.CylinderGeometry(R0 + 0.5, R0 - 1, 2.4, 72), new THREE.MeshLambertMaterial({ color: '#4a525a' })); base.position.y = -1.2; base.receiveShadow = true; g.add(base);
     const floor = new THREE.Mesh(new THREE.CircleGeometry(R0, 72).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: floorTex(A.cfg.ICY), roughness: A.cfg.ICY ? 0.12 : 0.35, metalness: 0.05 })); floor.position.y = 0.01; floor.receiveShadow = true; g.add(floor);
     const kerbA = new THREE.MeshLambertMaterial({ color: '#f5c400' }), kerbB = new THREE.MeshLambertMaterial({ color: '#1a1a1a' }), seg = 56;
-    const kg = new THREE.BoxGeometry(2 * Math.PI * (R0 + 0.25) / seg + 0.02, 0.18, 0.5);
-    for (let i = 0; i < seg; i++) { const a = (i / seg) * Math.PI * 2, m = new THREE.Mesh(kg, i % 2 ? kerbA : kerbB); m.position.set(Math.sin(a) * (R0 + 0.25), 0.06, Math.cos(a) * (R0 + 0.25)); m.rotation.y = a; g.add(m); }
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(220, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#4f7a3a' })); ground.position.y = -26; g.add(ground);
-    for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2, p = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.4, 26, 8), new THREE.MeshLambertMaterial({ color: '#59616a' })); p.position.set(Math.sin(a) * (R0 - 3), -14, Math.cos(a) * (R0 - 3)); g.add(p); }
+    const kg = new THREE.BoxGeometry(2 * Math.PI * (R0 + 0.5) / seg + 0.02, 0.4, 1.0); // a thick yellow-black ring round the platform
+    for (let i = 0; i < seg; i++) { const a = (i / seg) * Math.PI * 2, m = new THREE.Mesh(kg, i % 2 ? kerbA : kerbB); m.position.set(Math.sin(a) * (R0 + 0.5), 0.2, Math.cos(a) * (R0 + 0.5)); m.rotation.y = a; g.add(m); }
+    if (AR.ready()) { stadium = AR.build({ R0, quality: ctx.quality?.() || 'low' }); g.add(stadium.group); } // the indoor stadium with the pool
+    else { // props missing: the old field and pillars
+      const ground = new THREE.Mesh(new THREE.CircleGeometry(220, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#4f7a3a' })); ground.position.y = -26; g.add(ground);
+      for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2, p = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.4, 26, 8), new THREE.MeshLambertMaterial({ color: '#59616a' })); p.position.set(Math.sin(a) * (R0 - 3), -14, Math.cos(a) * (R0 - 3)); g.add(p); }
+    }
     zoneMesh = new THREE.Mesh(new THREE.RingGeometry(R0 - 0.01, R0, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff3b30', transparent: true, opacity: 0.42, depthWrite: false }));
     zoneMesh.position.y = 0.03; g.add(zoneMesh);
     lineMesh = new THREE.Mesh(new THREE.RingGeometry(R0 - 0.18, R0, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9, depthWrite: false }));
@@ -117,7 +121,7 @@ export function createSumo(ctx) {
     show('Back to the room', 'Leave room');
   }
   function show(again, menu) {
-    group = buildArena(); scene.add(group); zoneR = -1; setZone(R0);
+    ctx.look?.(true); group = buildArena(); scene.add(group); zoneR = -1; setZone(R0);
     cars = info.map((r) => carMesh(r));
     acc = 0; camInit = false; said = { shrink: false };
     $('suAgain').textContent = again; $('suMenu').textContent = menu;
@@ -125,20 +129,20 @@ export function createSumo(ctx) {
   }
   function stop() {
     if (!A) return;
-    for (const g of cars) scene.remove(g); cars = []; if (group) scene.remove(group); group = null; A = null; net = null;
+    for (const g of cars) scene.remove(g); cars = []; if (group) scene.remove(group); group = null; stadium?.dispose(); stadium = null; ctx.look?.(false); A = null; net = null;
     $('suHud').hidden = true; $('suEnd').hidden = true; ctx.showWorld(true); ctx.sfx('crowd', 0); ctx.sfx('motor', 0, false);
   }
   function onEvents(ev) {
     for (const e of ev) {
       if (e.type === 'go') { banner('GO!', 0.9); ctx.sfx('bell', 3); } // ding ding ding: like a wrestling match
       else if (e.type === 'round') { banner(`Round ${A.round}`, 2.2); camInit = false; said.shrink = false; }
-      else if (e.type === 'bump') { const mag = Math.min(1, e.power / 8), mine = e.a === me || e.b === me; if (mine) shake = Math.max(shake, 0.25 * mag + 0.05); ctx.sfx('bump', mag, mine); }
+      else if (e.type === 'bump') { const mag = Math.min(1, e.power / 8), mine = e.a === me || e.b === me; if (mine) shake = Math.max(shake, 0.25 * mag + 0.05); ctx.sfx('bump', mag, mine); if (mag > 0.45) stadium?.cheer(0.35 + mag * 0.4); }
       else if (e.type === 'dash') { if (e.id === me) ctx.sfx('dash'); }
       else if (e.type === 'out') {
         const txt = e.id === me ? (e.by >= 0 ? `${who(e.by)} pushed you out!` : 'You fell out!') : e.by === me ? `You pushed ${info[e.id].name} out! 💪` : e.by >= 0 ? `${who(e.by)} pushed ${info[e.id].name} out` : `${info[e.id].name} fell out`;
-        ctx.toast(txt, e.id === me); ctx.sfx('fall', e.id === me); if (e.by >= 0) ctx.sfx('cheer', e.by === me ? 0.8 : 0.45, 0.3);
+        ctx.toast(txt, e.id === me); ctx.sfx('fall', e.id === me); stadium?.cheer(0.9); if (e.by >= 0) ctx.sfx('cheer', e.by === me ? 0.8 : 0.45, 0.3);
       } else if (e.type === 'roundEnd') {
-        ctx.sfx('bell', 1); ctx.sfx('cheer', e.champion !== null && e.champion !== undefined ? 1 : 0.6, 0.2);
+        ctx.sfx('bell', 1); stadium?.cheer(1); ctx.sfx('cheer', e.champion !== null && e.champion !== undefined ? 1 : 0.6, 0.2);
         if (e.champion !== null && e.champion !== undefined) banner(e.champion === me ? 'You win the match! 🏆' : `${info[e.champion].name} wins the match`, 3.4);
         else banner(e.winner === null ? 'Nobody left: no winner' : e.winner === me ? 'You win the round!' : `${info[e.winner].name} wins round ${e.round}`, 3);
       }
@@ -152,14 +156,15 @@ export function createSumo(ctx) {
     if (A.phase === 'play' && A.R < R0 - 0.05 && !said.shrink) { said.shrink = true; banner('The ring is shrinking!', 1.8, false); }
     if (A.phase === 'count') { const n = Math.ceil(-A.t); if (n >= 1 && n <= 3) { $('suBanner').textContent = String(n); $('suBanner').className = 'big'; $('suBanner').style.opacity = 1; bannerT = 0.3; } }
     if ((A.phase === 'done' || net?.results) && $('suEnd').hidden) showEnd();
-    setZone(A.R);
+    setZone(A.R); stadium?.update(dt);
     const mc = A.cars[me]; ctx.sfx('crowd', A.phase === 'done' ? 0.4 : 1); if (mc) ctx.sfx('motor', Math.min(1, Math.hypot(mc.vx, mc.vz) / 7.5), A.phase === 'play' && !mc.out); // crowd and your motor
     // place the cars
     const t = performance.now() / 1000;
     A.cars.forEach((c, i) => {
       const g = cars[i]; const drop = c.out ? 0.5 * 9.8 * c.fall * c.fall : 0;
       g.position.set(c.x, -drop, c.z); g.rotation.set(c.out ? Math.min(1.2, c.fall * 2) : 0, c.h + Math.PI, c.out ? Math.min(0.8, c.fall) : (c.slide > 0 ? Math.sin(t * 40) * 0.05 : 0));
-      g.visible = drop < 30; g.userData.blob.visible = !c.out;
+      g.visible = drop < (stadium ? 7.5 : 30); g.userData.blob.visible = !c.out; // in the stadium a car that has gone into the pool is hidden under the water
+      if (stadium) { if (!c.out) g.userData.splashed = false; else if (!g.userData.splashed && -drop < AR.WATER_Y + 0.4) { g.userData.splashed = true; stadium.splash(c.x, c.z, Math.min(1.5, Math.hypot(c.vx, c.vz) / 6 + 0.4)); } }
       const cap = g.userData.cap; if (cap) { cap.material = c.dash > 0 || c.cool <= 0 ? (g.userData.capMat || M.spark) : M.dark; cap.scale.setScalar(c.dash > 0 ? 2.4 : 1); }
       wobble(g.userData, c, dt);
       g.userData.label.visible = i !== me;

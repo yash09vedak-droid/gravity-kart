@@ -24,9 +24,7 @@ export function createSumo(ctx) {
     const g = new THREE.Group();
     const base = new THREE.Mesh(new THREE.CylinderGeometry(R0 + 0.5, R0 - 1, 2.4, 72), new THREE.MeshLambertMaterial({ color: '#4a525a' })); base.position.y = -1.2; base.receiveShadow = true; g.add(base);
     const floor = new THREE.Mesh(new THREE.CircleGeometry(R0, 72).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: floorTex(A.cfg.ICY), roughness: A.cfg.ICY ? 0.12 : 0.35, metalness: 0.05 })); floor.position.y = 0.01; floor.receiveShadow = true; g.add(floor);
-    const kerbA = new THREE.MeshLambertMaterial({ color: '#f5c400' }), kerbB = new THREE.MeshLambertMaterial({ color: '#1a1a1a' }), seg = 56;
-    const kg = new THREE.BoxGeometry(2 * Math.PI * (R0 + 0.5) / seg + 0.02, 0.4, 1.0); // a thick yellow-black ring round the platform
-    for (let i = 0; i < seg; i++) { const a = (i / seg) * Math.PI * 2, m = new THREE.Mesh(kg, i % 2 ? kerbA : kerbB); m.position.set(Math.sin(a) * (R0 + 0.5), 0.2, Math.cos(a) * (R0 + 0.5)); m.rotation.y = a; g.add(m); }
+    const edge = new THREE.Mesh(new THREE.RingGeometry(R0, R0 + 0.5, 72).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#ffb81c' })); edge.position.y = 0.012; edge.receiveShadow = true; g.add(edge); // one flat gold edge, flush with the platform (no raised kerb)
     if (AR.ready()) { stadium = AR.build({ R0, quality: ctx.quality?.() || 'low' }); g.add(stadium.group); } // the indoor stadium with the pool
     else { // props missing: the old field and pillars
       const ground = new THREE.Mesh(new THREE.CircleGeometry(220, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#4f7a3a' })); ground.position.y = -26; g.add(ground);

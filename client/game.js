@@ -18,7 +18,7 @@ import { padLink, PAD_URL } from './padlink.js';
 import { unpackPad, PAD_STALE_MS } from '../shared/protocol.js';
 import qrcode from 'qrcode-generator';
 import * as SC from './scenery.js';
-import { loadBuddy, makeBuddy, buddyReady, loadProps, propsReady } from './bridge-models.js';
+import { loadBuddy, makeBuddy, buddyReady, loadProps, propsReady, disposeBuddy } from './bridge-models.js';
 import { createHomeScene, HOME_VIEW } from './home-scene.js';
 import * as AR from './arena-art.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -584,6 +584,8 @@ let race = null, player = null, online = null, meshes = [], state = 'menu', acc 
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camUp = new THREE.Vector3(0, 1, 0);
 // Common setup for a single-player or online race, once race and player are set
 function showRace(mode) {
+  homeScene(false); partyScene(false); // v1.42.2: the menu's kart and Buddy must not stay on the track
+  callerReset();
   stopSpec(); specOff = false;
   $('bChat').hidden = mode !== 'online'; closeChat();
   for (const m of meshes) scene.remove(m);
@@ -608,7 +610,7 @@ function showRace(mode) {
   $('res').style.display = 'none'; $('menu').style.display = 'none'; $('tune').style.display = 'none';
   $('hud').style.display = 'block'; $('tools').style.display = 'flex';
   $('touch').style.display = isTouch ? 'block' : 'none';
-  AU.init();
+  AU.init(); callerSpawn();
 }
 // see-through copy of a kart's materials, for ghost mode
 function ghostLook(g) {
@@ -632,7 +634,7 @@ function toMenu() {
   stopSpec();
   $('bChat').hidden = true; closeChat();
   if (sumo.demoing()) { sumo.stop(); $('bump').classList.remove('live'); }
-  homeScene(false); partyScene(false);
+  homeScene(false); partyScene(false); callerReset();
   state = 'menu'; online = null; showNet(); $('menu').style.display = 'flex'; $('home').style.display = 'none'; $('bump').style.display = 'none'; $('hud').style.display = 'none'; $('tools').style.display = 'none';
   $('touch').style.display = 'none'; $('res').style.display = 'none'; $('cd').style.display = 'none'; $('tune').style.display = 'none';
   homeScene(true); // the Gravity Karts menu shows the start-gate scene
@@ -1788,7 +1790,7 @@ function frame(now) {
   } else if (state === 'replay') replayFrame(dt, t);
   else if (state === 'sumo' || sumo.demoing()) { sumo.frame(dt); AU.update(null); } // a match, or the bots' match behind the Bumpy Karts menu
   else AU.update(null);
-  AU.score(); updCamera(dt, t); updSky(dt); SC.update(camera.position, dt, race && player ? player.v : 0, !!race && (state === 'race' || state === 'online')); updEmotes(dt); updSays(dt);
+  AU.score(); updCamera(dt, t); updSky(dt); SC.update(camera.position, dt, race && player ? player.v : 0, !!race && (state === 'race' || state === 'online')); updEmotes(dt); updSays(dt); callerTick(dt);
   renderer.render(scene, camera);
   if (state !== 'replay' && state !== 'sumo' && !sumo.demoing()) drawMirror();
 }
@@ -1809,6 +1811,72 @@ function sumoInput() {
 }
 const sumoRacers = (n) => [...ROSTER.slice(0, Math.max(1, n - 1)).map((r) => ({ name: r.name, color: COLORS[r.color], char: r.char, me: false })), { name: myName(), color: '#ff6a1a', char: (+S.char || 0) % 8, me: true }];
 const BUDDY_SIT = { leg: Math.PI / 2, arm: 1.1, armIn: 0.25, scale: 0.82, drop: -0.22 };
+// ---------- the Caller (v1.42.3): no start lights. A scared marshal Buddy stands on the track and drops his arms to start the race ----------
+// Then he runs for the nearest wall and vaults it. Looks only: it follows race.time, so solo and online start the same way. Karts pass through him for now.
+const CALL = { s: 38, up: 2.65, run: 5.2, delay: 0.25, jumpT: 0.72, hop: 1.6, out: 2.0, scale: 1.6 };
+const CPROF = [[0.30, 0.0], [0.41, 0.06], [0.445, 0.2], [0.435, 0.36], [0.40, 0.52], [0.35, 0.67], [0.29, 0.79], [0.21, 0.89], [0.11, 0.95], [0, 0.97]]; // the Buddy's body radius by height
+const bodyR = (h) => { for (let i = 0; i < CPROF.length - 1; i++) { const [r0, z0] = CPROF[i], [r1, z1] = CPROF[i + 1]; if (h >= z0 && h <= z1 && z1 > z0) return r0 + (r1 - r0) * (h - z0) / (z1 - z0); } return 0.3; };
+const ease = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+let caller = null;
+function callerReset() {
+  if (!caller) return;
+  scene.remove(caller.g); caller.g.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.userData.own) o.material.dispose(); } }); caller = null;
+}
+function callerSpawn() {
+  callerReset();
+  if (!race || !buddyReady()) return;
+  const b = makeBuddy('#2ecc71', 0, !shiny(), !lowQ());
+  b.root.scale.setScalar(CALL.scale);
+  b.eyes.forEach((e) => e.scale.setScalar(1.3)); // wide, scared eyes
+  const mouth = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color: '#2a0f18' })); // an open "oh no" mouth over the smile
+  mouth.scale.set(0.05, 0.06, 0.02); mouth.position.set(0, 0.68, -0.35); mouth.userData.own = true; b.body.add(mouth);
+  const drops = [];
+  for (let i = 0; i < 6; i++) { // sweat drops running from the head down the body
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), new THREE.MeshBasicMaterial({ color: '#8fdcff', transparent: true, depthWrite: false }));
+    m.scale.set(0.85, 1.4, 0.85); m.userData.own = true; m.visible = false; b.root.add(m); drops.push({ m, ph: i / 6, side: i % 2 ? 1 : -1 });
+  }
+  const g = new THREE.Group(); g.add(b.root); scene.add(g);
+  caller = { g, b, drops, side: (race.seed & 1) ? 1 : -1, t0: performance.now() };
+}
+function callerTick(dt) {
+  if (!caller) return;
+  const c = caller, b = c.b, live = (state === 'race' || state === 'online') && race && !finSeq;
+  c.g.visible = live; if (!live) return;
+  const tt = race.time, hw = tr.halfW || 4.2, now = (performance.now() - c.t0) / 1000;
+  const run0 = CALL.delay, runDur = (hw - 0.2) / CALL.run, jump0 = run0 + runDur, land0 = jump0 + CALL.jumpT;
+  const rd = tt - run0; // seconds since he started to run
+  let d = 0, h = 0, psi = Math.PI; // standing: facing up the hill, at the pack
+  let up = 0, lean = 0, hop = 0, running = false, air = 0;
+  if (tt < 0) { up = ease((tt + 1.8) / 0.9); } // arms creep up while he gulps
+  else if (tt < run0) { up = 1 - ease(tt / 0.16); } // GO: the arms swing down
+  if (tt >= run0 && tt < jump0) { running = true; d = c.side * (hw - 0.2) * ((tt - run0) / runDur); psi = c.side * Math.PI / 2; lean = -0.28; }
+  else if (tt >= jump0 && tt < land0) { const u = (tt - jump0) / CALL.jumpT; d = c.side * ((hw - 0.2) + (CALL.out + 0.2) * u); h = CALL.hop * 4 * u * (1 - u); psi = c.side * Math.PI / 2; air = 1; lean = -0.15; }
+  else if (tt >= land0) { d = c.side * (hw + CALL.out); psi = -c.side * Math.PI / 2; const k = tt - land0; up = k > 0.35 ? 0.85 + Math.sin(now * 9) * 0.1 : 0; hop = k > 0.35 ? Math.abs(Math.sin(now * 7)) * 0.08 : 0; } // safe outside the wall: phew, hands up
+  placeAt(c.g, CALL.s, d, psi, h);
+  const shake = tt < run0 ? (0.045 + 0.02 * Math.max(0, up)) : 0;
+  b.body.position.y = b.rest.bodyY + hop + (running ? Math.abs(Math.sin(now * 20)) * 0.07 : 0);
+  b.body.rotation.z = Math.sin(now * 41) * shake + (running ? Math.sin(now * 10) * 0.06 : 0);
+  b.body.rotation.x = lean;
+  const ph = now * 20; // arms: up for the call, pumping when he runs, out for the vault
+  for (let i = 0; i < 2; i++) {
+    const a = b.arms[i], r = b.rest.arms[i], sg = i ? 1 : -1;
+    a.rotation.copy(r);
+    a.rotation.z += sg * (up * CALL.up + (air ? (i ? 1.5 : 0.5) : 0));
+    if (running) a.rotation.x += Math.sin(ph + i * Math.PI) * 0.8;
+    if (air && !i) a.rotation.x += -1.2; // the free arm reaches ahead
+    if (tt < run0 && up > 0.1) a.rotation.x += Math.sin(now * 33 + i) * 0.1; // trembling hands
+  }
+  b.legs.forEach((l, i) => { l.rotation.x = running ? Math.sin(ph + i * Math.PI) * 0.9 : air ? (i ? 1.0 : 1.5) : (tt < run0 ? Math.sin(now * 37 + i) * 0.08 : 0); }); // knees knocking, running, or tucked over the wall
+  b.eyes.forEach((e, i) => { e.position.copy(b.rest.eyes[i]); e.position.x += Math.sin(now * 29 + i) * 0.006; });
+  const sweating = tt < land0 + 1.2;
+  for (const q of c.drops) {
+    q.ph = (q.ph + dt * 0.85) % 1; const hh = 0.93 - q.ph * 0.75, r = bodyR(hh) + 0.03, th = q.side * (0.75 + 0.12 * Math.sin(q.ph * 6 + q.side));
+    q.m.visible = sweating; q.m.position.set(Math.sin(th) * r, b.rest.bodyY + hh, -Math.cos(th) * r);
+    q.m.material.opacity = Math.min(1, q.ph * 8) * Math.min(1, (1 - q.ph) * 4);
+  }
+}
+function placeAt(obj, s, d, psi, h) { kartFrame({ s, d, psi, h: 0, vy: 0, v: 1 }); obj.position.copy(vP).addScaledVector(vN, h); obj.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(vX, vN, vF.clone().negate())); }
+
 function seatedBuddy(color) { // the helmeted Blob Buddy, in the racer's colour, sitting in the seat: legs forward under the hood, hands on the wheel
   if (!buddyReady()) return null;
   const b = makeBuddy(color, 8, !shiny(), false);
@@ -1826,7 +1894,7 @@ const sumo = createSumo({ scene, camera, $, toast, input: sumoInput, racers: sum
   showWorld: (on) => { world.visible = on; } });
 const touchLabels = { tT: 'Tuck', tB: 'Brake' };
 function sumoScreen() {
-  AU.init(); stopSpec(); setupPowers(false); clearSays();
+  AU.init(); stopSpec(); setupPowers(false); clearSays(); homeScene(false); partyScene(false); callerReset();
   for (const m of meshes) scene.remove(m); meshes = []; race = null; player = null; online = null; if (finishPlane) finishPlane.visible = false;
   state = 'sumo'; for (const id of ['menu', 'home', 'bump', 'lobby']) $(id).style.display = 'none'; $('hud').style.display = 'none'; $('tools').style.display = 'none'; $('res').style.display = 'none'; $('mirror').style.visibility = 'hidden';
   if (isTouch) { $('touch').style.display = 'block'; $('tT').textContent = 'Drive'; $('tB').textContent = 'Reverse'; $('tBo').style.display = 'flex'; $('tBo').textContent = 'Dash'; $('tH').style.display = 'none'; }

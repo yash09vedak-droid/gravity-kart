@@ -46,6 +46,8 @@ export function trackFor(id = 0, opt = false) {
 }
 // Where the finish line is (race tracks carry a longer run-off after it)
 export const finishS = (tr) => tr.fin ?? tr.len - FINISH_PAD;
+export const LEGACY = { headingLimit: false }; // tests only: v1.2's +-1.2 rad heading limit, so the parity test can still prove everything else is unchanged
+export const wrapAngle = (a) => a - Math.PI * 2 * Math.floor((a + Math.PI) / (Math.PI * 2)); // to -pi..pi
 
 // Finish ramps: four kickers just after the line, angled outwards on the sides. Where you cross the line picks your ramp.
 export const RAMP_AT = 6, RAMP_L = 3, RAMP_H = 0.7, RUNOUT = 90, LAND_W = 40;
@@ -207,27 +209,35 @@ export function stepKart(k, tr, tune, dt, o) {
   // Load on the wheels: a crest makes the kart light (less grip), a dip presses it down (more grip)
   const load = air ? 0 : Math.max(0.15, Math.min(1.6, 1 - gradeBend(tr, k.s) * k.v * k.v / G));
   const aG = air ? 0 : G * o.grade * tune.slope * cp;
-  const roll = !air && k.v > 0.05 ? ROLL * G : 0;
-  const dragK = dragCoef(tune, k.tuck, k.slip);
-  const a = aG - roll - dragK * k.v * k.v - (air ? 0 : k.brake * 7 * tune.brake * (k.oil > 0 ? 0.3 : 1)) + (k.boostT > 0 && !air ? BOOST_ACCEL : 0);
-  k.v = Math.max(0, k.v + a * dt);
+  // Speed is signed along the kart's heading: turned round to face uphill, gravity rolls it backwards down the hill.
+  // Rolling resistance and the brake always oppose the motion and can hold the kart still, never push it the other way.
+  const roll = !air && Math.abs(k.v) > 0.05 ? ROLL * G : 0;
+  const dragK = dragCoef(tune, k.tuck, k.slip), br = air ? 0 : k.brake * 7 * tune.brake * (k.oil > 0 ? 0.3 : 1), hold = (air ? 0 : ROLL * G) + br;
+  if (k.v >= 0) { // rolling forwards (the same sum as ever); coming to a stop, it starts rolling back only if gravity beats the brake and rolling resistance
+    const vn = k.v + (aG - roll - dragK * k.v * k.v - br + (k.boostT > 0 && !air ? BOOST_ACCEL : 0)) * dt;
+    k.v = vn >= 0 ? vn : Math.min(0, (aG + hold) * dt);
+  } else { // rolling backwards: the same forces, mirrored
+    const vn = k.v + (aG + roll + dragK * k.v * k.v + br) * dt;
+    k.v = vn <= 0 ? vn : Math.max(0, (aG - hold) * dt);
+  }
+  const sv = k.v < 0 ? -1 : 1, av = Math.abs(k.v); // rolling backwards, the steering works the other way round (like a real cart)
   // Steering asks for a share of the available grip. |steer| <= 1 stays near the limit;
   // holding past 1 (up to STEER_MAX) forces a drift: more turn, heavy speed scrub, rider load builds.
   const tuckF = k.tuck ? 0.6 : 1;
   const lim = aLatMax(o, tune, Math.sign(k.steer) || 1) * Math.min(1, load / 0.8) * (k.oil > 0 ? OIL_GRIP : 1); // on oil: almost no grip, so it slides out wide on a bend; only a really light kart (near take-off) loses grip; in the air, none
   const sc = Math.max(-1, Math.min(1, k.steer));
   const yawGeo = k.v * Math.tan(sc * 0.5) / 1.15 * tuckF;
-  const yawGrip = k.steer * lim * STEER_OVER / Math.max(k.v, 1) * tuckF;
+  const yawGrip = sv * k.steer * lim * STEER_OVER / Math.max(av, 1) * tuckF;
   let yaw = air ? 0 : Math.abs(yawGeo) < Math.abs(yawGrip) ? yawGeo : yawGrip; // in the air the kart keeps its heading
   k.sliding = 0;
-  if (!air && k.v > 0.5 && Math.abs(yaw) * k.v > lim) {
-    const yl = lim / k.v; const over = Math.abs(yaw) - yl; const ex = over / Math.abs(yaw);
+  if (!air && av > 0.5 && Math.abs(yaw) * av > lim) {
+    const yl = lim / av; const over = Math.abs(yaw) - yl; const ex = over / Math.abs(yaw);
     yaw = Math.sign(yaw) * (yl + over * 0.5);
     k.v -= (0.25 * ex + 1.5 * ex * ex) * k.v * dt;
     k.sliding = Math.min(1, ex * 4);
   }
   // Rider balance: lateral load above the tipping limit builds up (inertia) until the kart rolls over
-  const latA = Math.abs(yaw) * k.v;
+  const latA = Math.abs(yaw) * Math.abs(k.v); // after the drift scrub
   const tipLim = G * (TIP_G + Math.max(-0.3, Math.tan(Math.sign(yaw) * o.bank)));
   k.latG = latA / G;
   if (!air && latA > tipLim) k.tip += (latA / tipLim - 1) * 25 * dt; else k.tip = Math.max(0, k.tip - 1.5 * dt);
@@ -235,8 +245,8 @@ export function stepKart(k, tr, tune, dt, o) {
   const fac = Math.max(0.3, 1 - k.d * o.kap);
   const sdot = k.v * cp / fac;
   k.psi += (yaw - o.kap * sdot) * dt;
-  if (!air && k.assist && Math.abs(k.steer) < 0.05) k.psi -= k.psi * Math.min(1, 2.2 * dt);
-  k.psi = Math.max(-1.2, Math.min(1.2, k.psi));
+  if (!air && k.assist && Math.abs(k.steer) < 0.05 && (LEGACY.headingLimit || Math.abs(k.psi) <= 1.2)) k.psi -= k.psi * Math.min(1, 2.2 * dt); // the touch assist straightens a kart heading downhill, not one turned round
+  k.psi = LEGACY.headingLimit ? Math.max(-1.2, Math.min(1.2, k.psi)) : wrapAngle(k.psi); // free to turn all the way round (v1.42.0); kept in -pi..pi
   k.s += sdot * dt;
   k.d += k.v * Math.sin(k.psi) * dt;
   k.yaw = yaw;
@@ -277,6 +287,7 @@ export function stepKart(k, tr, tune, dt, o) {
     } else k.over = false;
   }
   if (k.s > tr.len - 1) { k.s = tr.len - 1; k.v = 0; }
+  if (k.s < 0) { k.s = 0; k.v = 0; } // rolled back past the top of the hill
   if (k.v > k.maxV) k.maxV = k.v;
 }
 // Riding up a finish ramp lifts the kart; at its lip the kart is launched in the ramp's direction
@@ -302,11 +313,11 @@ function offTrack(k) { k.over = false; k.fallen = OFF_TIME; k.fallSide = Math.si
 function wallHit(k, c, wl) {
   const side = Math.sign(k.d - c); k.d = c + side * wl;
   const sp = Math.sin(k.psi);
-  if (sp * side > 0) {
+  if ((k.v >= 0 ? sp : -sp) * side > 0) { // moving into the wall (forwards or backwards)
     const imp = Math.abs(sp);
-    k.wallHit = Math.max(k.wallHit, imp * k.v);
+    k.wallHit = Math.max(k.wallHit, imp * Math.abs(k.v));
     k.v *= 1 - Math.min(0.6, imp * 0.9) - 0.01;
-    k.psi = -k.psi * 0.35;
+    k.psi = Math.abs(k.psi) <= Math.PI / 2 ? -k.psi * 0.35 : -Math.sign(k.psi) * (Math.PI - (Math.PI - Math.abs(k.psi)) * 0.35); // glance off: turned along the wall, the way it was going
   }
 }
 
@@ -444,7 +455,7 @@ export function predictKart(k, tr, tune, dt, input, o) {
   const over = k.finished || k.s >= finishS(tr);
   if (!over && input) applyInput(k, input, dt);
   if (!tickStatus(k, dt, tr) && over) coast(k);
-  if (k.fallen > 0) { k.s += k.v * dt; return; }
+  if (k.fallen > 0) { k.s += k.v * Math.sign(Math.cos(k.psi) || 1) * dt; return; }
   const falls = k.falls;
   stepKart(k, tr, tune, dt, o);
   if (k.fallen > 0) { k.fallen = 0; k.tip = 0.99; k.falls = falls; } // hold the balance meter at the edge
@@ -479,7 +490,7 @@ export function stepRace(race, tr, tune, dt, inputs) {
     }
   }
   for (const k of K) {
-    if (k.fallen > 0) { k.s += k.v * dt; continue; }
+    if (k.fallen > 0) { k.s += k.v * Math.sign(Math.cos(k.psi) || 1) * dt; continue; }
     stepKart(k, tr, tune, dt, SO);
   }
   for (let i = 0; i < (race.lanes || race.ghost ? 0 : K.length); i++) for (let j = i + 1; j < K.length; j++) {
@@ -494,8 +505,9 @@ export function stepRace(race, tr, tune, dt, inputs) {
       } else {
         const front = ds > 0 ? b : a, rear = ds > 0 ? a : b; const sep = penS / 2;
         front.s += sep; rear.s -= sep;
-        if (rear.v > front.v) {
-          const dv = rear.v - front.v; rear.v -= dv * 0.6; front.v += dv * 0.5;
+        const rv = rear.v * Math.sign(Math.cos(rear.psi) || 1), fv = front.v * Math.sign(Math.cos(front.psi) || 1); // speeds down the road (a kart turned round counts its backwards roll)
+        if (rv > fv) {
+          const dv = rv - fv; rear.v -= dv * 0.6 * Math.sign(Math.cos(rear.psi) || 1); front.v += dv * 0.5 * Math.sign(Math.cos(front.psi) || 1);
           const m = dv * 0.5; a.bump = Math.max(a.bump, m); b.bump = Math.max(b.bump, m);
         }
       }

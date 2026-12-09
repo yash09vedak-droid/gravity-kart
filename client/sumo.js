@@ -72,7 +72,7 @@ export function createSumo(ctx) {
     add(G.back, paint, 0, 1.0, 0.72, 0.15); add(G.seat, M.dark, 0, 0.6, 0.35);
     add(G.wheel, M.dark, 0, 0.98, -0.3, -0.9); add(G.lamp, M.lamp, -0.38, 0.6, -1.04); add(G.lamp, M.lamp, 0.38, 0.6, -1.04);
     add(G.pole, M.chrome, 0, 1.6, 0.86); const cap = add(G.cap, M.spark, 0, 2.36, 0.86);
-    const rider = ctx.riderFor(r.char, r.color);
+    const rider = ctx.buddyFor?.(r.color) || ctx.riderFor?.(r.char, r.color);
     const body = new THREE.Group(); body.position.set(0, 0.42, 0.42); g.add(body);
     if (rider) { rider.position.set(0, 0, 0); rider.scale.setScalar(0.95); body.add(rider); }
     else { add(G.torso, paint, 0, 0.88, 0.35); add(G.head, new THREE.MeshLambertMaterial({ color: '#e0b08a' }), 0, 1.25, 0.32); }

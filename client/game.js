@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { HALF_W, FINISH_PAD, FALL_TIME, OFF_TIME, TUNE_DEFAULT, LANE_W, LAND_W, RAMP_L, RAMP_H, RAMP_AT, finishS, laneStarts, trackFor, sample, worldPos, createRace, stepRace, standings, dragForce, draftTarget, DRAFT, TUCK_CUT } from '../shared/core.js';
+import { wrapAngle, HALF_W, FINISH_PAD, FALL_TIME, OFF_TIME, TUNE_DEFAULT, LANE_W, LAND_W, RAMP_L, RAMP_H, RAMP_AT, finishS, laneStarts, trackFor, sample, worldPos, createRace, stepRace, standings, dragForce, draftTarget, DRAFT, TUCK_CUT } from '../shared/core.js';
 import { createMusic, pickSection } from './music.js';
 import { createSfx } from './sfx.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -449,21 +449,34 @@ function bake(parts) {
   });
   const out = mergeGeometries(list); list.forEach((g) => g.dispose()); return out;
 }
+// The rider (v1.42.0): the helmeted Blob Buddy in the racer's colour, sitting in the seat with its legs forward under the hood.
+// It sits inside `upper`, so the spring, lean and tuck animation below moves it like the old rider; its own arms are hidden and the kart's arms reach the bar.
+const RIDE = { scale: 0.8, y: -0.36, z: 0.02, leg: Math.PI / 2 };
+function buddyRider(col) {
+  const b = makeBuddy(col, 8, !shiny(), !lowQ());
+  for (const l of b.legs) l.rotation.x += RIDE.leg;
+  for (const a of b.arms) a.visible = false;
+  b.root.scale.setScalar(RIDE.scale); b.root.position.set(0, RIDE.y, RIDE.z);
+  b.eyes.forEach((e) => { e.userData.bx = e.position.x; e.userData.k = 0.25; }); // the eyes look the way you steer
+  const upper = new THREE.Group(); upper.add(b.root);
+  return { upper, pupils: b.eyes, buddy: b };
+}
+const dropKart = (m) => { scene.remove(m); if (m.userData.buddy) disposeBuddy(m.userData.buddy); }; // the Buddy's meshes are its own
 // The same kart built from the Blender models. Pieces keep the names and positions the animation below relies on (upper, bar, lever, pupils).
 function glbKart(k, i, player, col) {
-  const g = new THREE.Group(), m = buildKartModel(charOf(k, i, player), col, !shiny());
-  m.parts.forEach((p) => g.add(p)); g.add(m.upper);
+  const g = new THREE.Group(), m = buildKartModel(charOf(k, i, player), col, !shiny()), r = buddyRider(col);
+  m.parts.forEach((p) => g.add(p)); g.add(r.upper); g.userData.buddy = r.buddy;
   const plate = new THREE.Mesh(geo.plate, numberPlate(i + 1)); plate.position.set(0, 0.36, -0.94); plate.rotation.set(-0.5, Math.PI, 0); g.add(plate);
   const armGeo = bake([[geo.limb2, col, 0, 0, 0]]);
   const arms = [-1, 1].map((sx) => { const a = new THREE.Mesh(armGeo, kartMat); a.castShadow = true; g.add(a); return { arm: a, shoulder: new THREE.Vector3(sx * 0.21, 0.4, -0.05), glove: { position: new THREE.Vector3(sx * 0.36, 0.03, 0.02) } }; });
-  g.userData.bar = m.bar; g.userData.lever = m.lever; g.userData.upper = m.upper; g.userData.arms = arms; g.userData.pupils = m.pupils;
+  g.userData.bar = m.bar; g.userData.lever = m.lever; g.userData.upper = r.upper; g.userData.arms = arms; g.userData.pupils = r.pupils;
   const blob = new THREE.Mesh(geo.blob, blobM); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.03; g.add(blob); g.userData.blob = blob;
   if (k.name && !player) g.userData.label = nameLabel(k.name, col, g);
   scene.add(g); return g;
 }
 function kartMesh(k, i, player) {
   const col = kartColor(k, i, player);
-  if (modelsReady()) return glbKart(k, i, player, col);
+  if (modelsReady() && buddyReady()) return glbKart(k, i, player, col);
   const g = new THREE.Group(), mesh = (geom, mat = kartMat, parent = g) => { const m = new THREE.Mesh(geom, mat); m.castShadow = true; parent.add(m); return m; };
   const R = Math.PI / 2;
   const legs = [-1, 1].flatMap((sx) => {
@@ -523,7 +536,7 @@ const vP = new THREE.Vector3(), vT = new THREE.Vector3(), vR = new THREE.Vector3
 function kartFrame(k) {
   sample(tr, k.s, O); worldPos(O, k.d, vP);
   const fly = (k.h || 0) > 0.05; if (k.h > 0) vP.y += k.h; // airborne: above the road, nose following the flight path
-  vT.set(O.tx, fly ? -O.grade + (k.vy / Math.max(k.v, 1) + O.grade) * 0.45 : -O.grade, O.tz).normalize(); // in the air: mostly the flight path, nose leaning toward the slope it will land on
+  vT.set(O.tx, fly ? -O.grade + (k.vy / Math.max(Math.abs(k.v), 1) + O.grade) * 0.45 : -O.grade, O.tz).normalize(); // in the air: mostly the flight path, nose leaning toward the slope it will land on
   const cb = Math.cos(O.bank), sb = Math.sin(O.bank);
   vR.set(-O.tz * cb, -sb, O.tx * cb).normalize();
   vN.crossVectors(vR, vT).normalize();
@@ -560,7 +573,7 @@ function placeKart(k, mesh, t) {
   const roll = k.fallen > 0 ? k.fallSide * Math.min(1.45, fallAge * 5) : -Math.sign(k.yaw) * Math.min(1, k.tip) * 0.22;
   if (roll) { mesh.rotateZ(-roll); if (k.fallen > 0) mesh.position.addScaledVector(vN, 0.35 * Math.min(1, fallAge * 3)); }
   mesh.visible = !(k.ghost > 0 && Math.floor(t * 10) % 2 === 0 && !(k === player && S.view === 'pov'));
-  const lean = -k.steer * 0.12 * Math.min(1, k.v / 10);
+  const lean = -k.steer * 0.12 * Math.min(1, Math.abs(k.v) / 10);
   const up = mesh.userData.upper, w = ud.wob || (ud.wob = { p: 0, vp: 0, r: 0, vr: 0, sq: 0, vs: 0, lv: k.v, lh: 0, tuck: 0 });
   if (dt > 0 && dt < 1) { // cartoon physics: the rider sits on a spring; braking pitches them forward, speeding up tips them back, bumps and landings squash
     const acc = (k.v - w.lv) / dt; w.lv = k.v;
@@ -571,11 +584,11 @@ function placeKart(k, mesh, t) {
   }
   w.tuck += ((k.tuck && !(k.fallen > 0) ? -0.85 : 0) - w.tuck) * 0.15;
   up.rotation.z = lean + w.r; up.rotation.x = w.tuck + w.p; up.scale.set(1 - w.sq * 0.4, 1 + w.sq, 1 - w.sq * 0.4); up.position.set(0, 0.46 + up.rotation.x * 0.06, 0.44 + up.rotation.x * 0.06); // tuck: negative x leans the rider FORWARD (the kart faces -z): chest down over the knees, head low over the bar
-  for (const pu of mesh.userData.pupils) pu.position.x = pu.userData.bx + Math.max(-1, Math.min(1, k.steer)) * 0.03;
+  for (const pu of mesh.userData.pupils) pu.position.x = pu.userData.bx + Math.max(-1, Math.min(1, k.steer)) * 0.03 * (pu.userData.k ?? 1);
   mesh.userData.bar.rotation.y = -k.steer * 0.45; mesh.userData.lever.position.z = -0.07 + k.brake * 0.05;
   const bar = mesh.userData.bar; bar.updateMatrix(); up.updateMatrix(); // arms follow the shoulders and the steering gloves
   for (const a of mesh.userData.arms) { vArmA.copy(a.shoulder).applyMatrix4(up.matrix); vArmB.copy(a.glove.position).applyMatrix4(bar.matrix); setLimb(a.arm, vArmA, vArmB); }
-  mesh.position.addScaledVector(vN, Math.sin(t * 40 + k.id) * 0.006 * Math.min(1, k.v / 15));
+  mesh.position.addScaledVector(vN, Math.sin(t * 40 + k.id) * 0.006 * Math.min(1, Math.abs(k.v) / 15));
   const blob = mesh.userData.blob; if (blob) { const h = k.h || 0; blob.position.y = 0.03 - h; blob.scale.setScalar(1 / (1 + h * 0.4)); } // shadow stays on the ground in a jump
   const label = mesh.userData.label; if (label) label.visible = mesh.position.distanceTo(camera.position) < 70; // far names are only clutter
 }
@@ -589,7 +602,7 @@ function showRace(mode) {
   callerReset();
   stopSpec(); specOff = false;
   $('bChat').hidden = mode !== 'online'; closeChat();
-  for (const m of meshes) scene.remove(m);
+  for (const m of meshes) dropKart(m);
   meshes = race.karts.map((k, i) => kartMesh(k, i, k === player));
   if (race.ghost) meshes.forEach((m, i) => { if (race.karts[i] !== player) ghostLook(m); }); // ghost mode: the others are see-through
   state = mode; camInit = false; resTimer = 0; shownOT = -1; finSeq = null; cdLast = null; recStart(); $('rpOpen').hidden = true;
@@ -755,7 +768,7 @@ const AU = {
   },
   play(name, ...a) { if (this.fx) this.fx[name](...a); },
   update(k) {
-    if (!this.ctx) return; const t = this.ctx.currentTime, v = k ? k.v : 0;
+    if (!this.ctx) return; const t = this.ctx.currentTime, v = k ? Math.abs(k.v) : 0;
     this.wind.g.gain.setTargetAtTime(Math.min(0.35, v * v * 0.00045), t, 0.1); this.wind.fl.frequency.setTargetAtTime(300 + v * 45, t, 0.1);
     const ground = k && !(k.h > 0.05) && !(k.fallen > 0); // silent wheels in the air
     this.roll.g.gain.setTargetAtTime(ground ? Math.min(0.55, v * 0.028) : 0, t, ground ? 0.08 : 0.03); this.roll.fl.frequency.setTargetAtTime(140 + v * 9, t, 0.1);
@@ -982,7 +995,7 @@ const physOn = () => !$('phys').classList.contains('off');
 const nf = (x) => (x < 10 ? x.toFixed(1) : String(Math.round(x)));
 function updatePhys(p) {
   if (!physOn()) return;
-  const tune = (online && online.tune) || S.tune, v = Math.max(0, p.v);
+  const tune = (online && online.tune) || S.tune, v = Math.abs(p.v); // rolling backwards still shows its speed
   const top = dragForce(32, tune, 0, 0);                              // a full bar is upright drag at 115 km/h
   const fN = dragForce(v, tune, p.tuck ? 1 : 0, p.slip); // the live force on the rider now: speed, tuck and draft
   const st = $('dSt'); st.textContent = p.tuck ? 'Tucked' : 'Upright'; st.classList.toggle('tuck', !!p.tuck);
@@ -1181,7 +1194,8 @@ function updCamera(dt, t) {
     look = vP.clone().addScaledVector(UP, 0.6);
     camPos.lerp(want, 1 - Math.exp(-dt * 3)); camLook.lerp(look, 1 - Math.exp(-dt * 8)); camUp.lerp(UP, 1 - Math.exp(-dt * 3));
   } else {
-    const back = vT.clone().lerp(vF, 0.5).normalize();
+    const ap = Math.abs(p.psi), ca = p.psi * (ap < Math.PI / 2 ? 0.5 + 0.5 * (ap / (Math.PI / 2)) ** 2 : 1); // behind the kart: half its angle when it points downhill, all of it once it turns round
+    const back = vT.clone().multiplyScalar(Math.cos(ca)).addScaledVector(vR, Math.sin(ca)).normalize();
     want = vP.clone().addScaledVector(back, -4.8).addScaledVector(UP, 1.9);
     look = vP.clone().addScaledVector(vF, 3).addScaledVector(UP, 0.6);
     const f = camInit ? 1 - Math.exp(-dt * 7) : 1;
@@ -1192,7 +1206,7 @@ function updCamera(dt, t) {
   shake = Math.max(shake * Math.exp(-dt * 8), Math.max(0, p.v - 18) * 0.0035 + p.bump * 0.03 + p.wallHit * 0.012 + p.tip * 0.05 + boostFx * 0.02 + (p.fallen > 0 ? 0.12 : 0));
   camera.position.copy(camPos); camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake;
   camera.up.copy(camUp); camera.lookAt(camLook);
-  const fov = (pov ? 78 : 70) + Math.min(22, p.v * 3.6 * 0.17) + p.slip * 6 + boostFx * 12;
+  const fov = (pov ? 78 : 70) + Math.min(22, Math.abs(p.v) * 3.6 * 0.17) + p.slip * 6 + boostFx * 12;
   if (Math.abs(camera.fov - fov) > 0.2) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
   const sx = Math.round(vP.x / 0.5) * 0.5, sy = Math.round(vP.y / 0.5) * 0.5, sz = Math.round(vP.z / 0.5) * 0.5; // snapped so shadows do not crawl
   sun.position.set(sx + 70, sy + 95, sz + 45); sun.target.position.set(sx, sy, sz); // lower sun: longer shadows
@@ -1237,14 +1251,14 @@ const fxRate = () => (S.quality === 'lite' ? 0.2 : S.quality === 'low' ? 0.35 : 
 const count = (perSec, dt) => { const e = perSec * dt; let n = Math.floor(e); if (Math.random() < e - n) n++; return n; };
 const vS = new THREE.Vector3();
 function emitFx(k, dt) {
-  if (k.v < 2 || k.fallen > 0) return;
+  if (Math.abs(k.v) < 2 || k.fallen > 0) return;
   const q = fxRate(), r = () => (Math.random() - 0.5);
   if (k.wallHit > 0.25) {
     kartFrame(k); const side = Math.sign(k.d) || 1; vE.copy(vP).addScaledVector(vR, side * 0.55).addScaledVector(vN, 0.3);
     for (let i = count(110 * q, dt); i > 0; i--) spawnPuff(vE, { x: vF.x * -k.v * 0.2 + r() * 5, y: 1 + Math.random() * 2.5, z: vF.z * -k.v * 0.2 + r() * 5 }, 0.25 + Math.random() * 0.2, 0.1, -0.4, Math.random() < 0.5 ? '#ffb347' : '#fff0b0', 1, true); // sparks
     for (let i = count(30 * q, dt); i > 0; i--) spawnPuff(vE, { x: r() * 1.5, y: 0.6 + Math.random(), z: r() * 1.5 }, 0.7, 0.5, 2.2, '#b9b3a6', 0.45, false); // dust
   }
-  if (k.sliding > 0.15 && k.v > 6) {
+  if (k.sliding > 0.15 && Math.abs(k.v) > 6) {
     kartFrame(k);
     for (const side of [-1, 1]) { vS.copy(vP).addScaledVector(vF, -0.6).addScaledVector(vR, side * 0.55).addScaledVector(vN, 0.12);
       for (let i = count(70 * q * Math.min(1, k.sliding * 2), dt); i > 0; i--) spawnPuff(vS, { x: r() * 0.8 - vF.x * 1.5, y: 0.5 + Math.random() * 0.6, z: r() * 0.8 - vF.z * 1.5 }, 0.9, 0.4, 3, '#ececec', 0.5, false); } // tyre smoke
@@ -1686,7 +1700,7 @@ function replayPose() {
   const T = rec.times; let lo = 0, hi = T.length - 1;
   while (hi - lo > 1) { const m = (lo + hi) >> 1; if (T[m] <= RP.t) lo = m; else hi = m; }
   const f = Math.max(0, Math.min(1, (RP.t - T[lo]) / ((T[hi] - T[lo]) || 1))), A = rec.frames[lo], B = rec.frames[hi];
-  RP.karts.forEach((k, i) => { for (let j = 0; j < NF; j++) { const a = A[i * NF + j], b = B[i * NF + j]; k[REC_F[j]] = j >= 7 && j <= 11 ? (f < 0.5 ? a : b) : a + (b - a) * f; } k.finished = race.karts[i].finished && RP.t >= race.karts[i].finishTime; });
+  RP.karts.forEach((k, i) => { for (let j = 0; j < NF; j++) { const a = A[i * NF + j], b = B[i * NF + j]; k[REC_F[j]] = j >= 7 && j <= 11 ? (f < 0.5 ? a : b) : a + (j === 2 ? wrapAngle(b - a) : b - a) * f; } k.finished = race.karts[i].finished && RP.t >= race.karts[i].finishTime; });
 }
 function replayFrame(dt, t) {
   const T = rec.times;
@@ -1747,7 +1761,7 @@ let hudT = 0, shownOT = -1;
 function drawRace(dt, t) {
   race.karts.forEach((k, i) => { placeKart(k, meshes[i], t); if (meshes[i].visible) { if (k.boostT > 0) emitBoost(k, dt); emitFx(k, dt); landDust(k); } });
   recStep();
-  stepWind(dt, player.v);
+  stepWind(dt, Math.abs(player.v));
   stepPuffs(dt);
   boostFx += ((player.boostT > 0 ? 1 : 0) - boostFx) * Math.min(1, dt * 8);
   const p = player; AU.update(p); AU.thump(Math.max(p.bump * 3, p.wallHit) > 2.5 && !p._th ? Math.max(p.bump * 3, p.wallHit) : 0);
@@ -1791,7 +1805,7 @@ function frame(now) {
   } else if (state === 'replay') replayFrame(dt, t);
   else if (state === 'sumo' || sumo.demoing()) { sumo.frame(dt); AU.update(null); } // a match, or the bots' match behind the Bumpy Karts menu
   else AU.update(null);
-  AU.score(); updCamera(dt, t); updSky(dt); SC.update(camera.position, dt, race && player ? player.v : 0, !!race && (state === 'race' || state === 'online')); updEmotes(dt); updSays(dt); callerTick(dt);
+  AU.score(); updCamera(dt, t); updSky(dt); SC.update(camera.position, dt, race && player ? Math.abs(player.v) : 0, !!race && (state === 'race' || state === 'online')); updEmotes(dt); updSays(dt); callerTick(dt);
   renderer.render(scene, camera);
   if (state !== 'replay' && state !== 'sumo' && !sumo.demoing()) drawMirror();
 }
@@ -1898,7 +1912,7 @@ function seatedBuddy(color) { // the helmeted Blob Buddy, in the racer's colour,
   const seat = new THREE.Group(); seat.add(b.root); return seat;
 }
 const sumo = createSumo({ scene, camera, $, toast, input: sumoInput, racers: sumoRacers, sfx: (name, ...a) => AU.play(name, ...a),
-  riderFor: (char, color) => (modelsReady() ? buildKartModel(char, color, !shiny()).upper : null),
+  riderFor: (char, color) => null, // riders are Blob Buddies now (buddyFor)
   buddyFor: seatedBuddy,
 
   bumper: (color) => buildBumperModel(color, !shiny()),
@@ -1907,7 +1921,7 @@ const sumo = createSumo({ scene, camera, $, toast, input: sumoInput, racers: sum
 const touchLabels = { tT: 'Tuck', tB: 'Brake' };
 function sumoScreen() {
   AU.init(); stopSpec(); setupPowers(false); clearSays(); homeScene(false); partyScene(false); callerReset();
-  for (const m of meshes) scene.remove(m); meshes = []; race = null; player = null; online = null; if (finishPlane) finishPlane.visible = false;
+  for (const m of meshes) dropKart(m); meshes = []; race = null; player = null; online = null; if (finishPlane) finishPlane.visible = false;
   state = 'sumo'; for (const id of ['menu', 'home', 'bump', 'lobby']) $(id).style.display = 'none'; $('hud').style.display = 'none'; $('tools').style.display = 'none'; $('res').style.display = 'none'; $('mirror').style.visibility = 'hidden';
   if (isTouch) { $('touch').style.display = 'block'; $('tT').textContent = 'Drive'; $('tB').textContent = 'Reverse'; $('tBo').style.display = 'flex'; $('tBo').textContent = 'Dash'; $('tH').style.display = 'none'; }
   for (const k in keys) keys[k] = false;

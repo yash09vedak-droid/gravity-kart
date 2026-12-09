@@ -21,7 +21,8 @@ function autopilot(tr) {
   };
 }
 
-test('full races are tick-for-tick identical to v1.2', (t) => {
+test('full races are tick-for-tick identical to v1.2 (with its heading limit switched back on: v1.42.0 lets karts turn all the way round)', (t) => {
+  core.LEGACY.headingLimit = true;
   const tr = core.buildTrack();
   let races = 0, falls = 0, overtakes = 0;
   const pilot = autopilot(tr);
@@ -38,5 +39,6 @@ test('full races are tick-for-tick identical to v1.2', (t) => {
     assert.deepEqual(b.race.order.map((k) => k.id), a.race.order.map((k) => k.id));
     races++; falls += b.race.karts.reduce((n, k) => n + k.falls, 0); overtakes += b.overtakes();
   }
+  core.LEGACY.headingLimit = false;
   t.diagnostic(`${races} races identical (${falls} falls, ${overtakes} human overtakes covered)`);
 });

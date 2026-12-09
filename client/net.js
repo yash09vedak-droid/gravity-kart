@@ -1,5 +1,5 @@
 // Connection to the game server: time sync, prediction and interpolation. No DOM here, so tests run it in Node.
-import { trackFor, createRace, makeKart, unpackKart, predictKart, LANE_W } from '../shared/core.js';
+import { trackFor, createRace, makeKart, unpackKart, predictKart, LANE_W, wrapAngle } from '../shared/core.js';
 import { C2S, S2C, TICK_HZ, SNAP_EVERY, COUNTDOWN_MS, INPUT_RESEND, msg, parse, clockNow, tickTime, packInput, unpackInput } from '../shared/protocol.js';
 
 const PING_MS = 2000, PING_SAMPLES = 5, FIRST_PING_GAP = 150;
@@ -82,7 +82,7 @@ export class Interpolator {
     const b = S[i], a = S[i - 1];
     if (!a || t >= b.time) return { time: t, k: b.k };
     const f = Math.max(0, (t - a.time) / (b.time - a.time));
-    return { time: t, k: b.k.map((q, n) => { const out = q.slice(); for (const j of BLEND) out[j] = a.k[n][j] + (q[j] - a.k[n][j]) * f; return out; }) };
+    return { time: t, k: b.k.map((q, n) => { const out = q.slice(); for (const j of BLEND) out[j] = a.k[n][j] + (j === 3 ? wrapAngle(q[j] - a.k[n][j]) : q[j] - a.k[n][j]) * f; return out; }) };
   }
 }
 
@@ -130,7 +130,7 @@ export class Predictor {
     const err = Math.hypot(k.s - shift - old.s, k.d - old.d);
     this.last = err; this.worst = Math.max(this.worst, err);
     const off = this.off;
-    off.s += old.s - k.s; off.d += old.d - k.d; off.psi += old.psi - k.psi;
+    off.s += old.s - k.s; off.d += old.d - k.d; off.psi += wrapAngle(old.psi - k.psi);
     if (Math.hypot(off.s, off.d) > SNAP_OVER || (k.fallen > 0) !== (old.fallen > 0)) { off.s = off.d = off.psi = 0; this.jumps++; }
   }
   // Write the kart as it should be drawn into `out`
@@ -190,7 +190,7 @@ export class Extrapolator {
       const shift = (end - before) * H * (before >= GO_TICK ? old.v : 0);
       err = Math.max(err, Math.hypot(k.s - shift - old.s, k.d - old.d));
       const off = e.off;
-      off.s += old.s - k.s; off.d += old.d - k.d; off.psi += old.psi - k.psi;
+      off.s += old.s - k.s; off.d += old.d - k.d; off.psi += wrapAngle(old.psi - k.psi);
       const flip = (k.fallen > 0) !== (old.fallen > 0) || (k.ghost > 0) !== (old.ghost > 0);
       const big = Math.hypot(off.s, off.d) > SNAP_OVER;
       if (big || flip) {

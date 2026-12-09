@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Bridge Basket Blast · Chaos Club</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Barlow:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Barlow:wght@400;600;700&family=Rubik:ital,wght@1,800;1,900&display=swap" rel="stylesheet">
 <style>
 /* Bridge Basket Blast (Chaos Club). Blue game theme, like its home card: --wc / --wc2. */
 :root{--wc:#2f8cff;--wc2:#1747a6;--y:#ffc21a;--o:#ff7a1a;--glass:rgba(10,20,48,.8);color-scheme:dark}
@@ -13,7 +13,6 @@
 html,body{margin:0;height:100%;overflow:hidden;background:#2a1f4a;font:16px/1.45 Barlow,system-ui,sans-serif;color:#fff;-webkit-user-select:none;user-select:none;touch-action:none}
 canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 .panel{position:fixed;z-index:5;background:var(--glass);border:2px solid rgba(47,140,255,.45);border-radius:18px;padding:20px 22px;backdrop-filter:blur(6px)}
-#menu{left:max(16px,env(safe-area-inset-left));top:16px;bottom:16px;width:min(390px,calc(100% - 32px));overflow:auto;display:flex;flex-direction:column;gap:13px}
 h1{font:400 clamp(26px,4.4vw,34px)/1.02 Bungee,sans-serif;margin:0;color:var(--y);text-shadow:0 3px 0 var(--wc2)}
 h1 span{color:var(--wc);text-shadow:0 3px 0 #0b1c40}
 .sub{margin:-4px 0 0;opacity:.85;font-size:15px}
@@ -21,7 +20,7 @@ label.f{display:flex;flex-direction:column;gap:6px;font-weight:700;font-size:14p
 input[type=text]{font:inherit;padding:10px 12px;border-radius:10px;border:2px solid rgba(255,255,255,.2);background:rgba(0,0,0,.35);color:#fff}
 .seg{display:flex;gap:6px;flex-wrap:wrap}
 .seg button,.btn{font:700 15px Barlow,sans-serif;padding:9px 13px;border-radius:10px;border:2px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:#fff;cursor:pointer;min-height:42px}
-.seg button.on{background:var(--wc);border-color:var(--wc);color:#fff}
+.seg button.on{background:var(--y);border-color:var(--y);color:#1a1200}
 .go{font:400 21px Bungee,sans-serif;background:var(--o);border:0;color:#16110a;border-radius:14px;min-height:58px;cursor:pointer;box-shadow:0 4px 0 #a8460a}
 .go:active{transform:translateY(2px);box-shadow:0 2px 0 #a8460a}
 .riders{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
@@ -30,6 +29,42 @@ input[type=text]{font:inherit;padding:10px 12px;border-radius:10px;border:2px so
 .how{font-size:14px;opacity:.9;background:rgba(0,0,0,.25);border-radius:12px;padding:10px 12px;margin:0}
 .how b{color:var(--y)}
 a.back{color:#9cc6ff;font-weight:700;text-decoration:none}
+/* ---- Bridge Basket Blast menu v1.42.2: same layout as the Bumpy Karts and Gravity Karts menus ---- */
+#menu{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;overflow-y:auto;overflow-x:hidden;color:#fff;background:linear-gradient(90deg,rgba(8,12,34,.72) 0%,rgba(8,12,34,.35) 38%,rgba(8,12,34,0) 60%,rgba(8,12,34,.3) 100%),linear-gradient(180deg,rgba(8,12,34,.35) 0%,rgba(8,12,34,0) 25%,rgba(8,12,34,0) 70%,rgba(8,12,34,.55) 100%)}
+#menu svg{width:22px;height:22px;fill:currentColor;flex:none}
+.kbar{position:relative;z-index:2;display:flex;align-items:center;gap:16px;padding:14px max(22px,env(safe-area-inset-left)) 6px}
+.klogo{background:none;border:0;cursor:pointer;transform:rotate(-4deg);padding:2px;text-decoration:none}
+.bt{display:block;font:900 italic clamp(26px,2.6vw,40px)/.86 Rubik,sans-serif;color:#fff;letter-spacing:1px;text-shadow:0 3px 0 #1b2333,0 6px 10px #0007;-webkit-text-stroke:1.5px #1b2333}.bt em{color:#ffc81e;font-style:inherit}
+.kchip{background:linear-gradient(180deg,#ffc81e,#ff8a1a);color:#2a1400;font:800 italic clamp(15px,1.5vw,22px) Rubik,sans-serif;padding:6px 16px;border-radius:999px;transform:rotate(-3deg);box-shadow:0 3px 0 #8a4300,0 6px 12px #0006;white-space:nowrap}
+.kback{margin-left:auto;display:flex;align-items:center;gap:8px;background:rgba(20,28,46,.86);color:#dfe6f3;text-decoration:none;font:700 17px Barlow,sans-serif;padding:10px 18px;border-radius:14px;min-height:46px;box-shadow:0 6px 20px #0005}
+.kmain{flex:1 1 auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,26vw);gap:clamp(14px,2vw,34px);padding:0 max(22px,3vw) 16px max(22px,3vw);align-items:stretch;min-height:0}
+.kleft{display:flex;flex-direction:column;min-width:0}
+.ktitle{margin:6px 0 0;display:flex;flex-direction:column;align-items:flex-start;font:900 italic clamp(44px,5.6vw,92px)/.82 Rubik,sans-serif;transform:rotate(-5deg);transform-origin:left bottom;letter-spacing:1px;color:#fff}
+.ktitle span,.ktitle em{display:block;font:inherit;font-style:italic;-webkit-text-stroke:3px #1b2333;paint-order:stroke fill;text-shadow:0 5px 0 #1b2333,0 12px 18px #0008;color:#fff}
+.ktitle em{color:#ffb627;margin-left:.22em;font-size:1.04em}
+.ktag{margin:14px 0 0;font:800 italic clamp(17px,1.9vw,28px)/1.12 Barlow,sans-serif;color:#fff;text-shadow:0 2px 6px #000c;transform:rotate(-6deg);transform-origin:left top}
+.khats{margin-top:auto;padding-top:12px}
+.khats h3{margin:0 0 6px;font:800 clamp(14px,1.2vw,18px) Barlow,sans-serif;color:#ffe9a8;text-shadow:0 2px 6px #000c}
+.khats .riders{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:clamp(6px,.8vw,12px)}
+.khats .riders button{min-height:54px;border-radius:14px;border:3px solid #ffffff1c;background:linear-gradient(180deg,#2b3560,#1b2347);color:#fff;font:800 clamp(12px,1.1vw,17px) Barlow,sans-serif;padding:6px 3px;box-shadow:0 8px 18px #0007;cursor:pointer}
+.khats .riders button.on{border-color:#ffc81e;box-shadow:0 0 0 3px #ffc81e,0 0 24px #ffc81e88,0 8px 18px #0007;background:linear-gradient(180deg,#2b3560,#1b2347)}
+.kkeys{display:flex;align-items:center;gap:clamp(8px,1.4vw,22px);margin-top:14px;background:rgba(20,28,46,.88);border-radius:20px;padding:10px 20px;font:600 clamp(13px,1.2vw,17px) Barlow,sans-serif;color:#cfd8ea;box-shadow:0 8px 20px #0006;flex-wrap:wrap}
+.kkeys svg{width:34px!important;height:34px!important;color:#e9eef8}
+.kkeys kbd{display:inline-block;margin-right:6px;padding:6px 12px;border-radius:9px;border:2px solid #ffffff2c;background:#ffffff10;color:#fff;font:700 1em Barlow,sans-serif}
+.kset{background:rgba(24,31,56,.93);border:2px solid #ffffff1e;border-radius:22px;padding:14px 14px 16px;box-shadow:0 14px 34px #000a;display:flex;flex-direction:column;gap:8px;align-self:start;max-height:100%;overflow:auto}
+.kset h2{display:flex;align-items:center;gap:10px;margin:0 0 2px;font:800 clamp(20px,1.8vw,28px) Barlow,sans-serif;color:#fff}.kset h2 svg{color:#ffb627}
+.krow{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.05);border-radius:12px;padding:7px 10px}
+.krow>svg{color:#c9d3e6;width:28px!important;height:28px!important}
+.klbl{flex:1 1 auto;font:700 clamp(14px,1.15vw,17px) Barlow,sans-serif;line-height:1.1}
+.krow .seg{gap:5px;flex-wrap:nowrap;flex:0 0 auto}.krow .seg button{min-height:38px;padding:0 13px;font-size:clamp(13px,1.1vw,16px);border-radius:10px;white-space:nowrap;line-height:1.05}
+.krow input[type=text]{width:9.5em;min-width:0;padding:8px 10px}
+.kgo{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:8px;border:0;border-radius:999px;min-height:58px;background:linear-gradient(180deg,#ffe04a,#ffbf00);color:#1a1200;font:800 clamp(19px,1.8vw,27px) Barlow,sans-serif;cursor:pointer;box-shadow:inset 0 -5px 0 #c88a00,0 6px 0 #7a5200,0 12px 20px #0007}.kgo svg{width:28px!important;height:28px!important}
+.kgo:hover{filter:brightness(1.07)}.kgo:active{transform:translateY(2px)}
+.kmore{margin-top:2px;font:600 13px/1.4 Barlow,sans-serif;color:#cfd8ea}.kmore summary{cursor:pointer;padding:6px 2px}.kmore p{margin:6px 0 0}.kmore b{color:#ffc21a}
+.kback:focus-visible,.klogo:focus-visible,.kgo:focus-visible,.khats .riders button:focus-visible{outline:3px solid #ffb627;outline-offset:2px}
+@media (max-width:1180px){.kmain{grid-template-columns:minmax(0,1fr) minmax(300px,34vw)}}
+@media (max-width:560px){.krow{flex-wrap:wrap}.krow .klbl{flex:1 1 60%}.krow .seg{flex:1 1 100%}.krow .seg button{flex:1}.krow input[type=text]{flex:1 1 100%}}
+@media (max-width:860px),(max-height:520px){.kmain{grid-template-columns:1fr;padding-bottom:20px}.kleft{display:contents}.ktitle{font-size:clamp(40px,12vw,80px)}.ktag{font-size:16px;margin-top:8px;order:2}.ktitle{order:1}.khats{order:3;margin-top:14px;overflow-x:auto}.khats .riders{grid-template-columns:repeat(9,minmax(84px,1fr))}.kset{align-self:stretch;order:4;margin-top:14vh}.kkeys{display:none}.kchip{display:none}}
 /* HUD */
 #hud{position:fixed;inset:0;z-index:4;pointer-events:none;display:none}
 .logo{position:absolute;left:max(12px,env(safe-area-inset-left));top:10px;font:400 18px/0.95 Bungee,sans-serif;color:var(--y);text-shadow:0 2px 0 #7a2f00,0 0 10px rgba(0,0,0,.5)}
@@ -73,18 +108,33 @@ a.back{color:#9cc6ff;font-weight:700;text-decoration:none}
 <div id="load">Loading…</div>
 <script src="/boot-check.js"></script>
 
-<div id="menu" class="panel">
-  <a class="back" href="/">← Chaos Club</a>
-  <h1>BRIDGE <span>BASKET</span><br>BLAST</h1>
-  <p class="sub">One runner crosses the bridge over the pool. Everyone else fires water balloons from slingshots. Everyone runs once; most points wins.</p>
-  <label class="f">Your name<input id="mName" type="text" maxlength="12" placeholder="rookie"></label>
-  <div class="f"><label class="f">Hat</label><div id="mRider" class="riders"></div></div>
-  <div class="f"><label class="f">Bots</label><div id="mBots" class="seg"></div></div>
-  <div class="f"><label class="f">Bot skill</label><div id="mDiff" class="seg"></div></div>
-  <div class="f"><label class="f">Bridge</label><div id="mLen" class="seg"></div></div>
-  <div class="f"><label class="f">Graphics</label><div id="mQual" class="seg"></div></div>
-  <p class="how"><b>Runner:</b> W run, Shift walk, S back, A/D dodge, Space jump, <b>double-tap Space to dive</b> (phone: stick + JUMP, double-tap JUMP). No warning rings: watch the balloons.<br><b>Slingshot:</b> always full power. Aim <b>left/right and up/down</b> with the mouse (or WASD), <b>hold left click</b> to draw the band, let go to fire. Aim higher for close targets (lob), lower for far ones (phone: drag to aim, hold PULL). Hit = 1 point, knock-off = 3.</p>
-  <button id="mPlay" class="go">PLAY</button>
+<div id="menu">
+  <header class="kbar">
+    <a class="klogo" href="/" aria-label="Chaos Club home"><span class="bt">CHAOS<br><em>CLUB</em></span></a>
+    <span class="kchip">&#9889; Bridge Basket Blast</span>
+    <a class="kback" href="/">&larr; Chaos Club</a>
+  </header>
+  <div class="kmain">
+    <section class="kleft">
+      <h1 class="ktitle"><span>BRIDGE</span><em>BASKET BLAST</em></h1>
+      <p class="ktag">Cross the bridge.<br>Your friends fire water balloons!</p>
+      <div class="khats"><h3>Pick your hat</h3><div id="mRider" class="riders"></div></div>
+      <div class="kkeys"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10a5 5 0 0 1 4.8 6.4l-1.2 4A2.5 2.5 0 0 1 16.3 18L14 15h-4l-2.3 3a2.5 2.5 0 0 1-4.3-.6l-1.2-4A5 5 0 0 1 7 7zm1 3v2H6v2h2v2h2v-2h2v-2h-2v-2zm8 .5a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zm-2 3a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z"/></svg><span><kbd>W</kbd> Run</span><span><kbd>A / D</kbd> Dodge</span><span><kbd>Space</kbd> Jump</span><span>Shooters: hold click, let go to fire</span></div>
+    </section>
+    <aside class="kset" aria-label="Match setup">
+      <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17h8v2H3zm0-6h4v2H3zm0-6h8v2H3zm10 0h8v2h-8zm4 6h4v2h-4zm-6 6h10v2H11zM13 3v4h-2V3zm-4 6v4H7V9zm6 6v4h-2v-4z"/></svg>Match Setup</h2>
+      <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.4 0-8 2.2-8 5v3h16v-3c0-2.8-3.6-5-8-5z"/></svg><label class="klbl" for="mName">Your name</label><input id="mName" type="text" maxlength="12" placeholder="rookie"></div>
+      <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg><span class="klbl">Bots</span><div id="mBots" class="seg"></div></div>
+      <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a1.5 1.5 0 0 1 .8 2.8V6h5.2A3 3 0 0 1 21 9v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3h5.2V4.8A1.5 1.5 0 0 1 12 2zM8.5 10.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg><span class="klbl">Bot skill</span><div id="mDiff" class="seg"></div></div>
+      <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11h14.2l-3.6-3.6L15 6l6 6-6 6-1.4-1.4 3.6-3.6H3z"/></svg><span class="klbl">Bridge</span><div id="mLen" class="seg"></div></div>
+      <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-6v2h3v2H7v-2h3v-2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg><span class="klbl">Graphics</span><div id="mQual" class="seg"></div></div>
+      <button id="mPlay" class="kgo" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>Play</button>
+      <details class="kmore"><summary>How to play</summary>
+        <p><b>Runner:</b> W run, Shift walk, S back, A/D dodge, Space jump, <b>double-tap Space to dive</b> (phone: stick + JUMP, double-tap JUMP). No warning rings: watch the balloons.</p>
+        <p><b>Slingshot:</b> always full power. Aim <b>left/right and up/down</b> with the mouse (or WASD), <b>hold left click</b> to draw the band, let go to fire. Aim higher for close targets (lob), lower for far ones (phone: drag to aim, hold PULL). Hit = 1 point, knock-off = 3. Everyone runs once; most points wins.</p>
+      </details>
+    </aside>
+  </div>
 </div>
 
 <div id="hud">

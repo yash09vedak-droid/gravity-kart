@@ -19,7 +19,7 @@ LAYOUT: game fills the screen; menu panel left (full width on phones); HUD at co
 html,body{margin:0;height:100%;overflow:hidden;background:#9fc3d8;font:16px/1.45 Barlow,system-ui,sans-serif;color:var(--ink);-webkit-user-select:none;user-select:none;touch-action:none}
 canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 .panel{position:fixed;z-index:5;background:var(--glass);border-radius:16px;padding:22px 24px;backdrop-filter:blur(6px)}
-#menu,#lobby,#bump{left:max(16px,env(safe-area-inset-left));top:16px;bottom:16px;width:min(380px,calc(100% - 32px));overflow:auto;display:flex;flex-direction:column;gap:14px}
+#menu.panel,#lobby,#bump{left:max(16px,env(safe-area-inset-left));top:16px;bottom:16px;width:min(380px,calc(100% - 32px));overflow:auto;display:flex;flex-direction:column;gap:14px}
 h1{font:400 clamp(30px,5vw,42px)/1.02 Bungee,sans-serif;margin:0;color:var(--y)}
 h1 span{color:#fff;display:block;font-size:.55em;margin-top:4px}
 .sub{margin:0;color:#cfe3d7;font-size:15px}
@@ -343,10 +343,10 @@ body[data-theme=gk] h1,body[data-theme=bk] h1{font-family:Rubik,Barlow,sans-seri
 @media (max-height:620px){.feats{display:none}#home .card{aspect-ratio:1.5}}
 @media (max-width:700px){.feats div{flex:1 1 42%;border-radius:16px;padding:8px 10px}.feats p{font-size:0}.feats b{font-size:14px}#home .card{aspect-ratio:1.05}#home .card .cic{display:none}#home .card b,#home .card.wc b{font-size:12px}#home .card .cbody{flex-wrap:wrap}}
 /* ---- Bumpy Karts menu v1.41.3: hero picture, title logo, mode cards, Match Setup panel ---- */
-#bump{position:fixed;inset:0;left:0;top:0;bottom:0;width:auto;z-index:5;display:flex;flex-direction:column;gap:0;padding:0;overflow-y:auto;overflow-x:hidden;font-family:Barlow,system-ui,sans-serif;color:#fff;
+#bump,#menu.kpage{position:fixed;inset:0;left:0;top:0;bottom:0;width:auto;z-index:5;display:flex;flex-direction:column;gap:0;padding:0;overflow-y:auto;overflow-x:hidden;font-family:Barlow,system-ui,sans-serif;color:#fff;
   background:linear-gradient(180deg,rgba(10,14,30,.25) 0%,rgba(10,14,30,0) 30%,rgba(10,14,30,.45) 100%),#1d2a55 url(/bumpy-menu-hero.jpg) center top/cover no-repeat}
-#bump.live{background:linear-gradient(90deg,rgba(8,12,34,.72) 0%,rgba(8,12,34,.35) 38%,rgba(8,12,34,0) 60%,rgba(8,12,34,.3) 100%),linear-gradient(180deg,rgba(8,12,34,.35) 0%,rgba(8,12,34,0) 25%,rgba(8,12,34,0) 70%,rgba(8,12,34,.55) 100%)} /* v1.41.6: the live stadium match shows through */
-#bump svg{width:22px;height:22px;fill:currentColor;flex:none}
+#bump.live,#menu.kpage.live{background:linear-gradient(90deg,rgba(8,12,34,.72) 0%,rgba(8,12,34,.35) 38%,rgba(8,12,34,0) 60%,rgba(8,12,34,.3) 100%),linear-gradient(180deg,rgba(8,12,34,.35) 0%,rgba(8,12,34,0) 25%,rgba(8,12,34,0) 70%,rgba(8,12,34,.55) 100%)} /* v1.41.6: the live stadium match shows through */
+#bump svg,#menu.kpage svg{width:22px;height:22px;fill:currentColor;flex:none}
 .kbar{position:relative;z-index:2;display:flex;align-items:center;gap:16px;padding:14px max(22px,env(safe-area-inset-left)) 6px}
 .klogo{background:none;border:0;cursor:pointer;transform:rotate(-4deg);padding:2px}
 .klogo .bt{font-size:clamp(26px,2.6vw,40px);text-shadow:0 3px 0 #1b2333,0 6px 10px #0007;-webkit-text-stroke:1.5px #1b2333;display:block}.klogo .bt em{color:#ffc81e}
@@ -357,7 +357,7 @@ body[data-theme=gk] h1,body[data-theme=bk] h1{font-family:Rubik,Barlow,sans-seri
 .kmain{flex:1 1 auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,26vw);gap:clamp(14px,2vw,34px);padding:0 max(22px,3vw) 16px max(22px,3vw);align-items:stretch;min-height:0}
 .kleft{display:flex;flex-direction:column;min-width:0}
 .ktitle{margin:6px 0 0;display:flex;flex-direction:column;align-items:flex-start;line-height:.82;font:900 italic clamp(50px,6.6vw,108px)/.82 Rubik,sans-serif;transform:rotate(-5deg);transform-origin:left bottom;letter-spacing:1px}
-#bump .ktitle span,.ktitle em{font:inherit;opacity:1;display:block;font-style:italic;-webkit-text-stroke:3px #1b2333;paint-order:stroke fill;text-shadow:0 5px 0 #1b2333,0 12px 18px #0008}
+#bump .ktitle span,#menu .ktitle span,.ktitle em{font:inherit;opacity:1;display:block;font-style:italic;-webkit-text-stroke:3px #1b2333;paint-order:stroke fill;text-shadow:0 5px 0 #1b2333,0 12px 18px #0008}
 .ktitle span{color:#fff}.ktitle em{color:#ffb627;margin-left:.22em;font-size:1.04em}
 .ktag{margin:14px 0 0;font:800 italic clamp(17px,1.9vw,28px)/1.12 Barlow,sans-serif;color:#fff;text-shadow:0 2px 6px #000c;transform:rotate(-6deg);transform-origin:left top}
 .kmodes{margin-top:auto;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(8px,1vw,16px);padding-top:12px}
@@ -387,6 +387,25 @@ body[data-theme=gk] h1,body[data-theme=bk] h1{font-family:Rubik,Barlow,sans-seri
 @media (max-width:1180px){.knav span{display:none}.knav button{padding:10px 14px}.kmain{grid-template-columns:minmax(0,1fr) minmax(300px,34vw)}}
 @media (max-width:560px){.krow{flex-wrap:wrap}.krow .klbl{flex:1 1 60%}.krow .seg{flex:1 1 100%}.krow .seg button{flex:1}}
 @media (max-width:860px),(max-height:520px){#bump{background-position:42% top}.kmain{grid-template-columns:1fr;padding-bottom:20px}.kleft{display:contents}.ktitle{font-size:clamp(46px,13vw,90px)}.ktag{font-size:16px;margin-top:8px}.kmodes{margin-top:14px;grid-template-columns:repeat(4,minmax(120px,1fr));overflow-x:auto}.kset{align-self:stretch}.kkeys{display:none}.kchip{display:none}.who b{display:none}.who{padding:4px}.who svg{display:none}.knav{margin:0 0 0 auto}.kbar{gap:8px}.kmain>.kleft>*{order:0}.ktitle{order:1}.ktag{order:2}.kmodes{order:3}.kset{order:4}}
+/* ---- Gravity Karts menu v1.42.1: same layout as Bumpy Karts, track cards, Race Setup panel ---- */
+#menu.kpage:not(.live){background:linear-gradient(180deg,#27408f 0%,#1b2347 100%)}
+.ktrkinfo{margin:10px 0 0;font:700 clamp(13px,1.2vw,17px) Barlow,sans-serif;color:#ffe9a8;text-shadow:0 2px 6px #000c}
+.ktracks{display:block;margin-top:auto;padding-top:12px}
+.ktracks .seg{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:clamp(8px,1vw,14px)}
+.ktracks .seg .ktrk{position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-end;padding:0;min-height:0;border-radius:16px;border:3px solid #ffffff1c;background:linear-gradient(180deg,#2b3560,#1b2347);color:#fff;overflow:hidden;box-shadow:0 8px 18px #0007;cursor:pointer}
+.ktrk canvas{width:100%;height:auto;display:block;aspect-ratio:360/190;background:rgba(10,14,30,.35)}
+.ktrk b{display:block;background:rgba(10,14,30,.6);padding:7px 4px;text-align:center;font:800 clamp(12px,1.1vw,17px) Barlow,sans-serif;line-height:1.05}
+.ktracks .seg .ktrk[aria-pressed=true]{background:linear-gradient(180deg,#2b3560,#1b2347);color:#fff;border-color:#ffc81e;box-shadow:0 0 0 3px #ffc81e,0 0 24px #ffc81e88,0 8px 18px #0007}
+.ktracks .seg .ktrk:focus-visible{outline:3px solid #ffb627;outline-offset:2px}
+.kpvw{display:flex;flex-direction:column;gap:4px;background:rgba(255,255,255,.05);border-radius:12px;padding:6px 8px}
+.kpvw .pv{width:100%;height:auto;max-height:120px;border-radius:8px}
+.kpvw .pvinfo{font:600 12px/1.25 Barlow,sans-serif;color:#aab6cf;margin:0}
+.kmini{align-self:center;background:none;border:0;color:#aab6cf;font:600 13px Barlow,sans-serif;text-decoration:underline;cursor:pointer;min-height:32px}
+.kmore{margin-top:2px;font:600 13px Barlow,sans-serif;color:#cfd8ea}.kmore summary{cursor:pointer;padding:6px 2px}
+.kmore .keys{margin:6px 0 0;padding-left:18px}.kmore .note{margin:8px 0 0;font-size:12px;opacity:.8}
+#menu.kpage .kset .krow .klbl{min-width:0}
+@media (max-width:1180px){.ktracks .seg{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:860px),(max-height:520px){#menu.kpage .kmain{grid-template-columns:1fr;padding-bottom:20px}#menu.kpage .kleft{display:contents}.ktracks{margin-top:14px;order:3;overflow-x:auto}.ktracks .seg{grid-template-columns:repeat(6,minmax(112px,1fr))}.ktrkinfo{order:2;margin-top:4px}#menu.kpage .kset{align-self:stretch;order:4;margin-top:13vh}#menu.kpage .kkeys{display:none}#menu.kpage .kchip{display:none}#menu.kpage .who b{display:none}#menu.kpage .who{padding:4px}#menu.kpage .who svg{display:none}#menu.kpage .knav{margin:0 0 0 auto}.kpvw .pv{max-height:90px}}
 </style>
 </head>
 <body>
@@ -491,37 +510,50 @@ body[data-theme=gk] h1,body[data-theme=bk] h1{font-family:Rubik,Barlow,sans-seri
     </aside>
   </div>
 </div>
-<div id="menu" class="panel" style="display:none">
-  <button class="btn back" id="menuBack" type="button">← Home</button>
-  <h1>Gravity Karts<span id="menuTrack">Downhill racing</span></h1>
-  <div class="kerb"></div>
-  <p class="sub">No engine. Only the slope, your brake and your line. Race the bots down a banked concrete track. Only the brake slows you down, and the shortest line is the fastest. Count your overtakes, and don't fall.</p>
-  <div class="row"><span class="lbl">Track: <b id="menuBlurb"></b></span>
-    <div class="seg" data-k="track"><button data-v="0">Hillside</button><button data-v="1">Long Haul</button><button data-v="2">Razor</button><button data-v="3">Straight Drop</button><button data-v="4">Slalom</button><button data-v="5">Hillside 3x</button></div>
-    <div class="seg" data-k="road" style="margin-top:6px"><button data-v="normal">Normal road</button><button data-v="narrow">Narrow road</button><button data-v="lanes">Lanes</button></div>
-    <div class="seg" data-k="length" style="margin-top:6px"><button data-v="1">Normal length</button><button data-v="5">5× long</button><button data-v="10">10× long</button></div>
-    <div class="seg" data-k="ghost" style="margin-top:6px"><button data-v="off">Karts collide</button><button data-v="on">Ghost karts (no collisions)</button></div></div>
-  <canvas id="pvMenu" class="pv" width="360" height="190"></canvas><div id="pvMenuInfo" class="pvinfo"></div>
-  <div class="row"><span class="lbl">Rival bots (named, remember how you raced them, talk back)</span>
-    <div style="display:flex;gap:6px;flex-wrap:wrap"><div class="seg" data-k="rivals"><button data-v="on">On</button><button data-v="off">Off</button></div><button type="button" id="rvReset" class="btn">Reset rivalries</button></div></div>
-  <div class="row"><span class="lbl">Camera</span>
-    <div class="seg" data-k="view"><button data-v="chase">Chase</button><button data-v="pov">Rider view</button></div></div>
-  <div class="row"><span class="lbl">Steering assist (straightens the kart when you let go)</span>
-    <div class="seg" data-k="assist"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
-  <div class="row"><span class="lbl">Bots: <b id="botN">5</b></span><input id="botR" type="range" min="0" max="7" step="1"></div>
-  <button class="btn go" id="start">Start race</button>
-  <button class="btn" id="mOnline">Race with friends</button>
-  <button class="btn" id="mPad">Use a phone as controller</button>
-  <ul class="keys">
-    <li><b>A / D</b> or <b>← →</b> steer</li>
-    <li><b>S</b>, <b>↓</b> or <b>Space</b> brake</li>
-    <li><b>W</b>, <b>↑</b> or <b>Shift</b> tuck: lie back for less air drag and more speed on straights, but weaker steering</li>
-    <li>Hold steer to force a tighter turn: you lose speed, and hold too long at speed and you tip over</li>
-    <li><b>C</b> camera · <b>R</b> restart · <b>T</b> tuning · <b>M</b> sound</li>
-    <li>Online modes: <b>Q</b> uses your power (power-ups), <b>E</b> throws a balloon or drops oil, <b>X</b> boosts · <b>Enter</b> chat</li>
-    <li>Gamepad: stick steers, LT brakes, RT or A tucks</li>
-  </ul>
-  <p class="note">Tuck in close behind another kart to slipstream. Bump them on the hairpins. Race with friends is online. Press P in an online race to see ping and corrections.</p>
+<div id="menu" class="kpage" style="display:none">
+  <header class="kbar">
+    <button class="klogo" id="menuBack" type="button" aria-label="Chaos Club home"><span class="bt">CHAOS<br><em>CLUB</em></span></button>
+    <span class="kchip">&#9889; Gravity Karts</span>
+    <nav class="knav" aria-label="Gravity Karts">
+      <button type="button" class="on" id="gPlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg><span>Play</span></button>
+      <button type="button" id="gHow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg><span>How to Play</span></button>
+      <button type="button" id="gSet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7 7 0 0 0-1.7-1L15 3h-4l-.4 2.9a7 7 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.2 1.6 2 3.5 2.5-1a7 7 0 0 0 1.7 1L11 21h4l.4-2.9a7 7 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg><span>Settings</span></button>
+    </nav>
+    <button type="button" class="who" id="gWho"><i></i><b id="gName">Racer</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.5"/></svg></button>
+  </header>
+  <div class="kmain">
+    <section class="kleft">
+      <h1 class="ktitle"><span>GRAVITY</span><em>KARTS</em></h1>
+      <p class="ktag">No engine. Just gravity<br>and your friends.</p>
+      <p class="ktrkinfo"><span id="menuTrack">Downhill racing</span></p>
+      <div class="kmodes ktracks" role="group" aria-label="Track"><div class="seg" data-k="track"><button data-v="0" class="ktrk"><canvas width="360" height="190" data-tp="0"></canvas><b>Hillside</b></button><button data-v="1" class="ktrk"><canvas width="360" height="190" data-tp="1"></canvas><b>Long Haul</b></button><button data-v="2" class="ktrk"><canvas width="360" height="190" data-tp="2"></canvas><b>Razor</b></button><button data-v="3" class="ktrk"><canvas width="360" height="190" data-tp="3"></canvas><b>Straight Drop</b></button><button data-v="4" class="ktrk"><canvas width="360" height="190" data-tp="4"></canvas><b>Slalom</b></button><button data-v="5" class="ktrk"><canvas width="360" height="190" data-tp="5"></canvas><b>Hillside 3x</b></button></div></div>
+      <div class="kkeys"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10a5 5 0 0 1 4.8 6.4l-1.2 4A2.5 2.5 0 0 1 16.3 18L14 15h-4l-2.3 3a2.5 2.5 0 0 1-4.3-.6l-1.2-4A5 5 0 0 1 7 7zm1 3v2H6v2h2v2h2v-2h2v-2h-2v-2zm8 .5a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zm-2 3a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z"/></svg><span><kbd>A / D</kbd> Steer</span><span><kbd>S</kbd> Brake</span><span><kbd>W</kbd> Tuck</span><span class="kpl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg><p><b>1 &ndash; 8 Players</b>Solo vs bots or with friends</p></span></div>
+    </section>
+    <aside class="kset" aria-label="Race setup">
+      <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17h8v2H3zm0-6h4v2H3zm0-6h8v2H3zm10 0h8v2h-8zm4 6h4v2h-4zm-6 6h10v2H11zM13 3v4h-2V3zm-4 6v4H7V9zm6 6v4h-2v-4z"/></svg>Race Setup</h2>
+      <div class="kpvw"><canvas id="pvMenu" class="pv" width="360" height="190"></canvas><div id="pvMenuInfo" class="pvinfo"></div><span class="klbl" hidden>Track: <b id="menuBlurb"></b></span></div>
+      <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h2l-1 18H6zm6 0h2l2 18h-3zm-2 2h1v4h-1zm0 6h1v4h-1zm0 6h1v3h-1z"/></svg><span class="klbl">Road</span><div class="seg" data-k="road"><button data-v="normal">Normal</button><button data-v="narrow">Narrow</button><button data-v="lanes">Lanes</button></div></div>
+      <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11h14.2l-3.6-3.6L15 6l6 6-6 6-1.4-1.4 3.6-3.6H3z"/></svg><span class="klbl">Length</span><div class="seg" data-k="length"><button data-v="1">Normal</button><button data-v="5">5&times;</button><button data-v="10">10&times;</button></div></div>
+      <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a8 8 0 0 0-8 8v12l3-2.5L10 22l2-2 2 2 3-2.5L20 22V10a8 8 0 0 0-8-8zm-3 8a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm6 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z"/></svg><span class="klbl">Karts<small>(ghost = no collisions)</small></span><div class="seg" data-k="ghost"><button data-v="off">Collide</button><button data-v="on">Ghost</button></div></div>
+      <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a1.5 1.5 0 0 1 .8 2.8V6h5.2A3 3 0 0 1 21 9v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3h5.2V4.8A1.5 1.5 0 0 1 12 2zM8.5 10.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg><span class="klbl">Rival bots<small>(remember how you raced)</small></span><div class="seg" data-k="rivals"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
+      <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l-1.8 2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3.2L15 4zm3 4.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9z"/></svg><span class="klbl">Camera</span><div class="seg" data-k="view"><button data-v="chase">Chase</button><button data-v="pov">Rider</button></div></div>
+      <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 2a8 8 0 0 1 7.9 7H15a3 3 0 0 0-6 0H4.1A8 8 0 0 1 12 4zm0 8.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM5 14h3.5a3.5 3.5 0 0 0 7 0H19a8 8 0 0 1-14 0z"/></svg><span class="klbl">Steering assist<small>(straightens when you let go)</small></span><div class="seg" data-k="assist"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
+      <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg><span class="klbl">Bots</span><div class="kstep"><button type="button" id="botM" aria-label="Fewer bots">&minus;</button><b id="botN">5</b><button type="button" id="botP" aria-label="More bots">+</button></div><input id="botR" type="range" min="0" max="7" step="1" hidden></div>
+      <button class="kgo" id="start" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>Start Race</button>
+      <button class="kfr" id="mOnline" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg>Race with friends</button>
+      <button class="kfr" id="mPad" type="button">Use a phone as controller</button>
+      <button type="button" id="rvReset" class="kmini">Reset rivalries</button>
+      <details class="kmore"><summary>All controls</summary><ul class="keys">
+        <li><b>A / D</b> or <b>&larr; &rarr;</b> steer</li>
+        <li><b>S</b>, <b>&darr;</b> or <b>Space</b> brake</li>
+        <li><b>W</b>, <b>&uarr;</b> or <b>Shift</b> tuck: less air drag and more speed on straights, but weaker steering</li>
+        <li>Hold steer to force a tighter turn: you lose speed, and hold too long at speed and you tip over</li>
+        <li><b>C</b> camera &middot; <b>R</b> restart &middot; <b>T</b> tuning &middot; <b>M</b> sound</li>
+        <li>Online modes: <b>Q</b> power-ups, <b>E</b> balloon or oil, <b>X</b> boost &middot; <b>Enter</b> chat</li>
+        <li>Gamepad: stick steers, LT brakes, RT or A tucks</li>
+      </ul><p class="note">Tuck in close behind another kart to slipstream. Bump them on the hairpins. Press P in an online race to see ping and corrections.</p></details>
+    </aside>
+  </div>
 </div>
 
 <div id="lobby" class="panel">

@@ -1097,7 +1097,7 @@ addEventListener('keydown', (e) => {
 // ---------- Gravity Karts menu backdrop: a live scene made only from the game's own models ----------
 // The real jungle track just past the START gate, the real gravity kart and the Blob Buddy waving beside it. Because it is the game itself,
 // it always matches what you play, and it gets better whenever the game's models and scenery do.
-const HOME = { s: 43, kartD: -1.2, kartPsi: -0.9, buddyD: 0.9, dist: 8.2, camH: 0.9, side: -1.2, aim: 0.85, at: [0.68, 0.5], fov: 50 }; // at: where on screen the pair sits (fraction of width, height)
+const HOME = { s: 43, kartD: -1.2, kartPsi: -0.9, buddyD: 0.9, dist: 8.2, camH: 0.9, side: -1.2, aim: 0.85, at: [0.5, 0.42], fov: 50 }; // at: where on screen the pair sits (fraction of width, height)
 let homeG = null, homeBuddy = null;
 const homeOn = () => !!homeG && $('menu').style.display !== 'none' && state === 'menu';
 function placeOnTrack(obj, s, d, psi) { kartFrame({ s, d, psi, h: 0, vy: 0, v: 1 }); obj.position.copy(vP); const m = new THREE.Matrix4().makeBasis(vX, vN, vF.clone().negate()); obj.quaternion.setFromRotationMatrix(m); }
@@ -1116,7 +1116,7 @@ function homeTick(t) {
   camera.position.copy(C).addScaledVector(vF, HOME.dist * far).addScaledVector(vN, HOME.camH).addScaledVector(vR, HOME.side + sway); camera.up.set(0, 1, 0); camera.lookAt(C);
   if (camera.fov !== HOME.fov) { camera.fov = HOME.fov; camera.updateProjectionMatrix(); }
   const W = innerWidth, H = innerHeight, narrow = W < 900; // the pair sits right of the title on wide screens, under it on phones
-  camera.setViewOffset(W, H, -(HOME.at[0] - 0.5) * W * (narrow ? 0 : 1), (0.5 - (narrow ? 0.47 : HOME.at[1])) * H, W, H);
+  camera.setViewOffset(W, H, -(HOME.at[0] - 0.5) * W * (narrow ? 0 : 1), (0.5 - (narrow ? 0.54 : HOME.at[1])) * H, W, H);
   const b = homeBuddy; if (!b) return;
   b.body.position.y = b.rest.bodyY + Math.abs(Math.sin(t * 2.2)) * 0.05; b.body.rotation.z = Math.sin(t * 1.1) * 0.06; // a happy little bounce
   b.arms[1].rotation.copy(b.rest.arms[1]); b.arms[1].rotation.z += HOME_WAVE.up + Math.sin(t * 7) * HOME_WAVE.swing; // waving
@@ -1858,10 +1858,15 @@ function showSection(which) {
   if (which === 'bump' && state === 'menu') { if (!sumo.demoing()) sumo.startDemo(); $('bump').classList.add('live'); } // live bumper match behind the menu
   else if (sumo.demoing()) { sumo.stop(); $('bump').classList.remove('live'); }
   homeScene(which === 'menu'); partyScene(which === 'home'); // after the Bumpy demo stops (it turns the jungle world back on)
-  if (which === 'menu') { setTrack(Number(S.track) || 0); trackText(); } }
+  $('menu').classList.toggle('live', which === 'menu' && !!homeG); // the live START-gate scene shows through
+  if (which === 'menu') { setTrack(Number(S.track) || 0); trackText(); drawTrackCards(); } }
+let trackCardsDrawn = false;
+function drawTrackCards() { if (trackCardsDrawn) return; trackCardsDrawn = true; document.querySelectorAll('#menu canvas[data-tp]').forEach((c) => drawPreview(c, +c.dataset.tp)); }
 $('goGravity').addEventListener('click', () => { AU.init(); showSection('menu'); });
 $('goBumpy').addEventListener('click', () => { AU.init(); showSection('bump'); });
 $('menuBack').addEventListener('click', () => showSection('home'));
+$('gHow').addEventListener('click', () => modal('howBox')); $('gSet').addEventListener('click', () => modal('setBox')); $('gWho').addEventListener('click', () => modal('setBox'));
+for (const [id, d] of [['botM', -1], ['botP', 1]]) $(id).addEventListener('click', () => { const r = $('botR'); r.value = Math.max(0, Math.min(7, +r.value + d)); r.dispatchEvent(new Event('input')); });
 $('bumpBack').addEventListener('click', () => showSection('home'));
 $('bBotR').value = S.bBots; $('bBotN').textContent = S.bBots;
 $('bBotR').addEventListener('input', (e) => { S.bBots = +e.target.value; $('bBotN').textContent = S.bBots; save(); });
@@ -1876,7 +1881,7 @@ for (const [id, key] of [['musR', 'music'], ['sfxR', 'sfx']]) { // volume slider
   r.addEventListener('input', () => { S[key] = +r.value; n.textContent = S[key] + '%'; save(); AU.init(); AU.levels(); });
 }
 // ---- Chaos Club home: top bar, settings and how-to panels, the card row
-function whoChip() { const n = $('mName').value.trim() || 'Racer'; $('hName').textContent = n; $('kName').textContent = n; $('hAv').textContent = n[0].toUpperCase(); }
+function whoChip() { const n = $('mName').value.trim() || 'Racer'; $('hName').textContent = n; $('kName').textContent = n; $('gName').textContent = n; $('hAv').textContent = n[0].toUpperCase(); }
 function modal(id) { for (const m of ['setBox', 'howBox']) $(m).hidden = m !== id; document.querySelectorAll('.hnav button').forEach((b) => b.classList.toggle('on', b.id === { setBox: 'nSet', howBox: 'nHow' }[id] || (!id && b.id === 'nHome'))); }
 $('nHome').addEventListener('click', () => { modal(null); $('home').scrollTo({ top: 0, behavior: 'smooth' }); });
 $('hLogo').addEventListener('click', (e) => { e.preventDefault(); modal(null); });

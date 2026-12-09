@@ -270,7 +270,7 @@ function startMatch() {
   B = createBridge({ players, seed: (Math.random() * 1e9) | 0, options: { length: S.wbLen, difficulty: S.wbDiff } });
   buildWorld(B.cfg); applyQuality(); buildRound();
   state = 'play'; acc = 0; last = performance.now(); camInit = false;
-  $('menu').style.display = 'none'; $('res').style.display = 'none'; $('hHint').style.display = ''; $('hud').style.display = 'block'; $('quit').style.display = 'block';
+  $('menu').style.display = 'none'; if (camera.view?.enabled) camera.clearViewOffset(); $('res').style.display = 'none'; $('hHint').style.display = ''; $('hud').style.display = 'block'; $('quit').style.display = 'block';
   if (menuBuddy) { scene.remove(menuBuddy.group); menuBuddy = null; }
   audio.music(false); buildStrip(); hud(true); roundIntro();
 }
@@ -540,8 +540,9 @@ function refreshMenuBuddy() {
   menuBuddy.group.position.set(0, 6, 2.4); scene.add(menuBuddy.group); kick(menuBuddy.rig, 'cheer');
 }
 function menuCamera(t, dt) {
-  const narrow = innerWidth < 700;
-  camera.position.set(narrow ? 0 : -1.25 + Math.sin(t * 0.3) * 0.15, 7.45, narrow ? -1.6 : -1.4); camera.lookAt(narrow ? 0 : -1.0, narrow ? 6.5 : 6.75, 2.4);
+  const narrow = innerWidth < 860, W = innerWidth, H = innerHeight; // the buddy stands between the title and the setup panel; on phones, under the title
+  camera.position.set(Math.sin(t * 0.3) * 0.15, 7.45, narrow ? -1.9 : -1.4); camera.lookAt(0, narrow ? 6.5 : 6.75, 2.4);
+  camera.setViewOffset(W, H, 0, (0.5 - (narrow ? 0.52 : 0.4)) * H, W, H);
   if (menuBuddy) {
     menuBuddy.group.rotation.y = -0.35 + Math.sin(t * 0.6) * 0.3; // face the camera (buddies face -z), sway a little
     if ((menuHop -= dt) <= 0) { kick(menuBuddy.rig, Math.random() < 0.5 ? 'cheer' : 'jump'); menuHop = 2.5 + Math.random() * 2; }

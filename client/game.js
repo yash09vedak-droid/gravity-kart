@@ -644,6 +644,12 @@ function onlineRace(o) {
   for (const k in keys) keys[k] = false;
   showRace('online');
 }
+// Behind the Play with Friends panel: the live scene of the menu it was opened from (a room link: the Chaos Club home scene)
+function lobbyScene(src) {
+  if (src === 'bump') { homeScene(false); if (!sumo.demoing()) sumo.startDemo(); }
+  else if (src === 'home') { homeScene(false); partyScene(true); }
+}
+const lobbyBg = () => lobby.isOpen() && state === 'menu';
 function toMenu() {
   stopSpec();
   $('bChat').hidden = true; closeChat();
@@ -656,7 +662,7 @@ function toMenu() {
 
 // ---------- input ----------
 const keys = {};
-const lobby = initLobby({ getTune: () => S.tune, onOpen: () => { leaveSumoView(); toMenu(); }, onRace: (o) => (o.game === 'bumpy' ? startSumoOnline(o) : onlineRace(o)), getBumpy, getChar: () => (+S.char || 0) % 8, setChar: (c) => { S.char = String(c); save(); syncSeg(); }, onChat: (m) => roomChat(m) });
+const lobby = initLobby({ getTune: () => S.tune, onOpen: (src) => { leaveSumoView(); toMenu(); lobbyScene(src); }, onBack: (src) => showSection(src), onRace: (o) => (o.game === 'bumpy' ? startSumoOnline(o) : onlineRace(o)), getBumpy, getChar: () => (+S.char || 0) % 8, setChar: (c) => { S.char = String(c); save(); syncSeg(); }, onChat: (m) => roomChat(m) });
 const typing = (e) => e.target instanceof HTMLElement && e.target.matches('input, textarea'); // typing a name or a chat message is not driving
 addEventListener('keydown', (e) => {
   if (lobby.isOpen() || typing(e)) return; // the lobby has text boxes: no game shortcuts there
@@ -1115,7 +1121,7 @@ addEventListener('keydown', (e) => {
 // it always matches what you play, and it gets better whenever the game's models and scenery do.
 const HOME = { s: 43, kartD: -1.2, kartPsi: -0.9, buddyD: 0.9, dist: 8.2, camH: 0.9, side: -1.2, aim: 0.85, at: [0.5, 0.42], fov: 50 }; // at: where on screen the pair sits (fraction of width, height)
 let homeG = null, homeBuddy = null;
-const homeOn = () => !!homeG && $('menu').style.display !== 'none' && state === 'menu';
+const homeOn = () => !!homeG && ($('menu').style.display !== 'none' || lobbyBg()) && state === 'menu';
 function placeOnTrack(obj, s, d, psi) { kartFrame({ s, d, psi, h: 0, vy: 0, v: 1 }); obj.position.copy(vP); const m = new THREE.Matrix4().makeBasis(vX, vN, vF.clone().negate()); obj.quaternion.setFromRotationMatrix(m); }
 function homeScene(on) {
   if (homeG) { scene.remove(homeG); homeG = null; homeBuddy = null; if (camera.view?.enabled) camera.clearViewOffset(); }
@@ -1142,7 +1148,7 @@ const HOME_WAVE = { up: 2.3, swing: 0.35 };
 
 // ---------- Chaos Club home backdrop: all three games in one scene (client/home-scene.js), from the games' own models ----------
 let party = null, homeFloor = null; // the rink floor texture is kept between visits
-const partyOn = () => !!party && $('home').style.display !== 'none' && state === 'menu';
+const partyOn = () => !!party && ($('home').style.display !== 'none' || lobbyBg()) && state === 'menu';
 function partyScene(on) {
   if (party) { scene.remove(party.group); party.dispose(); party = null; world.visible = true; if (camera.view?.enabled) camera.clearViewOffset(); }
   $('home').classList.toggle('live', !!on && propsReady());

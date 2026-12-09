@@ -406,6 +406,29 @@ body[data-theme=gk] h1,body[data-theme=bk] h1{font-family:Rubik,Barlow,sans-seri
 #menu.kpage .kset .krow .klbl{min-width:0}
 @media (max-width:1180px){.ktracks .seg{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:860px),(max-height:520px){#menu.kpage .kmain{grid-template-columns:1fr;padding-bottom:20px}#menu.kpage .kleft{display:contents}.ktracks{margin-top:14px;order:3;overflow-x:auto}.ktracks .seg{grid-template-columns:repeat(6,minmax(112px,1fr))}.ktrkinfo{order:2;margin-top:4px}#menu.kpage .kset{align-self:stretch;order:4;margin-top:13vh}#menu.kpage .kkeys{display:none}#menu.kpage .kchip{display:none}#menu.kpage .who b{display:none}#menu.kpage .who{padding:4px}#menu.kpage .who svg{display:none}#menu.kpage .knav{margin:0 0 0 auto}.kpvw .pv{max-height:90px}}
+
+/* ---- Play with Friends v1.42.8: the same look as the Bumpy and Gravity menus (navy panel, yellow picks, pill buttons), over the live scene ---- */
+#lobby.panel{background:rgba(24,31,56,.93);border:2px solid #ffffff1e;border-radius:22px;box-shadow:0 14px 34px #000a;padding:18px 18px 20px;width:min(430px,calc(100% - 32px));gap:10px;backdrop-filter:none;color:#fff}
+#lobby h1{font:900 italic clamp(28px,2.6vw,38px)/1.05 Rubik,sans-serif;color:#fff;-webkit-text-stroke:2px #1b2333;paint-order:stroke fill;text-shadow:0 4px 0 #1b2333,0 8px 14px #0008;transform:rotate(-3deg);transform-origin:left;margin:6px 0 4px}
+#lobby .kerb{display:none}
+#lobby .row{background:rgba(255,255,255,.05);border-radius:12px;padding:8px 10px}
+#lobby .lbl{font:700 15px Barlow,sans-serif;color:#fff}
+#lobby .lbl b{color:#ffc81e}
+#lobby input[type=text],#lobby .chatf input{background:#0f1630;border:2px solid #ffffff26;border-radius:12px;color:#fff}
+#lobby input[type=text]:focus{outline:none;border-color:#ffc81e}
+#lobby .seg button{background:#ffffff0d;border:2px solid #ffffff2c;border-radius:10px;font:700 15px Barlow,sans-serif;color:#fff}
+#lobby .seg button[aria-pressed=true]{background:linear-gradient(180deg,#ffd84a,#e8a800);color:#2a1a00;border-color:#ffc81e;box-shadow:inset 0 -3px 0 #a86f00}
+#lobby .btn{border-radius:999px;border:2px solid #ffffff38;background:rgba(255,255,255,.06);font:700 17px Barlow,sans-serif;min-height:48px;color:#fff}
+#lobby .btn.go{border:0;background:linear-gradient(180deg,#ffe04a,#ffbf00);color:#1a1200;font:800 clamp(19px,1.8vw,24px) Barlow,sans-serif;min-height:56px;box-shadow:inset 0 -5px 0 #c88a00,0 6px 0 #7a5200,0 12px 20px #0007}
+#lobby #lJoin{min-width:84px}
+#lobby .btn:hover{filter:brightness(1.07)}
+#lobby .btn:focus-visible,#lobby .seg button:focus-visible{outline:3px solid #ffb627;outline-offset:2px}
+#lobby #lRoomCode{color:#ffc81e;font:900 italic 46px/1 Rubik,sans-serif;letter-spacing:.1em;-webkit-text-stroke:2px #1b2333;paint-order:stroke fill;text-shadow:0 4px 0 #1b2333}
+#lobby #lColors button[aria-pressed=true]{border-color:#ffc81e;box-shadow:0 0 0 2px #1b2333 inset,0 0 14px #ffc81e88}
+#lobby input[type=range]{accent-color:#ffc81e}
+#lobby .note,#lobby #lMsg{color:#b9c3d6}
+#lobby #lMsg:empty{display:none}
+#lobby .pv{border-radius:12px}
 </style>
 </head>
 <body>
@@ -561,7 +584,7 @@ body[data-theme=gk] h1,body[data-theme=bk] h1{font-family:Rubik,Barlow,sans-seri
   <div class="kerb"></div>
   <div class="row"><label class="lbl" for="lName">Your name</label><input type="text" id="lName" maxlength="12" placeholder="Racer" autocomplete="off"></div>
   <div class="row"><span class="lbl">Kart colour</span><div id="lColors"></div></div>
-  <div class="row"><span class="lbl">Your rider</span><div class="seg" id="lChars"></div></div>
+  <div class="row" hidden><span class="lbl">Your rider</span><div class="seg" id="lChars"></div></div><!-- v1.42.7: riders are Blob Buddies in your kart colour -->
   <p id="lMsg" role="status"></p>
   <div id="lEntry">
     <button class="btn go" id="lCreate">Create room</button>

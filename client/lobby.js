@@ -11,7 +11,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
 };
 
-export function initLobby({ getTune, onOpen, onRace, getChar = () => 0, setChar = () => {}, onChat = () => {}, getBumpy = () => ({}) }) {
+export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = () => 0, setChar = () => {}, onChat = () => {}, getBumpy = () => ({}) }) {
   let lobbyTrack = -1; // the track whose preview is drawn
   const device = matchMedia('(pointer: coarse)').matches ? 'phone' : 'pc';
   let profile = { name: '', color: Math.random() * COLORS.length | 0 };
@@ -43,7 +43,7 @@ export function initLobby({ getTune, onOpen, onRace, getChar = () => 0, setChar 
   }
   // Back to the room after the results (or after losing the connection)
   function showRoom() {
-    online = null; onOpen();
+    online = null; onOpen(from);
     $('menu').style.display = 'none'; $('lobby').style.display = 'flex'; render();
   }
   function onClose() {
@@ -75,14 +75,15 @@ export function initLobby({ getTune, onOpen, onRace, getChar = () => 0, setChar 
   }
   function open(code = '', { game = null, back: to = null } = {}) {
     from = code ? 'home' : to || (game === 'bumpy' ? 'bump' : 'menu'); wantGame = game;
-    onOpen(); // stops a single-player race if a room link is opened during one
+    onOpen(from); // stops a single-player race if a room link is opened during one; `from` picks the scene behind the room panel
     isOpen = true; for (const id of ['menu', 'home', 'bump']) $(id).style.display = 'none'; $('lobby').style.display = 'flex'; // a room link skips the home page
     if (code) $('lCode').value = code;
     say(); render();
   }
   function back() {
     leaveRoom(); net?.close(); net = null; isOpen = false;
-    $('lobby').style.display = 'none'; $('menu').style.display = 'none'; $(from).style.display = 'flex';
+    $('lobby').style.display = 'none'; $('menu').style.display = 'none';
+    if (onBack) onBack(from); else $(from).style.display = 'flex';
   }
 
   function render() {

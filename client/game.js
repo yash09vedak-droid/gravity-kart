@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { COLORS, AIM_MAX, EMOTES, EMOTE_GAP } from '../shared/protocol.js';
 import { BALLOON_SPEED } from '../shared/balloons.js';
+import { createCaller, stepCaller } from '../shared/caller.js';
 import { POWERS, makePads, ZAP_ARM, ZAP_R } from '../shared/powers.js';
 import { createSumo } from './sumo.js';
 import { computeAwards } from '../shared/awards.js';
@@ -1813,7 +1814,7 @@ const sumoRacers = (n) => [...ROSTER.slice(0, Math.max(1, n - 1)).map((r) => ({ 
 const BUDDY_SIT = { leg: Math.PI / 2, arm: 1.1, armIn: 0.25, scale: 0.82, drop: -0.22 };
 // ---------- the Caller (v1.42.3): no start lights. A scared marshal Buddy stands on the track and drops his arms to start the race ----------
 // Then he runs for the nearest wall and vaults it. Looks only: it follows race.time, so solo and online start the same way. Karts pass through him for now.
-const CALL = { s: 35.5, up: 2.65, run: 1.7, delay: 0.5, jumpT: 0.72, hop: 1.0, out: 2.0, scale: 0.85 };
+const CALL = { up: 2.65, scale: 0.85, piv: 0.42 }; // the timing and physics live in shared/caller.js
 const CPROF = [[0.30, 0.0], [0.41, 0.06], [0.445, 0.2], [0.435, 0.36], [0.40, 0.52], [0.35, 0.67], [0.29, 0.79], [0.21, 0.89], [0.11, 0.95], [0, 0.97]]; // the Buddy's body radius by height
 const bodyR = (h) => { for (let i = 0; i < CPROF.length - 1; i++) { const [r0, z0] = CPROF[i], [r1, z1] = CPROF[i + 1]; if (h >= z0 && h <= z1 && z1 > z0) return r0 + (r1 - r0) * (h - z0) / (z1 - z0); } return 0.3; };
 const ease = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
@@ -1835,40 +1836,51 @@ function callerSpawn() {
     const m = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), new THREE.MeshBasicMaterial({ color: '#8fdcff', transparent: true, depthWrite: false }));
     m.scale.set(0.85, 1.4, 0.85); m.userData.own = true; m.visible = false; b.root.add(m); drops.push({ m, ph: i / 6, side: i % 2 ? 1 : -1 });
   }
-  const g = new THREE.Group(); g.add(b.root); scene.add(g);
-  caller = { g, b, drops, side: (race.seed & 1) ? 1 : -1, t0: performance.now() };
+  const piv = new THREE.Group(); piv.position.y = CALL.piv; b.root.position.y = -CALL.piv; piv.add(b.root); // he tumbles about his middle, not his feet
+  const g = new THREE.Group(); g.add(piv); scene.add(g);
+  caller = { g, piv, b, drops, sim: createCaller(race.seed >>> 0, tr.halfW || 4.2), acc: 0, t0: performance.now(), lastT: race.time };
 }
 function callerTick(dt) {
   if (!caller) return;
   const c = caller, b = c.b, live = (state === 'race' || state === 'online') && race && !finSeq;
   c.g.visible = live; if (!live) return;
-  const tt = race.time, hw = tr.halfW || 4.2, now = (performance.now() - c.t0) / 1000;
-  const run0 = CALL.delay, runDur = (hw - 0.2) / CALL.run, jump0 = run0 + runDur, land0 = jump0 + CALL.jumpT;
-  const rd = tt - run0; // seconds since he started to run
-  let d = 0, h = 0, psi = Math.PI; // standing: facing up the hill, at the pack
-  let up = 0, lean = 0, hop = 0, running = false, air = 0;
-  if (tt < 0) { up = ease((tt + 1.8) / 0.9); } // arms creep up while he gulps
-  else if (tt < run0) { up = 1 - ease(tt / 0.16); } // GO: the arms swing down
-  if (tt >= run0 && tt < jump0) { running = true; d = c.side * (hw - 0.2) * ((tt - run0) / runDur); psi = c.side * Math.PI / 2; lean = -0.28; }
-  else if (tt >= jump0 && tt < land0) { const u = (tt - jump0) / CALL.jumpT; d = c.side * ((hw - 0.2) + (CALL.out + 0.2) * u); h = CALL.hop * 4 * u * (1 - u); psi = c.side * Math.PI / 2; air = 1; lean = -0.15; }
-  else if (tt >= land0) { d = c.side * (hw + CALL.out); psi = -c.side * Math.PI / 2; const k = tt - land0; up = k > 0.35 ? 0.85 + Math.sin(now * 9) * 0.1 : 0; hop = k > 0.35 ? Math.abs(Math.sin(now * 7)) * 0.08 : 0; } // safe outside the wall: phew, hands up
-  placeAt(c.g, CALL.s, d, psi, h);
-  const shake = tt < run0 ? (0.045 + 0.02 * Math.max(0, up)) : 0;
+  const tt = race.time, now = (performance.now() - c.t0) / 1000, m = c.sim;
+  // physics at a fixed 120 Hz, following race.time (looks only: a hit never changes a kart)
+  if (tt < c.lastT - 0.5) { c.sim = createCaller(race.seed >>> 0, tr.halfW || 4.2); } // restarted race
+  c.acc += Math.max(0, Math.min(0.1, tt - c.lastT)); c.lastT = tt;
+  const step = 1 / 120;
+  while (c.acc >= step) {
+    c.acc -= step;
+    const hits = stepCaller(c.sim, tt - c.acc, step, race.karts);
+    for (const hh of hits) { const me = race.karts.find((k) => k.id === hh.id) === player; AU.thump(me ? 6 + hh.v : 2 + hh.v * 0.5); if (me) shake = Math.max(shake, 0.25); }
+  }
+  const S = c.sim, mode = S.mode;
+  let psi = Math.PI, h = S.h, up = 0, lean = 0, hop = 0, running = false, air = 0, rx = 0, rz = 0, flail = 0;
+  if (mode === 'stand') { up = tt < 0 ? ease((tt + 1.8) / 0.9) : 1 - ease(tt / 0.16); } // arms creep up while he gulps, then swing down at GO
+  else if (mode === 'run') { running = true; psi = S.side * Math.PI / 2; lean = -0.28; }
+  else if (mode === 'vault') { psi = S.side * Math.PI / 2; air = 1; lean = -0.15; }
+  else if (mode === 'safe') { psi = -Math.sign(S.d || S.side) * Math.PI / 2; up = 0.85 + Math.sin(now * 9) * 0.1; hop = Math.abs(Math.sin(now * 7)) * 0.08; } // safe outside the wall: phew, hands up
+  else if (mode === 'fly') { rx = -S.rot; rz = S.roll * 0.6; flail = 1; up = 0.7; } // spinning through the air, arms and legs everywhere
+  else if (mode === 'down' || mode === 'out') { rx = -Math.PI / 2; h = S.h - (CALL.piv - 0.2); flail = 0.25; } // flat on his back, legs twitching
+  placeAt(c.g, S.s, S.d, psi, h);
+  c.piv.rotation.set(rx, 0, rz);
+  const shake2 = mode === 'stand' ? (0.045 + 0.02 * Math.max(0, up)) : 0;
   b.body.position.y = b.rest.bodyY + hop + (running ? Math.abs(Math.sin(now * 20)) * 0.07 : 0);
-  b.body.rotation.z = Math.sin(now * 41) * shake + (running ? Math.sin(now * 10) * 0.06 : 0);
+  b.body.rotation.z = Math.sin(now * 41) * shake2 + (running ? Math.sin(now * 10) * 0.06 : 0);
   b.body.rotation.x = lean;
-  const ph = now * 20; // arms: up for the call, pumping when he runs, out for the vault
+  const ph = now * 20; // arms: up for the call, pumping when he runs, out for the vault, flailing when hit
   for (let i = 0; i < 2; i++) {
     const a = b.arms[i], r = b.rest.arms[i], sg = i ? 1 : -1;
     a.rotation.copy(r);
     a.rotation.z += sg * (up * CALL.up + (air ? (i ? 1.5 : 0.5) : 0));
     if (running) a.rotation.x += Math.sin(ph + i * Math.PI) * 0.8;
     if (air && !i) a.rotation.x += -1.2; // the free arm reaches ahead
-    if (tt < run0 && up > 0.1) a.rotation.x += Math.sin(now * 33 + i) * 0.1; // trembling hands
+    if (flail) a.rotation.x += Math.sin(now * 30 + i * 2) * 1.1 * flail;
+    if (mode === 'stand' && up > 0.1) a.rotation.x += Math.sin(now * 33 + i) * 0.1; // trembling hands
   }
-  b.legs.forEach((l, i) => { l.rotation.x = running ? Math.sin(ph + i * Math.PI) * 0.9 : air ? (i ? 1.0 : 1.5) : (tt < run0 ? Math.sin(now * 37 + i) * 0.08 : 0); }); // knees knocking, running, or tucked over the wall
-  b.eyes.forEach((e, i) => { e.position.copy(b.rest.eyes[i]); e.position.x += Math.sin(now * 29 + i) * 0.006; });
-  const sweating = tt < land0 + 1.2;
+  b.legs.forEach((l, i) => { l.rotation.x = running ? Math.sin(ph + i * Math.PI) * 0.9 : air ? (i ? 1.0 : 1.5) : flail ? Math.sin(now * 26 + i * 3) * 0.9 * flail : (mode === 'stand' ? Math.sin(now * 37 + i) * 0.08 : 0); });
+  b.eyes.forEach((e, i) => { e.position.copy(b.rest.eyes[i]); e.position.x += Math.sin(now * (mode === 'down' || mode === 'out' ? 8 : 29) + i * (mode === 'down' ? 3 : 1)) * (mode === 'down' ? 0.02 : 0.006); }); // dizzy eyes when down
+  const sweating = mode !== 'safe' || S.rest < 1.2;
   for (const q of c.drops) {
     q.ph = (q.ph + dt * 0.85) % 1; const hh = 0.93 - q.ph * 0.75, r = bodyR(hh) + 0.03, th = q.side * (0.75 + 0.12 * Math.sin(q.ph * 6 + q.side));
     q.m.visible = sweating; q.m.position.set(Math.sin(th) * r, b.rest.bodyY + hh, -Math.cos(th) * r);

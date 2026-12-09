@@ -5,7 +5,7 @@ export const COLORS = ['#2bb3c0', '#e8384f', '#ffb000', '#4a7bd8', '#8a5cf0', '#
 export const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O: too easy to misread
 export const DEVICE_RULES = ['mixed', 'phones', 'pc'];
 export const MODES = ['basic', 'balloon', 'oil', 'powers']; // balloon: aimed water balloons that knock the hit kart sideways; oil: drop slicks that take away grip
-export const GAMES = ['kart', 'bumpy']; // which game a room plays: Gravity Karts races or Bumpy Karts sumo
+export const GAMES = ['kart', 'bumpy', 'bridge']; // which game a room plays: Gravity Karts races, Bumpy Karts sumo or Bridge Basket Blast
 // Bumpy Karts room options (the same five as the solo menu); anything else falls back to the first value
 export const BUMPY_OPTS = { size: ['medium', 'small', 'large'], shrink: [true, false], rounds: [2, 1, 3], floor: ['normal', 'icy'], difficulty: ['normal', 'easy', 'hard'] };
 export const cleanBumpy = (o = {}, base = {}) => Object.fromEntries(Object.entries(BUMPY_OPTS).map(([k, ok]) => [k, ok.includes(o?.[k]) ? o[k] : ok.includes(base[k]) ? base[k] : ok[0]]));
@@ -14,6 +14,15 @@ export const packSumoIn = (tick, i) => [tick, Math.round((i.throttle || 0) * 100
 export function unpackSumoIn(a) {
   if (!Array.isArray(a) || !Number.isInteger(a[0]) || a[0] < 0 || !Number.isFinite(a[1]) || !Number.isFinite(a[2])) return null;
   return { tick: a[0], input: { throttle: unit(a[1], -1), steer: unit(a[2], -1), dash: a[3] === 1 } };
+}
+// Bridge Basket Blast room options (the same two as the solo menu) and the most players one match takes
+export const BRIDGE_MAX = 6;
+export const BRIDGE_OPTS = { length: ['short', 'long'], difficulty: ['normal', 'easy', 'hard'] };
+export const cleanBridge = (o = {}, base = {}) => Object.fromEntries(Object.entries(BRIDGE_OPTS).map(([k, ok]) => [k, ok.includes(o?.[k]) ? o[k] : ok.includes(base[k]) ? base[k] : ok[0]]));
+// Bridge input from a client: runner f (-1..1 forward), r (run), s (steer -1..1), j (jump presses so far); shooter y (yaw), p (pitch), u (pull)
+export function unpackBridgeIn(m) {
+  const num = (x, lo, hi, d) => (Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : d);
+  return { fwd: num(m.f, -1, 1, 0), run: m.r === 1, steer: num(m.s, -1, 1, 0), jc: Number.isInteger(m.j) && m.j >= 0 ? m.j : null, yaw: Number.isFinite(m.y) ? m.y : null, pitch: Number.isFinite(m.p) ? m.p : null, pull: m.u === 1 };
 }
 export const AIM_MAX = 0.6; // radians either side of straight ahead that a balloon can be aimed
 

@@ -437,7 +437,7 @@ body[data-theme=gk] h1,body[data-theme=bk] h1{font-family:Rubik,Barlow,sans-seri
 
 /* ---- Phones v1.43.0: landscape play, a compact race screen, one ☰ menu, emote fan, and the Customize controls editor.
    Everything below is scoped to body.touch (set on touch devices only): the PC screen is untouched. ---- */
-#bMore,#bSteer,#bEdit,#bFull,#emoTgl{display:none}
+#bMore,#bSteer,#bEdit,#bFull,#emoTgl,#bTiltRow{display:none}
 #rotate{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:24px;text-align:center;background:#141b38f2;color:#fff;font-family:Barlow,sans-serif}
 #rotate[hidden],#hedit[hidden]{display:none}
 #rotate b{font-size:64px;line-height:1;animation:rot 1.6s ease-in-out infinite}#rotate h2{margin:0;font:900 italic 28px Rubik,sans-serif}#rotate p{margin:0;color:#c9d3e6}
@@ -447,12 +447,14 @@ body.touch #tools{left:auto;right:max(8px,env(safe-area-inset-right));top:max(6p
 body.touch #tools .btn{display:none;min-height:40px;font-size:15px}
 body.touch #tools #bMore{display:block;width:44px;height:40px;padding:0;font-size:20px}
 body.touch #tools.open{gap:4px}
-body.touch #tools.open{max-height:calc(100vh - 12px);overflow-y:auto;gap:4px}body.touch #tools.open .btn{display:block;min-width:190px;min-height:32px;text-align:left;background:rgba(24,31,56,.95)}
+body.touch #tools.open{max-height:calc(100vh - 12px);overflow-y:auto;gap:4px}body.touch #tools.open #bTiltRow.show{display:flex;flex-direction:column;gap:2px;min-width:190px;padding:6px 10px;border-radius:10px;background:rgba(24,31,56,.95);color:#fff;font:600 13px Barlow,sans-serif}#bTiltRow label{display:flex;justify-content:space-between}#bTiltRow input{width:100%;margin:0;accent-color:#ffc81e}body.touch #tools.open .btn{display:block;min-width:190px;min-height:32px;text-align:left;background:rgba(24,31,56,.95)}
 body.touch #tools.open #bMore{min-width:0;text-align:center}
 body.touch #tools.open #bChat[hidden],body.touch #tools.open .btn[style*="display: none"]{display:none!important}
 body.touch #hpos{top:max(6px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));font-size:24px;padding:6px 12px 6px 10px}
 body.touch #hpos small{display:inline;margin:0 0 0 8px;font-size:13px}
-body.touch #hot,body.touch #mini,body.touch #mirror{display:none}
+body.touch #hot,body.touch #mini{display:none}
+body.touch #mirror{width:min(30vw,230px);top:max(6px,env(safe-area-inset-top))} /* the mirror is drawn only when switched on in Customize controls (drawMirror) */
+body.editing #mirror{display:block!important}
 body.touch #hot.hud-show{display:block}body.touch #mini.hud-show{display:block}
 body.touch #hspd{top:max(6px,env(safe-area-inset-top));right:calc(max(8px,env(safe-area-inset-right)) + 54px);padding:4px 10px}
 body.touch #hspd b{font-size:26px}
@@ -713,7 +715,7 @@ body.touch .kbd{display:none}
   </div>
 </div>
 
-<div id="tools"><button class="btn" id="bMore" type="button" aria-label="Menu">☰</button><button class="btn" id="bView">Camera</button><button class="btn" id="bRestart">Restart</button><button class="btn" id="bTune">Tuning</button><button class="btn" id="bPhys">Stats</button><button class="btn" id="bChat" hidden aria-label="Chat">💬</button><button class="btn" id="bMenu">Menu</button><button class="btn" id="bSteer" type="button">Steering: Buttons</button><button class="btn" id="bEdit" type="button">Customize controls</button><button class="btn" id="bFull" type="button">Fullscreen</button></div>
+<div id="tools"><button class="btn" id="bMore" type="button" aria-label="Menu">☰</button><button class="btn" id="bView">Camera</button><button class="btn" id="bRestart">Restart</button><button class="btn" id="bTune">Tuning</button><button class="btn" id="bPhys">Stats</button><button class="btn" id="bChat" hidden aria-label="Chat">💬</button><button class="btn" id="bMenu">Menu</button><button class="btn" id="bSteer" type="button">Steering: Buttons</button><button class="btn" id="bEdit" type="button">Customize controls</button><div id="bTiltRow"><label for="bTilt">Tilt sensitivity <b id="bTiltN"></b></label><input id="bTilt" type="range" min="20" max="50" step="5"></div><button class="btn" id="bFull" type="button">Fullscreen</button></div>
 
 <div id="tune" class="panel">
   <span class="lbl">Physics tuning (saved on this device; bots and gravity apply instantly)</span>

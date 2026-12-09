@@ -1311,7 +1311,8 @@ const ovScene = new THREE.Scene(), ovCam = new THREE.OrthographicCamera(-1, 1, 1
 }
 let mirrorN = 0, mirrorShown = false;
 function drawMirror() {
-  const on = !!race && (state === 'online' || state === 'race') && !lowQ() && !lookingBack();
+  const wanted = isTouch ? $('mirror').classList.contains('hud-show') : !lowQ(); // phones: only when switched on in Customize controls (then on any graphics setting)
+  const on = !!race && (state === 'online' || state === 'race') && wanted && !lookingBack();
   if (on !== mirrorShown) { mirrorShown = on; $('mirror').style.display = on ? 'block' : 'none'; }
   if (!on) return;
   const idx = race.karts.indexOf(player), mesh = meshes[idx];

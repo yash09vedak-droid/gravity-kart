@@ -58,7 +58,7 @@ export function startServer({ port = 8787, emptyRoomMs = 60000, heartbeatMs = 10
       const name = cleanName(m.name), color = Number.isInteger(m.color) && COLORS[m.color] ? m.color : 0;
       const char = cleanChar(m.char, color % 8);
       if (c.room) return c.room.setProfile(c, name, color, char);
-      Object.assign(c, { name, color, char, device: m.device === 'phone' ? 'phone' : 'pc', hello: true });
+      Object.assign(c, { name, color, char, device: m.device === 'phone' ? 'phone' : 'pc', page: m.page === 'bridge' ? 'bridge' : 'main', hello: true }); // page: which game page the player is on (Bridge rooms and kart rooms are separate)
       c.token = typeof m.token === 'string' && m.token.length <= 64 && m.token ? m.token : c.token || randomUUID();
       return c.send(msg(S2C.WELCOME, { you: c.id, token: c.token }));
     }
@@ -69,6 +69,7 @@ export function startServer({ port = 8787, emptyRoomMs = 60000, heartbeatMs = 10
     if (!c.hello) return 'Say hello first.';
     if (m.t === C2S.CREATE) {
       const room = new Room(newCode(), { now }); rooms.set(room.code, room);
+      if (c.page === 'bridge') room.settings.game = 'bridge'; // a room made from the Bridge page plays Bridge Basket Blast
       return enter(c, room);
     }
     if (m.t === C2S.JOIN) {

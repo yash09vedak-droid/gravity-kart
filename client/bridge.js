@@ -9,6 +9,7 @@ import { createBridge, stepBridge, platform, platformCount, muzzle } from '../sh
 import { ROSTER } from '../shared/rivals.js';
 import { COLORS } from '../shared/protocol.js';
 import { createBridgeAudio } from './bridge-audio.js';
+import { initBridgeLobby } from './bridge-lobby.js';
 
 const H = 1 / 120, $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -253,7 +254,7 @@ function stepSplashes(dt) {
 }
 
 // ---------- match state ----------
-let B = null, me = 0, view = null, players = [], acc = 0, last = 0, state = 'menu', msgT = 0, lastHud = 0;
+let online = null, B = null, me = 0, view = null, players = [], acc = 0, last = 0, state = 'menu', msgT = 0, lastHud = 0;
 const ballMeshes = new Map();
 let dots = [], pullHeld = false, camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camInit = false, shake = 0;
 const keys = new Set(), touch = { j: false }, stick = { on: false, id: null, x: 0, y: 0, cx: 0, cy: 0 };
@@ -267,8 +268,17 @@ function setupPlayers() {
 }
 
 function startMatch() {
-  S = readS(); setupPlayers(); me = 0;
+  S = readS(); setupPlayers(); me = 0; online = null;
   B = createBridge({ players, seed: (Math.random() * 1e9) | 0, options: { length: S.wbLen, difficulty: S.wbDiff } });
+  enterPlay();
+}
+// an online match: the server runs it, B is the mirror of its state (client/bridge-net.js)
+function startOnline(o) {
+  S = readS(); online = o; me = o.seat;
+  players = o.roster.map((r) => ({ name: r.name, char: r.char, color: COLORS[r.color] || COLORS[0], isBot: r.bot }));
+  B = o.B; enterPlay();
+}
+function enterPlay() {
   buildWorld(B.cfg); applyQuality(); buildRound();
   state = 'play'; acc = 0; last = performance.now(); camInit = false;
   $('menu').style.display = 'none'; if (camera.view?.enabled) camera.clearViewOffset(); $('res').style.display = 'none'; $('hHint').style.display = ''; $('hud').style.display = 'block'; $('quit').style.display = 'block';
@@ -299,7 +309,7 @@ function roundIntro() {
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // ---------- input ----------
-addEventListener('keydown', (e) => { if (state !== 'play') return; keys.add(e.code); if (e.code === 'Space') e.preventDefault(); if (e.code === 'Escape') toMenu(); });
+addEventListener('keydown', (e) => { if (state !== 'play') return; keys.add(e.code); if (e.code === 'Space') e.preventDefault(); if (e.code === 'Escape' && !online) toMenu(); }); // online: only the ✕ button leaves, so a stray Escape cannot drop you from a match
 addEventListener('keyup', (e) => keys.delete(e.code));
 // shooter aim: mouse movement (the pointer is captured on the first click), WASD / arrows, or a finger dragging on the screen
 const AIM_X = 0.0022, AIM_Y = 0.0018;
@@ -504,9 +514,12 @@ function showResults() {
     const tr = document.createElement('tr'), cells = [`${i + 1}`, p.id === me ? 'You' : players[p.id].name, `${p.run?.pts ?? 0}${p.run?.finished ? ' ✔' : ''}`, p.hits, p.kos, p.score];
     cells.forEach((c, j) => { const td = document.createElement('td'); td.textContent = c; if (j >= 2) td.className = 'n'; if (j === 1) td.style.color = players[p.id].color; tr.append(td); }); return tr;
   }));
+  $('rAgain').textContent = online ? 'BACK TO ROOM' : 'PLAY AGAIN';
   $('res').style.display = 'block'; $('hHint').style.display = $('hReload').style.display = 'none'; $('touch').style.display = 'none'; $('quit').style.display = 'none';
 }
-function toMenu() {
+function toMenu(leave = true) {
+  if (leave && online) { lobby.leave(); }
+  online = null;
   if (document.pointerLockElement) document.exitPointerLock();
   if (view) { scene.remove(view.runner.group); view.cannons.forEach((c) => scene.remove(c.group)); view = null; }
   for (const m of ballMeshes.values()) scene.remove(m); ballMeshes.clear(); dots.forEach((d) => (d.visible = false)); pullHeld = false; audio.stretch(false);
@@ -514,7 +527,7 @@ function toMenu() {
   state = 'menu'; $('hud').style.display = 'none'; $('res').style.display = 'none'; $('quit').style.display = 'none'; $('touch').style.display = 'none'; $('menu').style.display = 'flex';
   audio.music(true);
 }
-$('rAgain').onclick = () => { audio.unlock(); startMatch(); };
+$('rAgain').onclick = () => { audio.unlock(); if (online) { toMenu(false); lobby.showRoom(); } else startMatch(); };
 $('rMenu').onclick = () => { audio.unlock(); toMenu(); };
 $('quit').onclick = () => toMenu();
 
@@ -530,6 +543,7 @@ function menu() {
   seg('mBots', [1, 2, 3, 4, 5], 'wbBots'); seg('mDiff', ['easy', 'normal', 'hard'], 'wbDiff', ['Easy', 'Normal', 'Hard']);
   seg('mLen', ['short', 'long'], 'wbLen', ['Short 60 m', 'Long 100 m']); seg('mQual', ['low', 'high'], 'quality', ['Low (phones)', 'High']);
   $('mPlay').onclick = () => { audio.unlock(); startMatch(); };
+  $('mFriends').onclick = () => { audio.unlock(); audio.sfx('click'); lobby.open(); };
   document.addEventListener('pointerdown', () => { audio.unlock(); if (state === 'menu') audio.music(true); }, { once: true });
 }
 
@@ -552,6 +566,13 @@ function menuCamera(t, dt) {
   }
 }
 
+// ---------- Play with Friends ----------
+const lobby = initBridgeLobby({
+  getHat: () => (+readS().wbHat || 0) % 8, unlock: () => audio.unlock(),
+  onStart: (o) => startOnline(o), onOpen: () => {},
+  onLost: () => { toMenu(false); lobby.open(); $('bMsg').textContent = 'Lost the connection to the server.'; $('bMsg').className = 'bad'; },
+});
+
 // ---------- main loop ----------
 function frame(now) {
   requestAnimationFrame(frame);
@@ -560,7 +581,11 @@ function frame(now) {
   if (state === 'play' && B) {
     acc += dt;
     if (!iRun() && myAim.set) { const k = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0); nudgeAim((k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft')) * 1.2 * dt, (k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown')) * 0.8 * dt); }
-    while (acc >= H) {
+    if (online) { // the server runs the match: show its state a little behind, and tell it what I am doing
+      online.step(dt, onEvents); if (state !== 'play') return;
+      const myC = B.cannons.find((c) => c.id === me); if (myC && myAim.set) { myC.yaw = myAim.yaw; myC.pitch = myAim.pitch; } // my own aim is shown at once, not after the round trip
+      online.sendInput(myInput());
+    } else while (acc >= H) {
       const inputs = new Map(), inp = myInput(); if (inp) inputs.set(me, inp);
       onEvents(stepBridge(B, H, inputs)); acc -= H; if (state !== 'play') break;
     }
@@ -578,4 +603,5 @@ initFullscreen();
   buildWorld(createBridge({ players: [{}, {}], seed: 1 }).cfg); refreshMenuBuddy();
   globalThis.__bbbInfo = () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles });
   $('load').style.display = 'none'; last = performance.now(); requestAnimationFrame(frame);
+  lobby.autoJoin();
 })();

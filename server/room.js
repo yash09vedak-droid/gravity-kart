@@ -1,8 +1,9 @@
 import { TUNE_DEFAULT } from '../shared/core.js';
 import { TRACK_COUNT } from '../shared/tracks.js';
-import { MAX_PLAYERS, COLORS, DEVICE_RULES, MODES, GAMES, cleanBumpy, S2C, msg, deviceAllowed, clockNow, cleanChat, CHAT_GAP_MS, CHAT_BURST, CHAT_BURST_MS, CHAT_KEEP } from '../shared/protocol.js';
+import { MAX_PLAYERS, BRIDGE_MAX, COLORS, DEVICE_RULES, MODES, GAMES, cleanBumpy, cleanBridge, S2C, msg, deviceAllowed, clockNow, cleanChat, CHAT_GAP_MS, CHAT_BURST, CHAT_BURST_MS, CHAT_KEEP } from '../shared/protocol.js';
 import { RaceRun } from './race.js';
 import { SumoRun } from './sumo.js';
+import { BridgeRun } from './bridge.js';
 import { leaguePoints } from '../shared/awards.js';
 
 const TUNE_RANGE = { slope: [0.6, 2.2], grip: [0.5, 1.6], drag: [0.3, 2], brake: [0.4, 2], skill: [0.6, 1.1] };
@@ -18,18 +19,20 @@ export class Room {
     this.race = null; // RaceRun while a race is on
     this.league = new Map(); // night league: lowercase name -> { name, points, wins, races }; lives as long as the room
     this.players = []; // join order: the first one is the host
-    this.settings = { game: 'kart', bumpy: cleanBumpy(), bots: 5, deviceRule: 'mixed', mode: 'basic', boosts: 0, oils: 3, narrow: false, lanes: false, ghost: false, length: 1, track: 0, tune: { ...TUNE_DEFAULT } };
+    this.settings = { game: 'kart', bumpy: cleanBumpy(), bridge: cleanBridge(), bots: 5, deviceRule: 'mixed', mode: 'basic', boosts: 0, oils: 3, narrow: false, lanes: false, ghost: false, length: 1, track: 0, tune: { ...TUNE_DEFAULT } };
   }
   get host() { return this.players[0] || null; }
-  get botCount() { return Math.min(this.settings.bots, MAX_PLAYERS - this.players.length); }
+  get cap() { return this.settings.game === 'bridge' ? BRIDGE_MAX : MAX_PLAYERS; } // Bridge Basket Blast seats 6, the kart games 8
+  get botCount() { return Math.max(0, Math.min(this.settings.bots, this.cap - this.players.length)); }
 
   freeColor(wanted) {
     const taken = new Set(this.players.map((p) => p.color));
     return taken.has(wanted) ? COLORS.findIndex((_, i) => !taken.has(i)) : wanted;
   }
   add(client) {
-    if (this.race) return this.race.game === 'bumpy' ? 'That room is mid-match. Try again in a minute.' : 'That room is mid-race. Try again in a minute.';
-    if (this.players.length >= MAX_PLAYERS) return 'That room is full (8 racers).';
+    if (this.race) return this.race.game === 'kart' ? 'That room is mid-race. Try again in a minute.' : 'That room is mid-match. Try again in a minute.';
+    if (this.players.length >= this.cap) return this.settings.game === 'bridge' ? 'That room is full (6 players for Bridge Basket Blast).' : 'That room is full (8 racers).';
+    if ((this.settings.game === 'bridge') !== (client.page === 'bridge')) return this.settings.game === 'bridge' ? 'That room is playing Bridge Basket Blast. Open the Bridge game page to join it.' : 'That room is for the kart games. On the Bridge game page, make a new room.';
     const rule = this.settings.deviceRule;
     if (!deviceAllowed(rule, client.device)) return `That room is ${RULE_NAME[rule]}.`;
     client.color = this.freeColor(client.color);
@@ -62,7 +65,12 @@ export class Room {
   setSettings(client, m) {
     if (client !== this.host) return 'Only the host can change settings.';
     if (this.race) return 'Wait for the race to finish.';
-    if (GAMES.includes(m.game)) this.settings.game = m.game;
+    if (GAMES.includes(m.game)) {
+      if ((m.game === 'bridge') !== (client.page === 'bridge')) return 'That game is played from its own page.';
+      if (m.game === 'bridge' && this.players.length > BRIDGE_MAX) return `Bridge Basket Blast takes up to ${BRIDGE_MAX} players: ${this.players.length} are in this room.`;
+      this.settings.game = m.game;
+    }
+    if (m.bridge && typeof m.bridge === 'object') this.settings.bridge = cleanBridge(m.bridge, this.settings.bridge);
     if (m.bumpy && typeof m.bumpy === 'object') this.settings.bumpy = cleanBumpy(m.bumpy, this.settings.bumpy);
     if (DEVICE_RULES.includes(m.deviceRule)) {
       const out = this.players.find((p) => !deviceAllowed(m.deviceRule, p.device));
@@ -93,6 +101,11 @@ export class Room {
     if (waiting.length) return `Waiting for: ${waiting.map((p) => p.name).join(', ')}`;
     this.setTune(m.tune); // the host's sliders as they are right now
     this.broadcast();
+    if (this.settings.game === 'bridge') {
+      this.race = new BridgeRun({ players: [...this.players], bots: this.botCount, options: this.settings.bridge, now: this.now, onDone: () => this.raceOver() });
+      this.race.begin();
+      return null;
+    }
     if (this.settings.game === 'bumpy') {
       this.race = new SumoRun({ players: [...this.players], bots: this.botCount, options: this.settings.bumpy, now: this.now, onDone: () => this.raceOver() });
       this.race.begin();

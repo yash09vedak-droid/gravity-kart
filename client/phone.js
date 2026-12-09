@@ -29,7 +29,11 @@ export function initPhone(o) {
   const tools = $('tools');
   $('bMore').addEventListener('click', () => { tools.classList.toggle('open'); syncSteer(); });
   tools.addEventListener('click', (e) => { const b = e.target.closest('.btn'); if (b && b.id !== 'bMore') tools.classList.remove('open'); });
-  const syncSteer = () => { $('bSteer').textContent = 'Steering: ' + (o.steerMode() === 'tilt' ? 'Tilt' : 'Buttons'); };
+  // tilt sensitivity right in the sheet: it drives the same slider as Settings (right = twitchier = a smaller angle for a full turn)
+  const tr = $('tiltRange'), bt = $('bTilt'), btN = $('bTiltN'), flip = (v) => +tr.min + +tr.max - v;
+  const showTilt = () => { bt.value = flip(+tr.value); btN.textContent = Math.round(((+bt.value - +bt.min) / (+bt.max - +bt.min)) * 100) + '%'; };
+  bt.addEventListener('input', () => { tr.value = flip(+bt.value); tr.dispatchEvent(new Event('input')); showTilt(); });
+  const syncSteer = () => { const t = o.steerMode() === 'tilt'; $('bSteer').textContent = 'Steering: ' + (t ? 'Tilt' : 'Buttons'); $('bTiltRow').classList.toggle('show', t); if (t) showTilt(); };
   $('bSteer').addEventListener('click', async () => { await o.onSteer(); syncSteer(); });
   $('bEdit').addEventListener('click', () => openEditor());
   if (canFull()) $('bFull').addEventListener('click', () => toggleFull()); else $('bFull').remove(); // iPhones have no web fullscreen

@@ -21,6 +21,7 @@ export const ITEMS = {
   board: { label: 'Standings', kind: 'panel', modes: ['near', 'full'] },
   phys: { label: 'Air drag and slipstream', kind: 'panel' },
   mini: { label: 'Map', kind: 'panel', off: true },
+  mirror: { label: 'Rear-view mirror', kind: 'panel', off: true }, // off: hidden on phones unless switched on (it draws the track a second time)
   mom: { label: 'Momentum bar', kind: 'panel' },
 };
 export const SHAPES = { circle: '50%', rounded: '24%', square: '8px' };

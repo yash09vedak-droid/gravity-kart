@@ -112,6 +112,16 @@ a.back{color:#9cc6ff;font-weight:700;text-decoration:none}
 
 /* v1.43.1 fullscreen button */
 #fsBtn{position:fixed;z-index:60;right:max(8px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));width:36px;height:36px;padding:0;border-radius:10px;border:1px solid rgba(255,255,255,.3);background:rgba(18,24,42,.6);color:#fff;font:700 18px/1 system-ui,sans-serif;cursor:pointer;opacity:.7;display:grid;place-items:center}#fsBtn:hover,#fsBtn:focus-visible{opacity:1;background:rgba(18,24,42,.9)}#fsTip{position:fixed;z-index:61;left:50%;bottom:56px;transform:translateX(-50%);max-width:min(420px,90vw);padding:10px 14px;border-radius:12px;background:#12182af2;border:1px solid #ffffff40;color:#fff;font:600 14px Barlow,system-ui,sans-serif;text-align:center}#fsTip[hidden]{display:none}
+
+/* v1.43.2 Play with Friends (online) */
+.kfr{background:linear-gradient(180deg,#58b5ff,#2a86e0);color:#06182e;font-size:clamp(16px,1.4vw,21px);min-height:50px;margin-top:2px}
+#blobby{gap:8px}#bJoin,#bRoom{display:flex;flex-direction:column;gap:8px}
+#bMsg{min-height:1.2em;font:700 14px Barlow,sans-serif}#bMsg.bad{color:#ff9aa6}#bMsg.good{color:#8be6a6}
+#bCode{text-transform:uppercase;letter-spacing:.25em;font:800 22px Bungee,sans-serif;width:5.2em;text-align:center}
+.bcode{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.07);border-radius:12px;padding:6px 10px}.bcode span{font:700 13px Barlow,sans-serif;color:#9fb0d0}.bcode b{font:400 30px Bungee,sans-serif;letter-spacing:.18em;color:var(--y);flex:1}
+#bPlayers{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}#bPlayers li{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.05);border-radius:10px;padding:7px 10px;font:700 16px Barlow,sans-serif}
+#bPlayers li i{width:14px;height:14px;border-radius:50%;background:var(--c);flex:none}#bPlayers li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#bPlayers li em{font-style:normal;font-size:13px;color:#9fb0d0}#bPlayers li em.ok{color:#8be6a6}
+#bHint{margin:0;font:600 13px Barlow,sans-serif;color:#b8c4dc}#bStart:disabled{filter:grayscale(.7) brightness(.8);cursor:default}.seg button:disabled{opacity:.6;cursor:default}
 </style>
 </head>
 <body>
@@ -132,7 +142,7 @@ a.back{color:#9cc6ff;font-weight:700;text-decoration:none}
       <div class="khats"><h3>Pick your hat</h3><div id="mRider" class="riders"></div></div>
       <div class="kkeys"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10a5 5 0 0 1 4.8 6.4l-1.2 4A2.5 2.5 0 0 1 16.3 18L14 15h-4l-2.3 3a2.5 2.5 0 0 1-4.3-.6l-1.2-4A5 5 0 0 1 7 7zm1 3v2H6v2h2v2h2v-2h2v-2h-2v-2zm8 .5a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zm-2 3a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z"/></svg><span><kbd>W</kbd> Run</span><span><kbd>A / D</kbd> Dodge</span><span><kbd>Space</kbd> Jump</span><span>Shooters: hold click, let go to fire</span></div>
     </section>
-    <aside class="kset" aria-label="Match setup">
+    <aside class="kset" id="mSetup" aria-label="Match setup">
       <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17h8v2H3zm0-6h4v2H3zm0-6h8v2H3zm10 0h8v2h-8zm4 6h4v2h-4zm-6 6h10v2H11zM13 3v4h-2V3zm-4 6v4H7V9zm6 6v4h-2v-4z"/></svg>Match Setup</h2>
       <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.4 0-8 2.2-8 5v3h16v-3c0-2.8-3.6-5-8-5z"/></svg><label class="klbl" for="mName">Your name</label><input id="mName" type="text" maxlength="12" placeholder="rookie"></div>
       <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg><span class="klbl">Bots</span><div id="mBots" class="seg"></div></div>
@@ -140,10 +150,31 @@ a.back{color:#9cc6ff;font-weight:700;text-decoration:none}
       <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11h14.2l-3.6-3.6L15 6l6 6-6 6-1.4-1.4 3.6-3.6H3z"/></svg><span class="klbl">Bridge</span><div id="mLen" class="seg"></div></div>
       <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-6v2h3v2H7v-2h3v-2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg><span class="klbl">Graphics</span><div id="mQual" class="seg"></div></div>
       <button id="mPlay" class="kgo" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>Play</button>
+      <button id="mFriends" class="kgo kfr" type="button">Play with Friends</button>
       <details class="kmore"><summary>How to play</summary>
         <p><b>Runner:</b> W run, Shift walk, S back, A/D dodge, Space jump, <b>double-tap Space to dive</b> (phone: stick + JUMP, double-tap JUMP). No warning rings: watch the balloons.</p>
         <p><b>Slingshot:</b> always full power. Aim <b>left/right and up/down</b> with the mouse (or WASD), <b>hold left click</b> to draw the band, let go to fire. Aim higher for close targets (lob), lower for far ones (phone: drag to aim, hold PULL). Hit = 1 point, knock-off = 3. Everyone runs once; most points wins.</p>
       </details>
+    </aside>
+    <aside class="kset" id="blobby" aria-label="Play with Friends" style="display:none">
+      <h2>Play with Friends</h2>
+      <div id="bMsg" class="bad" role="status"></div>
+      <div id="bJoin">
+        <button id="bCreate" class="kgo" type="button">Create a room</button>
+        <div class="krow"><span class="klbl">Room code</span><input id="bCode" type="text" maxlength="4" placeholder="ABCD" autocapitalize="characters" autocomplete="off" spellcheck="false"><button id="bGo" class="btn" type="button">Join</button></div>
+        <button id="bBack" class="btn" type="button">&larr; Back to solo</button>
+      </div>
+      <div id="bRoom" style="display:none">
+        <div class="bcode"><span>ROOM</span><b id="bCodeShow"></b><button id="bShare" class="btn" type="button">Invite</button></div>
+        <ul id="bPlayers"></ul>
+        <div class="krow" id="bBotsRow"><span class="klbl">Bots</span><div id="bBots" class="seg"></div></div>
+        <div class="krow"><span class="klbl">Bridge</span><div id="bLen" class="seg"></div></div>
+        <div class="krow"><span class="klbl">Bot skill</span><div id="bDiff" class="seg"></div></div>
+        <p id="bHint"></p>
+        <button id="bStart" class="kgo" type="button">Start</button>
+        <button id="bReady" class="kgo" type="button">I'm ready</button>
+        <button id="bLeave" class="btn" type="button">Leave room</button>
+      </div>
     </aside>
   </div>
 </div>

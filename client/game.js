@@ -1813,7 +1813,7 @@ const sumoRacers = (n) => [...ROSTER.slice(0, Math.max(1, n - 1)).map((r) => ({ 
 const BUDDY_SIT = { leg: Math.PI / 2, arm: 1.1, armIn: 0.25, scale: 0.82, drop: -0.22 };
 // ---------- the Caller (v1.42.3): no start lights. A scared marshal Buddy stands on the track and drops his arms to start the race ----------
 // Then he runs for the nearest wall and vaults it. Looks only: it follows race.time, so solo and online start the same way. Karts pass through him for now.
-const CALL = { s: 38, up: 2.65, run: 5.2, delay: 0.25, jumpT: 0.72, hop: 1.6, out: 2.0, scale: 1.6 };
+const CALL = { s: 35.5, up: 2.65, run: 1.7, delay: 0.5, jumpT: 0.72, hop: 1.0, out: 2.0, scale: 0.85 };
 const CPROF = [[0.30, 0.0], [0.41, 0.06], [0.445, 0.2], [0.435, 0.36], [0.40, 0.52], [0.35, 0.67], [0.29, 0.79], [0.21, 0.89], [0.11, 0.95], [0, 0.97]]; // the Buddy's body radius by height
 const bodyR = (h) => { for (let i = 0; i < CPROF.length - 1; i++) { const [r0, z0] = CPROF[i], [r1, z1] = CPROF[i + 1]; if (h >= z0 && h <= z1 && z1 > z0) return r0 + (r1 - r0) * (h - z0) / (z1 - z0); } return 0.3; };
 const ease = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };

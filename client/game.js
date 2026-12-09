@@ -8,7 +8,7 @@ import { COLORS, AIM_MAX, EMOTES, EMOTE_GAP } from '../shared/protocol.js';
 import { BALLOON_SPEED } from '../shared/balloons.js';
 import { createCaller, stepCaller } from '../shared/caller.js';
 import { POWERS, makePads, ZAP_ARM, ZAP_R } from '../shared/powers.js';
-import { createSumo } from './sumo.js';
+import { createSumo, floorTex } from './sumo.js';
 import { computeAwards } from '../shared/awards.js';
 import { TRACKS } from '../shared/tracks.js';
 import { initLobby } from './lobby.js';
@@ -1128,22 +1128,22 @@ function homeTick(t) {
 const HOME_WAVE = { up: 2.3, swing: 0.35 };
 
 // ---------- Chaos Club home backdrop: all three games in one scene (client/home-scene.js), from the games' own models ----------
-let party = null;
+let party = null, homeFloor = null; // the rink floor texture is kept between visits
 const partyOn = () => !!party && $('home').style.display !== 'none' && state === 'menu';
 function partyScene(on) {
   if (party) { scene.remove(party.group); party.dispose(); party = null; world.visible = true; if (camera.view?.enabled) camera.clearViewOffset(); }
   $('home').classList.toggle('live', !!on && propsReady());
   if (!on || !propsReady()) return; // without the bridge props the home screen keeps its picture
-  party = createHomeScene({ low: !shiny(), seated: seatedBuddy, bumper: (c) => buildBumperModel(c, !shiny()),
+  homeFloor ||= floorTex(false);
+  party = createHomeScene({ low: !shiny(), seated: seatedBuddy, bumper: (c) => buildBumperModel(c, !shiny()), look: { road: roadTex, kerb: kerbTex, wall: wallTex, roadTile: ROAD_TILE, floor: homeFloor },
     kart: (c) => { if (!modelsReady()) return null; const k = new THREE.Group(); k.add(...buildKartModel(0, c, !shiny()).parts); return k; } });
   scene.add(party.group); world.visible = false; // the jungle track is hidden while the home scene is up
 }
 function partyTick(dt, t) {
-  const V = HOME_VIEW, sway = Math.sin(t * 0.2) * 1.2;
+  const W = innerWidth, H = innerHeight, narrow = W < 900, V = narrow ? { ...HOME_VIEW, ...HOME_VIEW.phone } : HOME_VIEW, sway = Math.sin(t * 0.2) * 1.2; // phones: further back and higher, so all three games fit the narrow screen
   camera.position.set(V.cam[0] + sway, V.cam[1], V.cam[2]); camera.up.set(0, 1, 0); camera.lookAt(V.look[0], V.look[1], V.look[2]);
   if (camera.fov !== V.fov) { camera.fov = V.fov; camera.updateProjectionMatrix(); }
-  const W = innerWidth, H = innerHeight, narrow = W < 900;
-  camera.setViewOffset(W, H, narrow ? 0 : -(V.at[0] - 0.5) * W, (0.5 - (narrow ? 0.45 : V.at[1])) * H, W, H);
+  camera.setViewOffset(W, H, narrow ? 0 : -(V.at[0] - 0.5) * W, (0.5 - (narrow ? V.y : V.at[1])) * H, W, H);
   sun.position.set(70, 95, 45); sun.target.position.set(0, 0, -5);
   party.update(dt, t);
 }

@@ -4,22 +4,23 @@ import { SUMO, createArena, stepArena } from '../shared/arena.js';
 import * as AR from './arena-art.js';
 
 const H = 1 / 120;
+export function floorTex(icy) { // the painted arena floor (also used by the home screen's little rink)
+  const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'), m = 512;
+  g.fillStyle = icy ? '#8fdcff' : '#e6edff'; g.fillRect(0, 0, 1024, 1024);
+  if (icy) { g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 3; for (let i = 0; i < 140; i++) { const x = Math.random() * 1024, y = Math.random() * 1024, a = Math.random() * 6.28, l = 20 + Math.random() * 60; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); } } // frost scratches: you can see it's ice
+  for (let r = 480; r > 0; r -= 60) { g.strokeStyle = r % 120 ? 'rgba(40,120,255,.35)' : 'rgba(255,70,120,.5)'; g.lineWidth = 6; g.beginPath(); g.arc(m, m, r, 0, 7); g.stroke(); }
+  g.fillStyle = '#f5c400'; g.beginPath(); g.arc(m, m, 70, 0, 7); g.fill();
+  g.fillStyle = '#16191c'; g.font = '700 46px Bungee, Barlow, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('BUMP!', m, m + 2);
+  g.fillStyle = 'rgba(22,25,28,.55)'; g.font = '700 54px Bungee, Barlow, sans-serif'; g.fillText('CHAOS CLUB', m, m - 260); g.save(); g.translate(m, m + 260); g.rotate(Math.PI); g.fillText('BUMPY KARTS', 0, 0); g.restore();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+
 // ctx: { scene, camera, $, toast, input(), racers(n) -> [{ name, color, char, me }], riderFor(char, color) -> Object3D|null, sfx(name, ...args) (client/sfx.js), showWorld(on), quality() -> 'lite'|'low'|'medium'|'high', look(on) (indoor light and fog), onExit() }
 export function createSumo(ctx) {
   const { scene, camera, $ } = ctx;
   let demo = false, demoT = 0, lastOpts = {}, net = null, A = null, R0 = SUMO.R0, me = -1, acc = 0, group = null, cars = [], info = [], zoneR = -1, stadium = null, zoneMesh = null, lineMesh = null, camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camInit = false, shake = 0, bannerT = 0, said = { shrink: false }, lastHud = 0;
 
   // ---------- the arena ----------
-  function floorTex(icy) {
-    const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'), m = 512;
-    g.fillStyle = icy ? '#8fdcff' : '#e6edff'; g.fillRect(0, 0, 1024, 1024);
-    if (icy) { g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 3; for (let i = 0; i < 140; i++) { const x = Math.random() * 1024, y = Math.random() * 1024, a = Math.random() * 6.28, l = 20 + Math.random() * 60; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); } } // frost scratches: you can see it's ice
-    for (let r = 480; r > 0; r -= 60) { g.strokeStyle = r % 120 ? 'rgba(40,120,255,.35)' : 'rgba(255,70,120,.5)'; g.lineWidth = 6; g.beginPath(); g.arc(m, m, r, 0, 7); g.stroke(); }
-    g.fillStyle = '#f5c400'; g.beginPath(); g.arc(m, m, 70, 0, 7); g.fill();
-    g.fillStyle = '#16191c'; g.font = '700 46px Bungee, Barlow, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('BUMP!', m, m + 2);
-    g.fillStyle = 'rgba(22,25,28,.55)'; g.font = '700 54px Bungee, Barlow, sans-serif'; g.fillText('CHAOS CLUB', m, m - 260); g.save(); g.translate(m, m + 260); g.rotate(Math.PI); g.fillText('BUMPY KARTS', 0, 0); g.restore();
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
-  }
   function buildArena() {
     const g = new THREE.Group();
     const base = new THREE.Mesh(new THREE.CylinderGeometry(R0 + 0.5, R0 - 1, 2.4, 72), new THREE.MeshLambertMaterial({ color: '#4a525a' })); base.position.y = -1.2; base.receiveShadow = true; g.add(base);

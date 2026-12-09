@@ -1,17 +1,19 @@
 // The Chaos Club home screen backdrop: one small scene with all three games in it, built only from the games' own models.
-// Bridge Basket Blast's pool and girder bridge (a Buddy jogging across while two slingshot Buddies lob water balloons), a Gravity Kart
-// parked at the near end with its Buddy waving, and two Bumpy Karts bumper cars bumping into each other on the walkway.
+// Bridge Basket Blast's pool and girder bridge in the middle (a Buddy jogging across while two slingshot Buddies lob water balloons),
+// Gravity Karts racing down a stretch of their concrete road on the right, and Bumpy Karts bumper cars on a little rink on the left.
 // Nothing here is drawn only for the menu: when the games' models get better, this scene gets better with them.
 import * as THREE from 'three';
 import { makeBuddy, makeSling, makeProp, instanceProp, propsReady } from './bridge-models.js';
 import { createRig, stepRig, kick } from './buddy-physics.js';
 
 const PH = 11, WY = 1.0, DECK = 6, P0 = -15, P1 = 45; // same pool and bridge sizes as Bridge Basket Blast (shared/bridge.js)
-export const HOME_VIEW = { cam: [-3, 8.5, 24], look: [7, 2.2, -2], at: [0.64, 0.48], fov: 52 }; // camera, and where on screen the scene centre sits (fraction of width, height)
+const GK = { x: 21.5, hw: 4.2, z0: 20, len: 95, rise: 6, seat: [0, 0.28, 0.15] }; // the Gravity road on the right: centre x, half-width (as in the game), near end z, length, drop
+const RK = { x: -20, z: -17, r: 5 }; // the Bumpy rink on the left
+export const HOME_VIEW = { cam: [0, 15, 33], look: [0, 1, -13], at: [0.6, 0.5], fov: 52, phone: { cam: [0, 24, 44], look: [1, 0, -10], fov: 85, y: 0.46 } }; // head-on: the rink left, the bridge in the middle, the Gravity road right // camera, and where on screen the scene centre sits (fraction of width, height)
 
 function canvasTex(w, h, draw, rep) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...rep); } return t; }
 
-export function createHomeScene({ low, kart, bumper, seated }) {
+export function createHomeScene({ low, kart, bumper, seated, look = {} }) { // look: the games' own textures { road, kerb, wall, roadTile, floor }
   const g = new THREE.Group(), sh = !low, owned = [];
   const mx = (x, y, z, ry = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(1, 1, 1));
   const lam = (c) => { const m = new THREE.MeshLambertMaterial({ color: c }); owned.push(m); return m; };
@@ -41,12 +43,12 @@ export function createHomeScene({ low, kart, bumper, seated }) {
     for (const x0 of [20, 10, 0, -10]) edges.push(mx(x0, 0, -P1, Math.PI / 2));
     g.add(instanceProp('PoolEdge', edges, low));
     rings = instanceProp('LifeRing', [[-5, 4], [6, -8], [-7, -20], [4, -27], [8, 8]].map(([x, z]) => mx(x, 0.05, z)), low); g.add(rings);
-    g.add(instanceProp('BannerTower', [mx(-21, WY, -4, -Math.PI / 2), mx(21, WY, -22, Math.PI / 2)], low));
-    g.add(instanceProp('Tower', [mx(-17, WY, 8, 0.6), mx(17, WY, -32, -2.4)], low));
-    g.add(instanceProp('Tent', [mx(-25, WY, -14, 0.4), mx(25, WY, 2, 1.2), mx(-24, WY, -38, 2)], low));
-    g.add(instanceProp('Flag', [mx(-2.6, DECK, -31), mx(2.6, DECK, -31), mx(-17.5, WY, 12), mx(17.5, WY, -8)], low));
+    g.add(instanceProp('BannerTower', [mx(-21, WY, -26, -Math.PI / 2)], low));
+    g.add(instanceProp('Tower', [mx(-15, WY, -42, 0.6), mx(14.2, WY, -38, -2.4)], low));
+    g.add(instanceProp('Tent', [mx(-24, WY, -38, 2), mx(36, WY, 14, 1.2)], low));
+    g.add(instanceProp('Flag', [mx(-2.6, DECK, -31), mx(2.6, DECK, -31), mx(-17.5, WY, 12), mx(15.2, WY, -8)], low));
     const trees = [], pines = [];
-    for (let i = 0; i < 60; i++) { const side = i % 2 ? 1 : -1, x = side * (27 + ((i * 53) % 40)), z = 40 - ((i * 89) % 110); (i % 3 ? trees : pines).push(mx(x, WY, z, i)); }
+    for (let i = 0; i < 60; i++) { const side = i % 2 ? 1 : -1, z = 40 - ((i * 89) % 110); let x = side * (27 + ((i * 53) % 40)); if (side > 0 && x < GK.x + GK.hw + 6 && z > GK.z0 - GK.len - 4) x += 12; if (side < 0 && x > RK.x - RK.r - 5 && Math.abs(z - RK.z) < RK.r + 5) x -= 14; (i % 3 ? trees : pines).push(mx(x, WY, z, i)); } // keep the road and the rink clear
     for (let i = 0; i < 18; i++) (i % 3 ? trees : pines).push(mx(-45 + ((i * 41) % 90), WY, -P1 - 20 - ((i * 11) % 20), i));
     g.add(instanceProp('Tree', trees, low)); g.add(instanceProp('Pine', pines, low));
   }
@@ -94,19 +96,49 @@ export function createHomeScene({ low, kart, bumper, seated }) {
     splashes.push({ m, t: 0 }); if (hit) kick(runner.rig, 'hit', Math.random() < 0.5 ? -1 : 1);
   }
 
-  // ---- Gravity Karts: the kart parked at the near end, its Buddy waving beside it ----
-  const gk = kart?.('#ffb21a'); if (gk) { gk.position.set(12.9, WY, 3.6); gk.rotation.y = -0.95; g.add(gk); }
-  const waver = person(3, '#ffc21a', 0.9); waver.group.position.set(15.0, WY, 5.4); waver.group.rotation.y = 2.4; g.add(waver.group); // facing the camera
+  // ---- Gravity Karts: four karts racing down a stretch of their own road (concrete, yellow-black kerbs, green GRAVITY KART boards) ----
+  const road = new THREE.Group(); road.position.set(GK.x, WY + 0.05, GK.z0); road.rotation.x = Math.atan(GK.rise / GK.len); g.add(road); // built flat, tilted downhill toward the camera
+  const quad = (x0, x1, y0, y1, z0, z1, map, vRep, uRep = 1, side = THREE.FrontSide) => { // a flat or upright quad on the road, UVs in metres
+    const geo = new THREE.BufferGeometry(), up = x0 === x1;
+    const P = up ? [x0, y0, z0, x0, y0, z1, x0, y1, z0, x0, y1, z1] : [x0, y0, z0, x1, y0, z0, x0, y0, z1, x1, y0, z1];
+    const U = up ? [0, 0, uRep, 0, 0, 1, uRep, 1] : [0, 0, uRep, 0, 0, vRep, uRep, vRep];
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); geo.setIndex(up ? [0, 2, 1, 1, 2, 3] : [0, 1, 2, 1, 3, 2]); geo.computeVertexNormals(); owned.push(geo); // flat ones face up
+    const mat = new THREE.MeshLambertMaterial(map ? { map, side } : { color: '#9a958c', side }); owned.push(mat);
+    const m = new THREE.Mesh(geo, mat); m.receiveShadow = sh; road.add(m); return m;
+  };
+  const L = GK.len, hw = GK.hw;
+  quad(-hw, hw, 0, 0, 0, -L, look.road, L / (look.roadTile || 18));
+  quad(-hw, -hw + 0.6, 0.015, 0.015, 0, -L, look.kerb, L / 1.2); quad(hw - 0.6, hw, 0.015, 0.015, 0, -L, look.kerb, L / 1.2);
+  for (const sd of [-1, 1]) quad(sd * (hw + 0.05), sd * (hw + 0.05), -1.5, 0.9, 0, -L, look.wall, 1, -L / 10, THREE.DoubleSide); // the GRAVITY KART boards read the right way from the camera
+  { // the bank of earth under the road, so it doesn't float
+    const W = hw + 1.2, B = hw + 6, dropF = -(L * GK.rise / L) - 1.5, geo = new THREE.BufferGeometry();
+    const P = [-W, -0.03, 0, W, -0.03, 0, B, -1.2, 0, -B, -1.2, 0, -W, -0.03, -L, W, -0.03, -L, B, dropF, -L, -B, dropF, -L];
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setIndex([0, 4, 1, 1, 4, 5, 1, 5, 2, 2, 5, 6, 3, 7, 0, 0, 7, 4, 4, 7, 5, 5, 7, 6]); geo.computeVertexNormals(); owned.push(geo);
+    const bank = new THREE.Mesh(geo, grass); bank.receiveShadow = sh; road.add(bank);
+  }
+  const racers = ['#ff6a1a', '#2ecc71', '#3b82f6', '#e84393'].map((col, i) => {
+    const k = new THREE.Group(), body = kart?.(col); if (body) k.add(body);
+    const r = seated?.(col); if (r) { r.position.set(...GK.seat); k.add(r); }
+    k.traverse((o) => { if (o.isMesh) o.castShadow = sh; }); road.add(k);
+    return { k, z: -L * (0.15 + i * 0.22), d: (i % 2 ? 1 : -1) * 1.6, dT: 0, v: 11, ph: i * 1.7, laneT: 1 + i };
+  });
+  // a Buddy by the road at the bottom, waving the karts through
+  const waver = person(3, '#ffc21a', 0.9); waver.group.position.set(GK.x - hw - 2.2, WY, GK.z0 - 6); waver.group.rotation.y = 1.9; g.add(waver.group);
   let waveT = 0;
 
-  // ---- Bumpy Karts: two bumper cars bumping into each other on the walkway ----
-  const cars = [['#ff3b3b', -1.5], ['#2f8cff', -12.5]].map(([col, x], i) => { // they drive along the right walkway (along z)
-    const bm = bumper?.(col); const c = new THREE.Group(); c.position.set(13.5, WY, x); g.add(c);
+  // ---- Bumpy Karts: a little rink with the game's own floor and gold edge, three bumper cars bumping about ----
+  const rink = new THREE.Group(); rink.position.set(RK.x, WY, RK.z); g.add(rink);
+  { const base = new THREE.Mesh(new THREE.CylinderGeometry(RK.r + 0.35, RK.r - 0.2, 0.7, 48), lam('#4a525a')); base.position.y = 0.35; owned.push(base.geometry); rink.add(base);
+    const fm = new THREE.MeshStandardMaterial(look.floor ? { map: look.floor, roughness: 0.25, metalness: 0.05 } : { color: '#e6edff' }); owned.push(fm);
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(RK.r, 48).rotateX(-Math.PI / 2), fm); floor.position.y = 0.71; owned.push(floor.geometry); rink.add(floor);
+    const edge = new THREE.Mesh(new THREE.RingGeometry(RK.r, RK.r + 0.35, 48).rotateX(-Math.PI / 2), lam('#ffb81c')); edge.position.y = 0.715; owned.push(edge.geometry); rink.add(edge);
+    for (const m of [base, floor, edge]) { m.receiveShadow = sh; m.castShadow = sh; } }
+  const cars = ['#ff3b3b', '#2f8cff', '#ffd23a'].map((col) => {
+    const bm = bumper?.(col); const c = new THREE.Group(); c.position.y = 0.72; rink.add(c);
     if (bm) { c.add(bm.group); const r = seated?.(col); if (r) { r.position.copy(bm.seat ? bm.seat.position : new THREE.Vector3(0, 0.9, 0.3)); bm.group.add(r); } }
     c.traverse((o) => { if (o.isMesh) o.castShadow = sh; });
-    return { c, x0: x, dir: i ? -1 : 1, cap: bm?.cap };
+    return { c, cap: bm?.cap };
   });
-  let bumped = false;
 
   function update(dt, t) {
     waterTex.offset.x += dt * 0.012; waterTex.offset.y += dt * 0.02;
@@ -131,16 +163,30 @@ export function createHomeScene({ low, kart, bumper, seated }) {
     // the waving Buddy
     anim(waver, dt, { speed: 0, air: false, vy: 0, steer: 0, falling: false });
     waveT += dt; const arm = waver.m.arms[1]; arm.rotation.z += 2.3 + Math.sin(waveT * 7) * 0.35;
-    // bumper cars: a 4 s loop: drive at each other, BUMP, bounce back with a wobble, wait
-    const ph = t % 4, meet = -7, ease = (x) => x * x * (3 - 2 * x);
-    for (const c of cars) {
-      let x = c.x0, wob = 0;
-      if (ph < 1.1) x = c.x0 + (meet - c.dir * 1.3 - c.x0) * ph * ph / 1.21; // speeding up toward the middle
-      else if (ph < 2.4) { const k = ease((ph - 1.1) / 1.3); x = meet - c.dir * 1.3 + (c.x0 - (meet - c.dir * 1.3)) * k; wob = 1 - k; } // bounced back
-      c.c.position.z = x; c.c.rotation.y = (c.dir > 0 ? Math.PI : 0) + Math.sin(t * 9) * 0.15 * wob;
-      c.c.rotation.z = Math.sin(t * 14) * 0.07 * wob; c.c.position.y = WY + Math.abs(Math.sin(t * 12)) * 0.1 * wob;
-      if (c.cap) c.cap.scale.setScalar(1 + wob * 1.4);
+    // gravity karts: rolling down at slightly different speeds so they swap places, changing lanes now and then; back to the top at the end
+    for (const r of racers) {
+      r.v = 10.5 + Math.sin(t * 0.37 + r.ph) * 1.6; r.z += r.v * dt;
+      if ((r.laneT -= dt) <= 0) { r.dT = (Math.random() * 2 - 1) * (hw - 1.3); r.laneT = 1.5 + Math.random() * 2; }
+      const dd = (r.dT - r.d) * Math.min(1, dt * 1.6); r.d += dd;
+      if (r.z > 6) { r.z = -L - 2; r.d = r.dT = (Math.random() * 2 - 1) * 2; } // past the camera: back to the top of the hill (small and far away)
+      r.k.position.set(r.d, 0.02 + Math.abs(Math.sin(t * 17 + r.ph)) * 0.015, r.z); r.k.rotation.set(0, Math.PI - (dd / Math.max(dt, 1e-3)) * 0.06, 0);
+      r.k.scale.setScalar(Math.min(1, (r.z + L + 2) / 6)); // grows in at the top instead of popping in
     }
+    // bumper cars: two meet head-on across the rink every 4 s (a new direction each time), bump, bounce back; the third circles the edge
+    const ph = t % 4, cyc = Math.floor(t / 4), ang = cyc * 1.1, ease = (x) => x * x * (3 - 2 * x), ex = Math.sin(ang), ez = Math.cos(ang), R = RK.r - 1.4;
+    cars.forEach((c, i) => {
+      let x, z, yaw, wob = 0;
+      if (i < 2) {
+        const sg = i ? -1 : 1; let u;
+        if (ph < 1.1) u = 1 - (ph * ph / 1.21) * (1 - 0.32); // speeding in from the edge
+        else if (ph < 2.4) { const k = ease((ph - 1.1) / 1.3); u = 0.32 + (1 - 0.32) * k; wob = 1 - k; } // bounced back
+        else u = 1;
+        x = sg * ex * R * u; z = sg * ez * R * u; yaw = Math.atan2(sg * ex, sg * ez) + (ph >= 1.1 && ph < 2.4 ? 0 : 0);
+      } else { const a = t * 0.7; x = Math.sin(a) * R; z = Math.cos(a) * R; yaw = a + Math.PI / 2; }
+      c.c.position.set(x, 0.72 + Math.abs(Math.sin(t * 12)) * 0.08 * wob, z);
+      c.c.rotation.set(0, yaw + Math.sin(t * 9) * 0.15 * wob, Math.sin(t * 14) * 0.07 * wob);
+      if (c.cap) c.cap.scale.setScalar(1 + wob * 1.4);
+    });
   }
   function dispose() { for (const o of owned) o.dispose?.(); for (const s of splashes) s.m.material.dispose(); } // model geometry is shared with the games (cached), so only what this file made is freed
   return { group: g, update, dispose };

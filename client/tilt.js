@@ -25,9 +25,11 @@ export function wheelAngle(up, screenAngle = 0) {
 }
 // From a wheel angle (already relative to neutral) to steering in -1..1. Proportional: half the angle is about half the steering.
 // Up to TILT_RANGE it fills 0..STEER_TOP; turning further, up to TILT_RANGE * (1 + TILT_OVER), reaches 1 (a forced drift).
-export function steerCurve(rel) {
-  const a = Math.abs(rel); if (a < TILT_DEAD) return 0;
-  const x = (a - TILT_DEAD) / (TILT_RANGE - TILT_DEAD);
+// cfg (v1.43.0, the phone settings): { range, dead } in radians; the defaults are the tuned values above.
+export function steerCurve(rel, cfg = null) {
+  const R = cfg?.range ?? TILT_RANGE, D = cfg?.dead ?? TILT_DEAD;
+  const a = Math.abs(rel); if (a < D) return 0;
+  const x = (a - D) / (R - D);
   const s = x <= 1 ? STEER_TOP * Math.pow(x, 1.1) : STEER_TOP + (1 - STEER_TOP) * Math.min(1, (x - 1) / TILT_OVER);
   return Math.sign(rel) * s;
 }
@@ -44,7 +46,7 @@ export const tipAngle = (up, axis) => Math.asin(Math.max(-1, Math.min(1, -(up[0]
 const REGRIP = 70 * RAD, REGRIP_MS = 400; // tipped this far for this long is not steering (full lock is ~54 deg): the phone was re-gripped
 const TRIM_MAX = 30 * RAD;                // "Set straight" accepts a crooked grip up to this much
 export function createTilt() {
-  const T = { on: false, steer: 0, theta: 0, neutral: 0, axis: null, up: [0, 1, 0], flat: false, lastAt: 0, supported: null, error: '', farSince: 0 };
+  const T = { cfg: { range: TILT_RANGE, dead: TILT_DEAD, smooth: TILT_SMOOTH, invert: false }, on: false, steer: 0, theta: 0, neutral: 0, axis: null, up: [0, 1, 0], flat: false, lastAt: 0, supported: null, error: '', farSince: 0 };
   const screenAngle = () => (globalThis.screen?.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : globalThis.orientation || 90);
   const setNeutral = () => { T.axis = axisFor(T.up, screenAngle()); const t = tipAngle(T.up, T.axis); T.neutral = Math.max(-TRIM_MAX, Math.min(TRIM_MAX, t)); T.theta = t; };
   const onEvent = (e) => {
@@ -53,14 +55,21 @@ export function createTilt() {
     T.up = upFromBetaGamma(e.beta, e.gamma);
     if (!T.axis) setNeutral();
     T.theta = tipAngle(T.up, T.axis);
-    const rel = T.theta - T.neutral;
+    const rel = (T.theta - T.neutral) * (T.cfg.invert ? -1 : 1);
     if (Math.abs(rel) > REGRIP) { // far past full lock: the player changed grip (portrait to landscape, or flipped it)
       if (!T.farSince) T.farSince = T.lastAt;
       else if (T.lastAt - T.farSince > REGRIP_MS) { setNeutral(); T.farSince = 0; }
       T.steer *= 0.5; return;
     }
     T.farSince = 0;
-    T.steer += (steerCurve(rel) - T.steer) * TILT_SMOOTH;
+    T.steer += (steerCurve(rel, T.cfg) - T.steer) * T.cfg.smooth;
+  };
+  // the phone settings: sensitivity (degrees of tilt for full lock), dead zone (degrees), smoothing (0..1 of each reading kept), invert
+  T.configure = ({ rangeDeg, deadDeg, smooth, invert } = {}) => {
+    if (rangeDeg) T.cfg.range = Math.max(15, Math.min(50, rangeDeg)) * RAD; // past 50 deg the over-steer would reach the re-grip angle
+    if (deadDeg != null) T.cfg.dead = Math.max(0, Math.min(10, deadDeg)) * RAD;
+    if (smooth) T.cfg.smooth = Math.max(0.15, Math.min(1, smooth));
+    if (invert != null) T.cfg.invert = !!invert;
   };
   T.tilt = () => T.theta - T.neutral; // the wheel angle now, in radians, relative to straight
   T.calibrate = () => { setNeutral(); T.steer = 0; };

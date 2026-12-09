@@ -1,4 +1,5 @@
-// Procedural music, made live with Web Audio (no audio files). Music plays on the menus only:
+// Menu music, made live with Web Audio. Music plays on the menus only. A section can instead play a recorded track
+// (v1.42.9: the home page plays the Chaos Club Anthem MP3); if the file can't load, the procedural tune plays instead:
 // once a race or a match starts, the game's own sounds take over (see client/sfx.js).
 //   home: the Chaos Club home page: "Chaos Club anthem", a desi party groove (synth dhol, claps, bouncy bass)
 //         with a call-and-response hook: one voice calls, a giggly voice answers back, like friends teasing
@@ -86,8 +87,26 @@ export function pickSection(g) {
   return 'home';
 }
 
-export function createMusic(ctx, out, noise) {
+export function createMusic(ctx, out, noise, { tracks = {} } = {}) {
   const C = ctx;
+  // ---- recorded tracks (tracks: { section: url }): streamed from an <audio> element, looped, with its own fade
+  const trackG = C.createGain(); trackG.gain.value = 0; trackG.connect(out);
+  let audio = null, trackOn = false, trackFailed = false, pauseT = null, direct = false;
+  const hasTrack = (name) => !!tracks[name] && !trackFailed;
+  const trackVol = (t, tau = 0.4) => { const g = trackOn ? volume * volume * 0.55 : 0; trackG.gain.setTargetAtTime(g, t, tau); if (direct && audio) audio.volume = Math.min(1, g); };
+  function playTrack(name, now) {
+    if (!audio) {
+      audio = new Audio(); audio.loop = true; audio.preload = 'auto'; audio.src = tracks[name];
+      audio.addEventListener('error', () => { trackFailed = true; const was = trackOn; trackOn = false; if (was) { const n = sec; sec = 'off'; this_.want(n); } }); // no file: the procedural tune takes over
+      try { C.createMediaElementSource(audio).connect(trackG); } catch (e) { direct = true; } // no Web Audio route: set the element's own volume instead
+    }
+    clearTimeout(pauseT); trackOn = true; if (volume > 0) audio.play().catch(() => {}); trackVol(now, 0.6);
+  }
+  function stopTrack(now) {
+    if (!trackOn) return; trackOn = false; trackVol(now, 0.25);
+    clearTimeout(pauseT); pauseT = setTimeout(() => { if (!trackOn) audio?.pause(); }, 1500); // paused after the fade; the song resumes where it left off
+  }
+  let this_ = null;
   // ---- the mix: everything -> lowpass -> compressor -> volume -> out
   const vol = C.createGain(); vol.gain.value = 0; vol.connect(out);
   const comp = C.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.15; comp.connect(vol);
@@ -247,16 +266,20 @@ export function createMusic(ctx, out, noise) {
 
   function schedule(now, ahead = 0.3) { // 0.3 s ahead rides out a slow frame on a phone
     if (sec === 'off' && !pending) return;
+    if (trackOn) return; // a recorded track is playing this section
     if (nextT < now - 0.1) { const skip = Math.ceil((now - nextT) / SD); step += skip; nextT += skip * SD; } // a hidden tab fell behind: keep the beat, skip the gap
     while (nextT < now + ahead) { play(step, nextT); step++; nextT += SD; }
   }
 
-  return {
+  this_ = {
     get section() { return pending || sec; },
     // Ask for a section. Repeating the same ask every frame is fine.
     want(name) {
       if (name === (pending || sec)) return;
-      const now = clock(), next = SECTIONS[name], cur = SECTIONS[sec];
+      const now = clock();
+      if (hasTrack(name)) { hush(now); vol.gain.setTargetAtTime(0, now, 0.15); sec = name; pending = null; playTrack(name, now); return; } // the recorded track instead of the tune
+      if (trackOn) { stopTrack(now); sec = 'off'; } // leaving the track: the tune for the next section starts fresh
+      const next = SECTIONS[name], cur = SECTIONS[sec];
       if (!next) { hush(now); sec = 'off'; pending = null; setVol(now, 0.25); return; } // into a race or a match: fade the music out
       if (!cur || next.theme !== cur.theme) { // from silence, or to the other tune: a short fade and a fresh start
         const wasOff = !cur; hush(now); T = THEMES[next.theme]; SD = 60 / T.bpm / 4; dl.delayTime.setValueAtTime(SD * 3, now);
@@ -265,10 +288,11 @@ export function createMusic(ctx, out, noise) {
       }
       pending = name; // same tune, different part: change at the next bar
     },
-    setVolume(v) { volume = Math.max(0, Math.min(1, v)); setVol(clock()); },
+    setVolume(v) { volume = Math.max(0, Math.min(1, v)); if (trackOn) { trackVol(clock(), 0.1); if (volume === 0) audio?.pause(); else audio?.play().catch(() => {}); } else setVol(clock()); }, // muted or a hidden tab: the track pauses
     pump() { if (timer) schedule(C.currentTime); }, // called from the game loop too, in case timers run late
     start() { if (!timer) timer = setInterval(() => schedule(C.currentTime), 30); },
     stop() { clearInterval(timer); timer = null; },
     _at(t) { fake = t; schedule(t); } // offline rendering for checks: pretend the clock reads t
   };
+  return this_;
 }

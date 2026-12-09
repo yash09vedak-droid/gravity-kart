@@ -755,8 +755,8 @@ const AU = {
       this.tex = C.createGain(); this.tex.gain.value = 1; this.roll.g.disconnect(); this.roll.g.connect(this.tex); this.tex.connect(this.master);
       this.lfo = C.createOscillator(); this.lfo.type = 'triangle'; this.lfo.frequency.value = 8; this.lfoG = C.createGain(); this.lfoG.gain.value = 0;
       this.lfo.connect(this.lfoG); this.lfoG.connect(this.tex.gain); this.lfo.start();
-      this.buf = buf; this.lastS = null;
-      this.music = createMusic(C, C.destination, buf); this.music.start(); this.fx = createSfx(C, this.master, buf); this.levels();
+      this.buf = buf; this.lastS = null; // the home page plays the Chaos Club Anthem (tracks.home)
+      this.music = createMusic(C, C.destination, buf, { tracks: { home: `${import.meta.env.BASE_URL || '/'}music/chaos-club-anthem.mp3` } }); this.music.start(); this.fx = createSfx(C, this.master, buf); this.levels();
     } catch (e) { this.ctx = null; }
   },
   toggle() { this.muted = !this.muted; this.levels(); },

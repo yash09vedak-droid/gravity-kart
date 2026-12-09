@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { wrapAngle, HALF_W, FINISH_PAD, FALL_TIME, OFF_TIME, TUNE_DEFAULT, LANE_W, LAND_W, RAMP_L, RAMP_H, RAMP_AT, finishS, laneStarts, trackFor, sample, worldPos, createRace, stepRace, standings, dragForce, draftTarget, DRAFT, TUCK_CUT } from '../shared/core.js';
 import { createMusic, pickSection } from './music.js';
+import { initFullscreen } from './fullscreen.js';
 import { createSfx } from './sfx.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -15,6 +16,7 @@ import { initLobby } from './lobby.js';
 import { loadModels, modelsReady, buildKartModel, buildBumperModel, CHAR_NAMES } from './models.js';
 import { ROSTER, watchRace, preRaceTalk, line as rivalLine, tally, liveGrudge, remember, cleanMemory, emptyMemory, aggroFor } from '../shared/rivals.js';
 import { createTilt } from './tilt.js';
+import { initPhone } from './phone.js';
 import { padLink, PAD_URL } from './padlink.js';
 import { unpackPad, PAD_STALE_MS } from '../shared/protocol.js';
 import qrcode from 'qrcode-generator';
@@ -28,7 +30,7 @@ import { drawPreview, trackFacts } from './preview.js';
 try { await Promise.race([Promise.all([document.fonts.load('400 56px Bungee'), document.fonts.load('700 36px Barlow')]), new Promise((r) => setTimeout(r, 2500))]); } catch (e) {}
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-const DEF = { track: 0, road: 'normal', ghost: 'off', length: '1', view: 'chase', quality: isTouch ? 'low' : 'high', scene: 'jungle', fps: '30', assist: isTouch ? 'on' : 'off', tilt: 'off', char: '0', rivals: 'on', bSize: 'medium', bShrink: 'on', bRounds: '2', bFloor: 'normal', bDiff: 'normal', bBots: 5, music: 60, sfx: 100, others: 'ahead', tune: { ...TUNE_DEFAULT } };
+const DEF = { track: 0, road: 'normal', ghost: 'off', length: '1', view: 'chase', quality: isTouch ? 'low' : 'high', scene: 'jungle', fps: '30', assist: isTouch ? 'on' : 'off', tilt: 'off', tiltRange: 40, tiltDead: 2, tiltSm: 'normal', tiltInv: 'off', char: '0', rivals: 'on', bSize: 'medium', bShrink: 'on', bRounds: '2', bFloor: 'normal', bDiff: 'normal', bBots: 5, music: 60, sfx: 100, others: 'ahead', tune: { ...TUNE_DEFAULT } };
 let S = DEF;
 try { const j = JSON.parse(localStorage.getItem('gk-settings') || 'null'); if (j) S = { ...DEF, ...j, tune: { ...TUNE_DEFAULT, ...(j.tune || {}) } }; } catch (e) {}
 const save = () => { try { localStorage.setItem('gk-settings', JSON.stringify(S)); } catch (e) {} };
@@ -624,7 +626,7 @@ function showRace(mode) {
   $('res').style.display = 'none'; $('menu').style.display = 'none'; $('tune').style.display = 'none';
   $('hud').style.display = 'block'; $('tools').style.display = 'flex';
   $('touch').style.display = isTouch ? 'block' : 'none';
-  AU.init(); callerSpawn();
+  AU.init(); callerSpawn(); phone.applyLayout('gravity');
 }
 // see-through copy of a kart's materials, for ghost mode
 function ghostLook(g) {
@@ -809,7 +811,7 @@ function syncSeg() {
   $('botR').value = S.tune.bots; $('botN').textContent = S.tune.bots;
 }
 document.querySelectorAll('.seg[data-k]').forEach((seg) => seg.addEventListener('click', (e) => {
-  const b = e.target.closest('button'); if (!b) return; S[seg.dataset.k] = seg.dataset.k === 'track' ? +b.dataset.v : b.dataset.v; save(); if (['track', 'road', 'length'].includes(seg.dataset.k)) { setTrack(S.track); trackText(); } syncSeg(); if (seg.dataset.k === 'quality') applyQuality(); if (seg.dataset.k === 'scene') { buildWorld(); applyScene(); } if (seg.dataset.k === 'tilt') applyTilt();
+  const b = e.target.closest('button'); if (!b) return; S[seg.dataset.k] = seg.dataset.k === 'track' ? +b.dataset.v : b.dataset.v; save(); if (['track', 'road', 'length'].includes(seg.dataset.k)) { setTrack(S.track); trackText(); } syncSeg(); if (seg.dataset.k === 'quality') applyQuality(); if (seg.dataset.k === 'scene') { buildWorld(); applyScene(); } if (seg.dataset.k === 'tilt') applyTilt(); if (seg.dataset.k === 'tiltSm' || seg.dataset.k === 'tiltInv') configTilt();
 }));
 // ---- tilt steering and the phone controller panel ----
 function syncTilt() { $('touch').classList.toggle('tilt', tilt.on && S.tilt === 'on'); }
@@ -823,6 +825,13 @@ async function applyTilt() { // runs straight from a tap: iPhones only ask for p
   syncTilt();
 }
 if (isTouch) { $('tiltRow').style.display = ''; if (S.tilt === 'on') addEventListener('pointerdown', () => applyTilt(), { once: true }); }
+// v1.43.0: the tilt settings (sensitivity, dead zone, smoothing, invert) and the phone screen (landscape, ☰, emote fan, Customize controls)
+function configTilt() { tilt.configure({ rangeDeg: +S.tiltRange || 40, deadDeg: +S.tiltDead, smooth: { fast: 1, normal: 0.8, steady: 0.4 }[S.tiltSm] || 0.8, invert: S.tiltInv === 'on' }); $('tiltRangeN').textContent = S.tiltRange; $('tiltDeadN').textContent = S.tiltDead; }
+for (const k of ['tiltRange', 'tiltDead']) { $(k).value = S[k]; $(k).addEventListener('input', () => { S[k] = +$(k).value; save(); configTilt(); }); }
+configTilt();
+initFullscreen();
+const phone = initPhone({ isTouch, $, getState: () => state, steerMode: () => (S.tilt === 'on' && tilt.on ? 'tilt' : 'buttons'),
+  onSteer: async () => { S.tilt = S.tilt === 'on' ? 'off' : 'on'; save(); syncSeg(); await applyTilt(); } });
 $('tLv').addEventListener('pointerdown', (e) => { e.preventDefault(); tilt.calibrate(); });
 let padWas = '';
 function drawPadQr(code) {
@@ -1802,7 +1811,8 @@ function frame(now) {
     else if (!online.results && finSeq && finSeq.done && !spec && !specOff) startSpec(); // nothing else to see while the others finish: watch them
     updSpec();
   } else if (race && state === 'race') {
-    readInput(); acc += dt * slowMo(); const h = 1 / 120;
+    if (!phone.paused()) { readInput(); acc += dt * slowMo(); } else acc = 0; // phones: the race waits behind the rotate screen and the editor
+    const h = 1 / 120;
     inputs.clear(); inputs.set(player.id, input);
     while (acc >= h) { stepRace(race, tr, S.tune, h, inputs); acc -= h; if (rv) rivalEvents(rv.W.step(race, player, tr.halfW, h)); }
     drawRace(dt, t); if (rv) rivalTick(); else botTease();
@@ -1811,7 +1821,7 @@ function frame(now) {
   } else if (state === 'replay') replayFrame(dt, t);
   else if (state === 'sumo' || sumo.demoing()) { sumo.frame(dt); AU.update(null); } // a match, or the bots' match behind the Bumpy Karts menu
   else AU.update(null);
-  AU.score(); updCamera(dt, t); updSky(dt); SC.update(camera.position, dt, race && player ? Math.abs(player.v) : 0, !!race && (state === 'race' || state === 'online')); updEmotes(dt); updSays(dt); callerTick(dt);
+  phone.tick(); AU.score(); updCamera(dt, t); updSky(dt); SC.update(camera.position, dt, race && player ? Math.abs(player.v) : 0, !!race && (state === 'race' || state === 'online')); updEmotes(dt); updSays(dt); callerTick(dt);
   renderer.render(scene, camera);
   if (state !== 'replay' && state !== 'sumo' && !sumo.demoing()) drawMirror();
 }
@@ -1928,7 +1938,7 @@ const touchLabels = { tT: 'Tuck', tB: 'Brake' };
 function sumoScreen() {
   AU.init(); stopSpec(); setupPowers(false); clearSays(); homeScene(false); partyScene(false); callerReset();
   for (const m of meshes) dropKart(m); meshes = []; race = null; player = null; online = null; if (finishPlane) finishPlane.visible = false;
-  state = 'sumo'; for (const id of ['menu', 'home', 'bump', 'lobby']) $(id).style.display = 'none'; $('hud').style.display = 'none'; $('tools').style.display = 'none'; $('res').style.display = 'none'; $('mirror').style.visibility = 'hidden';
+  state = 'sumo'; phone.applyLayout('bumpy'); for (const id of ['menu', 'home', 'bump', 'lobby']) $(id).style.display = 'none'; $('hud').style.display = 'none'; $('tools').style.display = 'none'; $('res').style.display = 'none'; $('mirror').style.visibility = 'hidden';
   if (isTouch) { $('touch').style.display = 'block'; $('tT').textContent = 'Drive'; $('tB').textContent = 'Reverse'; $('tBo').style.display = 'flex'; $('tBo').textContent = 'Dash'; $('tH').style.display = 'none'; }
   for (const k in keys) keys[k] = false;
 }

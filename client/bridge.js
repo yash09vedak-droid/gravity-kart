@@ -1,6 +1,7 @@
 // Bridge Basket Blast on screen: menu, the bridge world, runner and cannons, cameras, aiming, HUD and results.
 // The rules and physics live in shared/bridge.js (no drawing there). Solo vs bots for now; online rooms come next.
 import * as THREE from 'three';
+import { initFullscreen } from './fullscreen.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { loadBridgeModels, makeBuddy, makeSling, makeProp, instanceProp, HAT_NAMES } from './bridge-models.js';
 import { createRig, stepRig, kick } from './buddy-physics.js';
@@ -292,6 +293,7 @@ function message(html, secs = 1.6) { const m = $('hMsg'); m.innerHTML = html; m.
 function roundIntro() {
   const r = B.runner, name = iRun() ? 'YOU' : esc(players[r.id].name);
   message(`ROUND ${B.round} / ${B.rounds}<small>${name} ${iRun() ? 'RUN' : 'RUNS'}!</small>`, B.cfg.INTRO);
+  $('hHint').classList.remove('fade'); void $('hHint').offsetWidth; $('hHint').classList.add('fade'); // shown again for each new role, then fades (phones)
   $('hHint').textContent = iRun() ? (isTouch ? 'Stick to walk or run · JUMP · dodge the water balloons' : 'W run · Shift+W walk · S back · A/D dodge · Space jump · dodge the water balloons') : (isTouch ? 'Drag to aim up/down/left/right · hold PULL to draw · lift to fire' : 'Mouse or WASD to aim · hold left click to draw the band · let go to fire');
 }
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -571,6 +573,7 @@ function frame(now) {
 // ---------- boot ----------
 (async () => {
   applyQuality(); menu();
+initFullscreen();
   try { await loadBridgeModels(); } catch (e) { $('load').textContent = 'Could not load the models. Check your connection and refresh.'; return; }
   buildWorld(createBridge({ players: [{}, {}], seed: 1 }).cfg); refreshMenuBuddy();
   globalThis.__bbbInfo = () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles });

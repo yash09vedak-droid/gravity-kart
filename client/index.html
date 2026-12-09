@@ -3,6 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b1020">
 <title>Chaos Club: party games for friends</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Barlow:wght@400;600;700&family=Rubik:ital,wght@0,700;0,800;1,800;1,900&display=swap" rel="stylesheet">
@@ -429,6 +434,73 @@ body[data-theme=gk] h1,body[data-theme=bk] h1{font-family:Rubik,Barlow,sans-seri
 #lobby .note,#lobby #lMsg{color:#b9c3d6}
 #lobby #lMsg:empty{display:none}
 #lobby .pv{border-radius:12px}
+
+/* ---- Phones v1.43.0: landscape play, a compact race screen, one ☰ menu, emote fan, and the Customize controls editor.
+   Everything below is scoped to body.touch (set on touch devices only): the PC screen is untouched. ---- */
+#bMore,#bSteer,#bEdit,#bFull,#emoTgl{display:none}
+#rotate{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:24px;text-align:center;background:#141b38f2;color:#fff;font-family:Barlow,sans-serif}
+#rotate[hidden],#hedit[hidden]{display:none}
+#rotate b{font-size:64px;line-height:1;animation:rot 1.6s ease-in-out infinite}#rotate h2{margin:0;font:900 italic 28px Rubik,sans-serif}#rotate p{margin:0;color:#c9d3e6}
+@keyframes rot{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(90deg)}}
+#tiltOpts{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+body.touch #tools{left:auto;right:max(8px,env(safe-area-inset-right));top:max(6px,env(safe-area-inset-top));transform:none;flex-direction:column;align-items:flex-end;gap:6px}
+body.touch #tools .btn{display:none;min-height:40px;font-size:15px}
+body.touch #tools #bMore{display:block;width:44px;height:40px;padding:0;font-size:20px}
+body.touch #tools.open{gap:4px}
+body.touch #tools.open{max-height:calc(100vh - 12px);overflow-y:auto;gap:4px}body.touch #tools.open .btn{display:block;min-width:190px;min-height:32px;text-align:left;background:rgba(24,31,56,.95)}
+body.touch #tools.open #bMore{min-width:0;text-align:center}
+body.touch #tools.open #bChat[hidden],body.touch #tools.open .btn[style*="display: none"]{display:none!important}
+body.touch #hpos{top:max(6px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));font-size:24px;padding:6px 12px 6px 10px}
+body.touch #hpos small{display:inline;margin:0 0 0 8px;font-size:13px}
+body.touch #hot,body.touch #mini,body.touch #mirror{display:none}
+body.touch #hot.hud-show{display:block}body.touch #mini.hud-show{display:block}
+body.touch #hspd{top:max(6px,env(safe-area-inset-top));right:calc(max(8px,env(safe-area-inset-right)) + 54px);padding:4px 10px}
+body.touch #hspd b{font-size:26px}
+body.touch #board{top:calc(max(6px,env(safe-area-inset-top)) + 54px);right:max(8px,env(safe-area-inset-right));min-width:118px;font-size:12px;padding:4px 6px}
+body.touch #board.near li:not(:first-child):not(.me):not(:has(+ li.me)):not(.me + li){display:none} /* the leader, you, and the karts just ahead and behind */
+body.touch #phys{left:max(8px,env(safe-area-inset-left));top:calc(max(6px,env(safe-area-inset-top)) + 52px);transform:none;width:min(190px,28vw);font-size:11px}
+body.touch #gap{top:calc(max(6px,env(safe-area-inset-top)) + 46px)}
+body.touch #mom{bottom:max(6px,env(safe-area-inset-bottom));width:min(300px,34vw)}
+body.touch #rchat{left:max(8px,env(safe-area-inset-left));top:auto;bottom:calc(30vh + 56px);transform:none;width:min(300px,40vw)} /* bot and room chat: low on the left, clear of the gap messages */
+body.touch #rchat div{font-size:12px;padding:4px 8px}
+body.touch #extras{top:calc(max(6px,env(safe-area-inset-top)) + 52px)}
+body.touch #emoBar{top:auto;bottom:calc(30vh + 56px);left:max(8px,env(safe-area-inset-left));flex-direction:row;flex-wrap:wrap;max-width:150px;display:none}
+body.touch #emoBar.open{display:flex}
+body.touch #emoTgl{display:block;position:absolute;left:max(8px,env(safe-area-inset-left));bottom:calc(30vh + 8px);width:40px;height:40px;border-radius:50%;border:1px solid #fff4;background:rgba(10,14,18,.55);font-size:20px;line-height:1;padding:0;pointer-events:auto}
+body.touch .tb{opacity:.85}
+body.touch #tL{width:min(84px,22vh);height:min(84px,22vh);bottom:max(14px,4vh)}
+body.touch #tR{width:min(84px,22vh);height:min(84px,22vh);bottom:max(14px,4vh);left:calc(max(18px,env(safe-area-inset-left)) + min(96px,25vh))}
+body.touch #tLv{width:min(84px,22vh);height:min(84px,22vh);bottom:max(14px,4vh)}
+body.touch #tB{width:min(100px,26vh);height:min(100px,26vh);bottom:max(12px,4vh)}
+body.touch #tT{width:min(74px,19vh);height:min(74px,19vh);right:calc(max(18px,env(safe-area-inset-right)) + min(112px,29vh));bottom:max(16px,5vh)}
+body.touch #tBo{font-size:min(22px,6vh);width:min(74px,19vh);height:min(74px,19vh);right:calc(max(18px,env(safe-area-inset-right)) + min(200px,51vh));bottom:max(16px,5vh)}
+body.touch #tH{width:min(74px,19vh);height:min(74px,19vh);right:calc(max(18px,env(safe-area-inset-right)) + min(112px,29vh));bottom:calc(max(16px,5vh) + min(86px,22vh))}
+body.touch #tBk{width:min(60px,15vh);height:min(60px,15vh);bottom:calc(max(12px,4vh) + min(110px,29vh))}
+body.touch .hud-off{display:none!important}
+/* the editor */
+body.editing [data-hud]{pointer-events:auto!important;outline:2px dashed #ffffff88;outline-offset:2px;cursor:move;touch-action:none}
+body.editing #hud{pointer-events:none}
+body.editing #touch .tb,body.editing #mini,body.editing #hot,body.editing #emoTgl{display:flex!important}
+body.editing #phys.off{display:block!important}
+body.editing .hud-off{display:flex!important;opacity:.35!important}
+body.editing [data-hud].hud-sel{outline:3px solid #ffc81e}
+body.editing [data-hud].hud-overlap{outline-color:#ff4b4b;box-shadow:0 0 0 4px #ff4b4b66}
+#hedit{position:fixed;z-index:50;left:50%;transform:translateX(-50%);bottom:max(8px,env(safe-area-inset-bottom));width:min(620px,calc(100% - 16px));display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:16px;background:rgba(24,31,56,.94);border:2px solid #ffffff22;color:#fff;font:600 13px Barlow,sans-serif;box-shadow:0 10px 24px #000a}
+#hedit.top{bottom:auto;top:max(8px,env(safe-area-inset-top))}
+#hedit .he-top{display:flex;gap:8px;align-items:baseline}#hedit .he-top small{color:#b9c3d6}
+#hedit .he-ctl,#hedit .he-bot{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#hedit.none .he-ctl{display:none}
+#hedit.none{flex-direction:row;align-items:center;justify-content:space-between;width:min(560px,calc(100% - 16px))}
+#hedit .he-ctl label{display:flex;align-items:center;gap:6px}#hedit .he-ctl input[type=range]{width:110px;height:24px;accent-color:#ffc81e}
+#hedit .btn{min-height:34px;padding:0 10px;font-size:13px;border-radius:999px}
+#hedit .seg button{min-height:34px;padding:0 10px;font-size:13px}
+#hedit .seg button[aria-pressed=true]{background:#ffc81e;color:#2a1a00;border-color:#ffc81e}
+#hedit .he-bot{justify-content:flex-end}#hedit .btn.go{min-height:34px;font:800 14px Barlow,sans-serif}
+/* Bumpy Karts on phones */
+body.touch #suBanner.big{font-size:min(7vw,12vh)!important}
+body.touch .kbd{display:none}
+/* v1.43.1 fullscreen button */
+#fsBtn{position:fixed;z-index:60;right:max(8px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));width:36px;height:36px;padding:0;border-radius:10px;border:1px solid rgba(255,255,255,.3);background:rgba(18,24,42,.6);color:#fff;font:700 18px/1 system-ui,sans-serif;cursor:pointer;opacity:.7;display:grid;place-items:center}#fsBtn:hover,#fsBtn:focus-visible{opacity:1;background:rgba(18,24,42,.9)}#fsTip{position:fixed;z-index:61;left:50%;bottom:56px;transform:translateX(-50%);max-width:min(420px,90vw);padding:10px 14px;border-radius:12px;background:#12182af2;border:1px solid #ffffff40;color:#fff;font:600 14px Barlow,system-ui,sans-serif;text-align:center}#fsTip[hidden]{display:none}body:has(#tools[style*="flex"]) #fsBtn{opacity:.35;width:30px;height:30px;right:max(4px,env(safe-area-inset-right));bottom:max(4px,env(safe-area-inset-bottom));font-size:15px}body.touch:has(#tools[style*="flex"]) #fsBtn,body.touch.playing #fsBtn{display:none}
 </style>
 </head>
 <body>
@@ -484,7 +556,13 @@ body[data-theme=gk] h1,body[data-theme=bk] h1{font-family:Rubik,Barlow,sans-seri
   <div class="row"><span class="lbl">Lite frame rate</span>
     <div class="seg" data-k="fps"><button data-v="30">30 fps (smooth, saves battery)</button><button data-v="max">Max</button></div></div>
   <div class="row" id="tiltRow" style="display:none"><span class="lbl">Tilt steering (turn the phone like a wheel)</span>
-    <div class="seg" data-k="tilt"><button data-v="on">On</button><button data-v="off">Off</button></div><div id="tiltMsg" class="pvinfo"></div></div>
+    <div class="seg" data-k="tilt"><button data-v="on">On</button><button data-v="off">Off</button></div><div id="tiltMsg" class="pvinfo"></div>
+    <div id="tiltOpts">
+      <label class="lbl" for="tiltRange">Tilt sensitivity: full turn at <b id="tiltRangeN">40</b>° (lower = twitchier)</label><input id="tiltRange" type="range" min="20" max="50" step="5">
+      <label class="lbl" for="tiltDead">Tilt dead zone: <b id="tiltDeadN">2</b>° ignored around straight</label><input id="tiltDead" type="range" min="0" max="8" step="1">
+      <span class="lbl">Tilt smoothing</span><div class="seg" data-k="tiltSm"><button data-v="fast">Fast</button><button data-v="normal">Normal</button><button data-v="steady">Steady</button></div>
+      <span class="lbl">Invert tilt</span><div class="seg" data-k="tiltInv"><button data-v="off">Off</button><button data-v="on">On</button></div>
+    </div></div>
   <div class="row"><label class="lbl" for="musR">Music: <b id="musN">60%</b></label><input id="musR" type="range" min="0" max="100" step="5"></div>
   <div class="row"><label class="lbl" for="sfxR">Sound effects: <b id="sfxN">100%</b> (<b>M</b> mutes both)</label><input id="sfxR" type="range" min="0" max="100" step="5"></div>
 </div>
@@ -635,7 +713,7 @@ body[data-theme=gk] h1,body[data-theme=bk] h1{font-family:Rubik,Barlow,sans-seri
   </div>
 </div>
 
-<div id="tools"><button class="btn" id="bView">Camera</button><button class="btn" id="bRestart">Restart</button><button class="btn" id="bTune">Tuning</button><button class="btn" id="bPhys">Stats</button><button class="btn" id="bChat" hidden aria-label="Chat">💬</button><button class="btn" id="bMenu">Menu</button></div>
+<div id="tools"><button class="btn" id="bMore" type="button" aria-label="Menu">☰</button><button class="btn" id="bView">Camera</button><button class="btn" id="bRestart">Restart</button><button class="btn" id="bTune">Tuning</button><button class="btn" id="bPhys">Stats</button><button class="btn" id="bChat" hidden aria-label="Chat">💬</button><button class="btn" id="bMenu">Menu</button><button class="btn" id="bSteer" type="button">Steering: Buttons</button><button class="btn" id="bEdit" type="button">Customize controls</button><button class="btn" id="bFull" type="button">Fullscreen</button></div>
 
 <div id="tune" class="panel">
   <span class="lbl">Physics tuning (saved on this device; bots and gravity apply instantly)</span>
@@ -659,6 +737,7 @@ body[data-theme=gk] h1,body[data-theme=bk] h1{font-family:Rubik,Barlow,sans-seri
   <div id="spec" hidden><button class="btn" id="spPrev" type="button" aria-label="Previous racer">◀</button><div id="spInfo" aria-live="polite"></div><button class="btn" id="spNext" type="button" aria-label="Next racer">▶</button><button class="btn" id="spBack" type="button">Results</button></div>
   <form id="chatBox" class="chatf" hidden><input type="text" id="chatIn" placeholder="Message the room (Enter to send, Esc to close)" autocomplete="off" aria-label="Chat message"><button class="btn" type="submit">Send</button></form>
   <div id="emoBar" aria-label="Emotes (keys 1 to 6)"></div>
+  <button type="button" id="emoTgl" aria-label="Emotes">😀</button>
   <div id="phys" aria-label="Air drag and slipstream (G hides)">
     <div class="pt"><span>Air drag</span><small>grows with speed²</small></div>
     <div id="dSt">Upright</div>
@@ -671,13 +750,25 @@ body[data-theme=gk] h1,body[data-theme=bk] h1{font-family:Rubik,Barlow,sans-seri
   </div>
   <div id="mom"><div class="tags"><span>Momentum</span><span id="slip">Slipstream</span></div><div class="bar"><div class="fill" id="momF"></div></div></div>
 </div>
+<div id="rotate" hidden><b>↻</b><h2>Turn your phone sideways</h2><p>Chaos Club plays in landscape. On iPhone, switch Rotation Lock off first.</p></div>
+<div id="hedit" hidden>
+  <div class="he-top"><b id="heName">Tap a button or panel, then drag it</b><small id="heNote"></small></div>
+  <div class="he-ctl" id="heCtl">
+    <label>Size <b id="heSn">100%</b><input type="range" id="heS" min="50" max="160" step="5"></label>
+    <label>Opacity <b id="heOn">100%</b><input type="range" id="heO" min="20" max="100" step="5"></label>
+    <span class="seg" id="heShape" aria-label="Shape"><button type="button" data-v="circle" aria-label="Circle">●</button><button type="button" data-v="rounded" aria-label="Rounded square">▢</button><button type="button" data-v="square" aria-label="Square">■</button></span>
+    <span class="seg" id="heMode" aria-label="Standings"><button type="button" data-v="near">Near me</button><button type="button" data-v="full">All</button></span>
+    <button class="btn" id="heVis" type="button">Hide</button><button class="btn" id="heReset" type="button">Reset item</button>
+  </div>
+  <div class="he-bot"><button class="btn" id="heAll" type="button">Reset all</button><button class="btn" id="heCancel" type="button">Cancel</button><button class="btn go" id="heSave" type="button">Save</button></div>
+</div>
 <div id="cd"><div id="lights"><i></i><i></i><i></i></div><b id="cdN"></b></div>
 
 <div id="suHud" hidden>
   <div id="suRound"></div>
   <ol id="suList"></ol>
   <div id="suBanner"></div>
-  <div id="suDash"><span>Dash (Space)</span><div><i id="suDashF"></i></div></div>
+  <div id="suDash"><span>Dash<em class="kbd"> (Space)</em></span><div><i id="suDashF"></i></div></div>
   <button class="btn" id="suExit" type="button">Menu</button>
   <p id="suKeys">W / S drive and reverse · A / D steer · Space dash · push everyone off the ring</p>
 </div>

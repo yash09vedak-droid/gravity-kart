@@ -1,5 +1,6 @@
 // One running race. The server is the referee: it steps core.js at 120 Hz and sends snapshots at 20 Hz.
 import { trackFor, createRace, stepRace, standings, packKart } from '../shared/core.js';
+import { TRACKS } from '../shared/tracks.js';
 import { startBalloons, stepBalloons } from '../shared/balloons.js';
 import { startOil, stepOil } from '../shared/oil.js';
 import { startPowers, stepPowers, packPowers } from '../shared/powers.js';
@@ -17,6 +18,7 @@ export class RaceRun {
   constructor({ players, bots, tune, now = clockNow, onDone = () => {}, seed, mode = 'basic', boosts = 0, track = 0, oils = 3, narrow = false, shuffle = true, lanes = false, ghost = false, length = 1, score = null }) {
     this.score = score; // (rows) => league table rows; the room keeps the night's points
     this.now = now; this.onDone = onDone; this.tune = { ...tune };
+    if (TRACKS[track]?.launch) { lanes = false; narrow = false; } // launch maps keep their own road
     this.lanes = lanes ? players.length + bots : 0; // lanes mode: one lane per racer, no contact, so no balloons or oil either
     this.mode = !this.lanes && (mode === 'balloon' || mode === 'oil' || mode === 'powers') ? mode : 'basic';
     this.track = trackFor(track, { narrow: !!narrow, lanes: this.lanes, length }); this.length = this.track.length || 1; this.trackId = this.track.id; this.narrow = !!narrow;

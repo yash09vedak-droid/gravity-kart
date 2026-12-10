@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TRACKS, longer } from './tracks.js';
+import { TRACKS, defFor, lengthsOf } from './tracks.js';
 
 export const G = 9.81;
 export const HALF_W = 4.2;
@@ -39,8 +39,9 @@ const cache = new Map();
 export function trackFor(id = 0, opt = false) {
   const i = Number.isInteger(id) && id >= 0 && id < TRACKS.length ? id : 0;
   const { narrow = false, lanes = 0, length = 1 } = typeof opt === 'object' && opt ? opt : { narrow: !!opt };
-  const nl = lanes ? Math.max(2, Math.min(8, lanes | 0)) : 0, len = TRACKS[i].noLength ? 1 : [1, 5, 10].includes(length) ? length : 1; // 1x, 5x or 10x as long
-  const halfW = nl ? (nl * LANE_W) / 2 : narrow ? NARROW_W : HALF_W, key = `${i}|${halfW}|${nl}|${len}`;
+  const plain = !!TRACKS[i].launch; // launch maps keep their own road: no narrow road, no lanes
+  const nl = lanes && !plain ? Math.max(2, Math.min(8, lanes | 0)) : 0, len = lengthsOf(i).includes(length) ? length : 1; // a designed longer version, or the normal one
+  const halfW = nl ? (nl * LANE_W) / 2 : narrow && !plain ? NARROW_W : HALF_W, key = `${i}|${halfW}|${nl}|${len}`;
   if (!cache.has(key)) cache.set(key, buildTrack(i, { jumps: true, halfW, lanes: nl, length: len }));
   return cache.get(key);
 }
@@ -60,6 +61,8 @@ function makeRamps(fin, halfW) {
 // Jumps: a short ramp that rises (KICK_UP), a sharp lip, then a steeper drop (KICK_DROP) before the normal slope returns.
 // Only on long straights, so nobody lands into a wall. Up to three per track, spread out.
 export const JUMP_H_MAX = 1.0; // a jump never lifts a kart more than this above the road (about the barrier top), however fast it goes
+// Launch maps: a kart that slides onto the curved ramp at the outside of a corner is thrown up and out (see stepKart)
+const LAUNCH_LEAD = 8, LAUNCH_D = 1.4, LAUNCH_VMIN = 2, LAUNCH_RAMP_H = 0.14, LAUNCH_YAW = 0.45;
 const KICK_UP = -0.03, KICK_DROP = 0.21, KICK_RAMP = 6, KICK_FALL = 10, LIP_ROUND = 1;
 function addJumps(kap, grade, n, finI, parts = 3) {
   const straight = (i) => { for (let j = i - 12; j <= i + 40; j++) if (j < 0 || j >= n || Math.abs(kap[j]) > 0.012) return false; return true; };
@@ -80,8 +83,8 @@ function addJumps(kap, grade, n, finI, parts = 3) {
 }
 
 export function buildTrack(id = 0, { jumps = false, halfW = HALF_W, lanes = 0, length = 1 } = {}) {
-  const def = TRACKS[id] || TRACKS[0];
-  const pts = longer(def.ctrl, length).map(([x, z]) => new THREE.Vector3(x, 0, z));
+  const def = defFor(id, length);
+  const pts = def.ctrl.map(([x, z]) => new THREE.Vector3(x, 0, z));
   const lenBase = new THREE.CatmullRomCurve3(pts.slice(), false, 'centripetal').getLength(); // the track as drawn on the map
   if (jumps) { // race tracks: a long straight run-off after the old end, for the finish ramps and landing
     const a = pts[pts.length - 2], b = pts[pts.length - 1], dir = b.clone().sub(a).normalize();
@@ -106,29 +109,34 @@ export function buildTrack(id = 0, { jumps = false, halfW = HALF_W, lanes = 0, l
     kap[i] = Math.atan2(cr, dt) / (2 * DS);
   }
   kap = smooth(kap, 5);
+  // Launch maps: the outer edge of every corner is a curved ramp. edge[i] = which side (+1 / -1) has the ramp at sample i (0 = none).
+  // It starts a little before the corner (a kart that brakes late is already sliding wide) and runs a little past it.
+  let edge = null;
+  if (def.launch) {
+    edge = new Int8Array(n);
+    for (let i = 0; i < n;) {
+      if (Math.abs(kap[i]) <= 0.012) { i++; continue; }
+      const side = -Math.sign(kap[i]); let j = i;
+      while (j < n && Math.abs(kap[j]) > 0.012 && -Math.sign(kap[j]) === side) j++;
+      for (let q = Math.max(0, i - LAUNCH_LEAD); q < Math.min(n, j + 4); q++) if (!edge[q]) edge[q] = side;
+      i = j;
+    }
+  }
   const bankRaw = new Float32Array(n);
   for (let i = 0; i < n; i++) bankRaw[i] = Math.max(-0.3, Math.min(0.3, kap[i] * 7));
   const bank = smooth(bankRaw, 10);
-  // Long tracks (5x, 10x): a kart ends up drag-limited, and its top speed follows the slope, so every shallow patch would
-  // slow it by several m/s until the road steepens again. Pull the slope toward its average and keep a floor under it.
-  let mean = 0, cnt = 0; const copy = lenBase / length;
-  for (let s = 60; s < copy; s += 4) { mean += Math.max(def.minGrade, def.grade(s)); cnt++; }
-  mean /= Math.max(1, cnt);
-  const K = def.longK ?? 0.3, FLOOR = def.longFloor ?? 0.06;
   for (let i = 0; i < n; i++) {
     const s = i * DS;
-    let g = Math.max(def.minGrade, def.grade(s));
-    if (length > 1 && s > 60) g = Math.max(FLOOR, mean + (g - mean) * K);
-    grade[i] = s > lenBase ? 0.03 : g; // run-off: nearly flat
+    grade[i] = s > lenBase ? 0.03 : Math.max(def.minGrade, def.grade(s)); // run-off: nearly flat
   }
   grade = smooth(grade, def.smooth);
   if (jumps) grade = smooth(grade, 4); // race tracks: no sudden changes of slope (jumps are added after, on purpose)
   const fin = jumps ? Math.floor(lenBase) - FINISH_PAD : (n - 1) * DS - FINISH_PAD;
-  const jumpAt = jumps ? addJumps(kap, grade, n, Math.round(fin / DS), 3) : []; // three per race at any length (long tracks are faster: more would be too much air)
+  const jumpAt = jumps ? addJumps(kap, grade, n, Math.round(fin / DS), def.jumps ?? 3) : []; // three on the normal tracks; designed long ones say how many
   py[0] = 60;
   for (let i = 1; i < n; i++) py[i] = py[i - 1] - grade[i - 1] * DS;
   return { id, n, len: (n - 1) * DS, px, py, pz, tx, tz, kap, grade, bank, halfW, jumps: jumpAt, narrow: halfW < HALF_W, abreast: def.abreast || 2,
-    fin, ramps: jumps ? makeRamps(fin, halfW) : [], lanes, length };
+    fin, ramps: jumps ? makeRamps(fin, halfW) : [], lanes, length, launch: !!def.launch, edge };
 }
 
 export function sample(tr, s, o) {
@@ -272,6 +280,14 @@ export function stepKart(k, tr, tune, dt, o) {
   if (k.wallHit > 0.3) k.scrapeT += dt;
   if (tr.ramps && tr.ramps.length) rideRamps(k, tr, sdot, vRoad);
   const fin = finishS(tr);
+  if (tr.launch && !k.over && k.h <= AIR_H && k.s < fin && k.v > LAUNCH_VMIN) { // the curved ramp on the outside of a corner
+    const e = tr.edge[Math.max(0, Math.min(tr.n - 1, Math.round(k.s / DS)))];
+    if (e && e === Math.sign(k.d) && Math.abs(k.d) >= (tr.halfW || HALF_W) - LAUNCH_D) {
+      // up the ramp and over the barrier: the faster, the higher and further. It always comes down outside the road, so it always costs a fall.
+      k.over = true; k.d = e * ((tr.halfW || HALF_W) - 0.4); k.psi = e * Math.max(e * k.psi, LAUNCH_YAW);
+      k.v *= 0.9; k.h = Math.max(k.h, LAUNCH_RAMP_H); k.vy = vRoad + Math.max(3, Math.min(22, 0.8 * k.v)); k.launched = (k.launched || 0) + 1;
+    }
+  }
   if (tr.ramps?.length && k.s > fin + 3) { // past the line the barriers stop: the landing area is open
     k.over = false;
     if (Math.abs(k.d) > LAND_W) { k.d = Math.sign(k.d) * LAND_W; k.v *= 0.5; k.psi = 0; }
@@ -441,7 +457,7 @@ function tickStatus(k, dt, tr) {
   if (k.oil > 0) k.oil = Math.max(0, k.oil - dt);
   if (!(k.fallen > 0)) { k.out = 0; return false; }
   k.fallen -= dt; k.v *= Math.exp(-dt * 3); k.steer = 0; k.brake = 0; k.tuck = 0; k.h = 0; k.vy = 0;
-  if (k.fallen <= 0) { k.fallen = 0; k.psi = 0; k.v = 2; k.ghost = GHOST_TIME; const c = k.laneC ?? 0, m = k.laneC != null ? k.laneW / 2 - 0.6 : Math.min(2.8, (tr?.halfW || HALF_W) - 0.9); k.d = Math.max(c - m, Math.min(c + m, k.d)); }
+  if (k.fallen <= 0) { k.fallen = 0; k.psi = 0; k.v = 2; k.ghost = GHOST_TIME; const c = k.laneC ?? 0, m = k.laneC != null ? k.laneW / 2 - 0.6 : Math.min(2.8, (tr?.halfW || HALF_W) - (tr?.launch ? 2.3 : 0.9)); k.d = Math.max(c - m, Math.min(c + m, k.d)); }
   return true;
 }
 // After the line a kart brakes to a stop by itself

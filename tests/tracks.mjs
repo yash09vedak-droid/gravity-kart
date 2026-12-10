@@ -9,10 +9,10 @@ import { TRACKS, TRACK_COUNT } from '../shared/tracks.js';
 const H = 1 / 120;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-test('six tracks with sensible size, sharpness and no self-overlap', () => {
-  assert.equal(TRACK_COUNT, 6);
-  const want = [[1100, 1400], [3000, 3600], [1100, 1400], [1600, 2000], [1400, 1900], [3400, 3900]]; // length ranges, m
-  const minR = [20, 45, 14, Infinity, 25, 20];
+test('seven tracks with sensible size, sharpness and no self-overlap', () => {
+  assert.equal(TRACK_COUNT, 7);
+  const want = [[1100, 1400], [3000, 3600], [1100, 1400], [1600, 2000], [1400, 1900], [1950, 2300], [1950, 2300]]; // length ranges, m
+  const minR = [20, 45, 14, Infinity, 25, 18, 15];
   TRACKS.forEach((t, id) => {
     const tr = trackFor(id);
     assert.equal(tr, trackFor(id), 'built once and shared');
@@ -25,7 +25,7 @@ test('six tracks with sensible size, sharpness and no self-overlap', () => {
     }
     const onRamp = (i) => tr.jumps.some((j) => i >= j - 8 && i < j); // a jump's take-off ramp rises
     for (let i = 0; i < tr.n; i++) assert.ok(tr.grade[i] > 0 || onRamp(i), `${t.name} always runs downhill, apart from jump ramps`);
-    assert.ok(tr.jumps.length >= 1 && tr.jumps.length <= 3, `${t.name}: ${tr.jumps.length} jumps`);
+    assert.ok(t.launch ? tr.jumps.length === 0 : tr.jumps.length >= 1 && tr.jumps.length <= 3, `${t.name}: ${tr.jumps.length} jumps`);
   });
   assert.equal(trackFor(99), trackFor(0), 'an unknown id falls back to the first track');
 });

@@ -11,7 +11,7 @@ import { createCaller, stepCaller } from '../shared/caller.js';
 import { POWERS, makePads, ZAP_ARM, ZAP_R } from '../shared/powers.js';
 import { createSumo, floorTex } from './sumo.js';
 import { computeAwards } from '../shared/awards.js';
-import { TRACKS } from '../shared/tracks.js';
+import { TRACKS, lengthsOf } from '../shared/tracks.js';
 import { initLobby } from './lobby.js';
 import { loadModels, modelsReady, buildKartModel, buildBumperModel, CHAR_NAMES } from './models.js';
 import { ROSTER, watchRace, preRaceTalk, line as rivalLine, tally, liveGrudge, remember, cleanMemory, emptyMemory, aggroFor } from '../shared/rivals.js';
@@ -225,12 +225,13 @@ function buildWorld() {
   
   function wall(side) {
     const pos = [], uv = [], idx = []; const p = new THREE.Vector3(); let row = 0;
+    let prevFree = false;
     for (let s = 0; s <= OPEN; s += 2) {
       sample(tr, s, O); worldPos(O, side * (tr.halfW + 0.05), p);
-      const u = -side * s / 10;
+      const u = -side * s / 10, free = !(tr.edge && tr.edge[Math.min(tr.n - 1, Math.round(s / DSTEP))] === side); // launch maps: no barrier where the curved ramp is
       pos.push(p.x, p.y - 1.5, p.z, p.x, p.y + 0.9, p.z); uv.push(u, 0, u, 1);
-      if (row > 0) { const a = (row - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
-      row++;
+      if (row > 0 && free && prevFree) { const a = (row - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+      row++; prevFree = free;
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -239,6 +240,29 @@ function buildWorld() {
     const m = new THREE.Mesh(g, wlam({ map: wallTex, side: THREE.DoubleSide })); m.receiveShadow = true; world.add(m);
   }
   wall(-1); wall(1);
+  if (tr.edge) { // launch maps: the curved ramp on the outside of every corner (a quarter pipe that turns the edge of the road up into the sky)
+    const R = 2.4, N = 9, rampM = wlam({ map: kerbTex, side: THREE.DoubleSide });
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < tr.n;) {
+        if (tr.edge[i] !== side) { i++; continue; }
+        let j = i; while (j < tr.n && tr.edge[j] === side) j++;
+        const s0 = i * DSTEP, s1 = Math.min(OPEN, (j - 1) * DSTEP), pos = [], uv = [], idx = []; const p = new THREE.Vector3(); let row = 0;
+        for (let s = s0; s <= s1 + 1e-6 || row < 2; s += 1) {
+          const ss = Math.min(s, s1), t = Math.min(1, Math.min(ss - s0, s1 - ss) / 6), k = t * t * (3 - 2 * t); sample(tr, ss, O);
+          for (let q = 0; q < N; q++) {
+            const th = (q / (N - 1)) * Math.PI / 2, dProf = tr.halfW - R + R * Math.sin(th), yProf = R * (1 - Math.cos(th)); // flush with the road at the start, vertical at the end
+            const d = tr.halfW - (tr.halfW - dProf) * k; worldPos(O, side * d, p); pos.push(p.x, p.y + yProf * k + 0.02, p.z); uv.push(q / (N - 1), ss / 1.2);
+          }
+          if (row > 0) for (let q = 0; q < N - 1; q++) { const a = (row - 1) * N + q, b = row * N + q; idx.push(a, a + 1, b, a + 1, b + 1, b); }
+          row++; if (ss >= s1) break;
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+        const m = new THREE.Mesh(g, rampM); m.receiveShadow = true; world.add(m);
+        i = j;
+      }
+    }
+  }
   
   function banner(s, text, color) {
     sample(tr, s, O); const a = new THREE.Vector3(), b = new THREE.Vector3();
@@ -315,14 +339,6 @@ function buildTrackside(groundAt) {
   const o = {}, p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(1, 1, 1), m = new THREE.Matrix4(), col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
   const yaw = (tx, tz) => q.setFromAxisAngle(up, Math.atan2(-tz, tx)); // a box's x axis is along the track
   const quality = S.quality === 'lite' ? 0.25 : S.quality === 'low' ? 0.4 : S.quality === 'medium' ? 0.7 : 1;
-  // 1. padding on the outside of every sharp corner, in red, white and blue
-  const bags = instanced(SIDE.bag, '#ffffff', 420); const pal = ['#d8342b', '#f2f2f2', '#2f64b8']; let nb = 0;
-  for (let s = 60; s < FIN - 20 && nb < 420; s += 1.8) {
-    sample(tr, s, o); if (Math.abs(o.kap) < 0.03) continue;
-    const side = -Math.sign(o.kap); worldPos(o, side * (tr.halfW - 0.2), p); p.y += 0.4;
-    sc.set(1, 1, 1); m.compose(p, yaw(o.tx, o.tz), sc); bags.setMatrixAt(nb, m); bags.setColorAt(nb, col.set(pal[Math.floor(s / 1.8) % 3])); nb++;
-  }
-  bags.count = nb; bags.instanceMatrix.needsUpdate = true; if (bags.instanceColor) bags.instanceColor.needsUpdate = true;
   // 2. a yellow arrow board before each run of corners, on the outside of the bend
   let lastWarn = -999, inCorner = false;
   for (let s = 80; s < FIN - 30; s += 3) {
@@ -635,7 +651,7 @@ function ghostLook(g) {
 }
 function newRace() {
   online = null; setTrack(Number(S.track) || 0); splits = new Map();
-  race = createRace(tr, S.tune, S.tune.bots, { shuffle: true, lanes: S.road === 'lanes', ghost: S.ghost === 'on' });
+  race = createRace(tr, S.tune, S.tune.bots, { shuffle: true, lanes: S.road === 'lanes' && !TRACKS[tr.id]?.launch, ghost: S.ghost === 'on' });
   player = race.karts[race.karts.length - 1]; // the human is the last kart; its grid slot is random
   setupRivals();
   showRace('race');
@@ -804,6 +820,11 @@ const AU = {
 
 // ---------- UI wiring ----------
 function syncSeg() {
+  const lens = lengthsOf(Number(S.track) || 0); if (!lens.includes(+S.length || 1)) { S.length = '1'; save(); } // each track only has the lengths it was designed in
+  const launch = !!TRACKS[Number(S.track) || 0]?.launch;
+  document.querySelectorAll('.seg[data-k="length"] button').forEach((b) => { b.hidden = !lens.includes(+b.dataset.v); });
+  const lr = document.querySelector('.seg[data-k="length"]')?.closest('.krow'); if (lr) lr.style.display = lens.length < 2 ? 'none' : '';
+  const rr = document.querySelector('.seg[data-k="road"]')?.closest('.krow'); if (rr) rr.style.display = launch ? 'none' : '';
   document.querySelectorAll('.seg[data-k]').forEach((seg) => {
     const k = seg.dataset.k;
     seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(String(S[k]) === b.dataset.v)));
@@ -929,7 +950,7 @@ function setTrack(id, opt = roadOpt()) {
   const t = trackFor(id, opt); if (t === tr) return;
   tr = t; buildWorld(); buildMini();
 }
-function trackText() { $('menuTrack').textContent = `Downhill racing · ${TRACKS[tr.id].name}`; $('menuBlurb').textContent = TRACKS[tr.id].name; $('pvMenuInfo').textContent = trackFacts(tr.id); drawPreview($('pvMenu'), tr.id); }
+function trackText() { $('menuTrack').textContent = `Downhill racing · ${TRACKS[tr.id].name}`; $('menuBlurb').textContent = TRACKS[tr.id].name; $('pvMenuInfo').textContent = trackFacts(tr.id, tr.length); drawPreview($('pvMenu'), tr.id, tr.length); }
 await Promise.race([Promise.all([SC.load(), AR.load(), loadBuddy().catch(() => {}), loadProps().catch(() => {})]), new Promise((r) => setTimeout(r, 6000))]); // the jungle props (157 KB) and the stadium props (68 KB); without them the world and the arena draw bare
 buildWorld(); buildMini(); trackText();
 function drawMini() {

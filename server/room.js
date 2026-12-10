@@ -1,5 +1,5 @@
 import { TUNE_DEFAULT } from '../shared/core.js';
-import { TRACK_COUNT } from '../shared/tracks.js';
+import { TRACK_COUNT, ALL_LENGTHS, lengthsOf } from '../shared/tracks.js';
 import { MAX_PLAYERS, BRIDGE_MAX, COLORS, DEVICE_RULES, MODES, GAMES, cleanBumpy, cleanBridge, S2C, msg, deviceAllowed, clockNow, cleanChat, CHAT_GAP_MS, CHAT_BURST, CHAT_BURST_MS, CHAT_KEEP } from '../shared/protocol.js';
 import { RaceRun } from './race.js';
 import { SumoRun } from './sumo.js';
@@ -30,7 +30,7 @@ export class Room {
     return taken.has(wanted) ? COLORS.findIndex((_, i) => !taken.has(i)) : wanted;
   }
   add(client) {
-    if (this.race) return this.race.game === 'kart' ? 'That room is mid-race. Try again in a minute.' : 'That room is mid-match. Try again in a minute.';
+    if (this.race) return (this.race.game || 'kart') === 'kart' ? 'That room is mid-race. Try again in a minute.' : 'That room is mid-match. Try again in a minute.';
     if (this.players.length >= this.cap) return this.settings.game === 'bridge' ? 'That room is full (6 players for Bridge Basket Blast).' : 'That room is full (8 racers).';
     if ((this.settings.game === 'bridge') !== (client.page === 'bridge')) return this.settings.game === 'bridge' ? 'That room is playing Bridge Basket Blast. Open the Bridge game page to join it.' : 'That room is for the kart games. On the Bridge game page, make a new room.';
     const rule = this.settings.deviceRule;
@@ -81,10 +81,11 @@ export class Room {
     if (typeof m.narrow === 'boolean') this.settings.narrow = m.narrow;
     if (typeof m.lanes === 'boolean') this.settings.lanes = m.lanes;
     if (typeof m.ghost === 'boolean') this.settings.ghost = m.ghost;
-    if ([1, 5, 10].includes(m.length)) this.settings.length = m.length;
+    if (ALL_LENGTHS.includes(m.length)) this.settings.length = m.length;
     if (Number.isInteger(m.oils)) this.settings.oils = clamp(m.oils, 1, 10);
     if (MODES.includes(m.mode)) this.settings.mode = m.mode;
     if (Number.isInteger(m.track) && m.track >= 0 && m.track < TRACK_COUNT) this.settings.track = m.track;
+    if (!lengthsOf(this.settings.track).includes(this.settings.length)) this.settings.length = 1; // a track only has the lengths it was designed in
     if (Number.isInteger(m.bots)) this.settings.bots = clamp(m.bots, 0, MAX_PLAYERS - 1);
     this.setTune(m.tune);
     this.broadcast();

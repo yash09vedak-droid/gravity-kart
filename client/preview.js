@@ -3,22 +3,23 @@ import { trackFor } from '../shared/core.js';
 import { TRACKS } from '../shared/tracks.js';
 
 const stats = new Map();
-export function trackStats(id) {
-  if (!stats.has(id)) {
-    const tr = trackFor(id); let mk = 0, sharp = 0;
+export function trackStats(id, length = 1) {
+  const key = `${id}|${length}`;
+  if (!stats.has(key)) {
+    const tr = trackFor(id, { length }); let mk = 0, sharp = 0;
     for (let i = 0; i < tr.n; i++) { const k = Math.abs(tr.kap[i]); mk = Math.max(mk, k); if (k > 0.04) sharp++; }
-    stats.set(id, { km: tr.len / 1000, drop: tr.py[0] - tr.py[tr.n - 1], minR: mk > 1e-6 ? 1 / mk : Infinity, sharpShare: sharp / tr.n });
+    stats.set(key, { km: tr.len / 1000, drop: tr.py[0] - tr.py[tr.n - 1], minR: mk > 1e-6 ? 1 / mk : Infinity, sharpShare: sharp / tr.n });
   }
-  return stats.get(id);
+  return stats.get(key);
 }
-export function trackFacts(id) {
-  const t = TRACKS[id] || TRACKS[0], s = trackStats(id);
+export function trackFacts(id, length = 1) {
+  const t = TRACKS[id] || TRACKS[0], s = trackStats(id, length);
   const bends = !isFinite(s.minR) ? 'no bends' : `tightest bend ${Math.round(s.minR)} m`;
-  return `${t.name}: ${s.km.toFixed(1)} km, ${Math.round(s.drop)} m drop, ${bends}. It is ${t.blurb}.`;
+  return `${t.name}${length > 1 ? ` ${length}×` : ''}: ${s.km.toFixed(1)} km, ${Math.round(s.drop)} m drop, ${bends}. It is ${t.blurb}.`;
 }
-export function drawPreview(canvas, id) {
+export function drawPreview(canvas, id, length = 1) {
   if (!canvas) return;
-  const tr = trackFor(id), g = canvas.getContext('2d'), W = canvas.width, H = canvas.height, mapH = H * 0.7, pad = 14;
+  const tr = trackFor(id, { length }), g = canvas.getContext('2d'), W = canvas.width, H = canvas.height, mapH = H * 0.7, pad = 14;
   g.clearRect(0, 0, W, H);
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
   for (let i = 0; i < tr.n; i++) { x0 = Math.min(x0, tr.px[i]); x1 = Math.max(x1, tr.px[i]); z0 = Math.min(z0, tr.pz[i]); z1 = Math.max(z1, tr.pz[i]); }

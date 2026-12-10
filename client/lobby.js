@@ -1,7 +1,7 @@
 import { connect, OnlineRace } from './net.js';
 import { OnlineSumo } from './sumo-net.js';
 import { COLORS, C2S, S2C, cleanName, cleanCode, cleanChat, CHAT_MAX } from '../shared/protocol.js';
-import { TRACKS } from '../shared/tracks.js';
+import { TRACKS, lengthsOf } from '../shared/tracks.js';
 import { drawPreview, trackFacts } from './preview.js';
 import { CHAR_NAMES } from './models.js';
 
@@ -118,13 +118,15 @@ export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = ()
     $('lBots').disabled = !host;
     [...$('lRule').children].forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.rule === room.settings.deviceRule)); b.disabled = !host; });
     $('lBoost').value = room.settings.boosts || 0; $('lBoostN').textContent = room.settings.boosts || 0; $('lBoost').disabled = !host;
-    const tid = room.settings.track || 0; if (lobbyTrack !== tid) { lobbyTrack = tid; drawPreview($('pvLobby'), tid); $('pvLobbyInfo').textContent = trackFacts(tid); }
+    const tid = room.settings.track || 0, tlen = lengthsOf(tid).includes(room.settings.length) ? room.settings.length : 1, tkey = `${tid}|${tlen}`; if (lobbyTrack !== tkey) { lobbyTrack = tkey; drawPreview($('pvLobby'), tid, tlen); $('pvLobbyInfo').textContent = trackFacts(tid, tlen); }
     [...$('lTrack').children].forEach((b) => { b.setAttribute('aria-pressed', String(+b.dataset.track === (room.settings.track || 0))); b.disabled = !host; });
     $('lOilRow').hidden = room.settings.mode !== 'oil' || room.settings.lanes; $('lOil').value = room.settings.oils || 3; $('lOilN').textContent = room.settings.oils || 3; $('lOil').disabled = !host;
-    [...$('lLen').children].forEach((b) => { b.setAttribute('aria-pressed', String(+b.dataset.len === (room.settings.length || 1))); b.disabled = !host; });
+    const lensOk = lengthsOf(room.settings.track || 0), launch = !!TRACKS[room.settings.track || 0]?.launch;
+    [...$('lLen').children].forEach((b) => { b.setAttribute('aria-pressed', String(+b.dataset.len === (room.settings.length || 1))); b.disabled = !host; b.hidden = !lensOk.includes(+b.dataset.len); });
+    $('lLen').hidden = lensOk.length < 2;
     [...$('lGhost').children].forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.ghost === (room.settings.ghost ? '1' : '0'))); b.disabled = !host || room.settings.lanes; }); // lanes have no contact anyway
     const road = room.settings.lanes ? 'lanes' : room.settings.narrow ? 'narrow' : 'normal';
-    [...$('lRoad').children].forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.road === road)); b.disabled = !host; });
+    [...$('lRoad').children].forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.road === road)); b.disabled = !host || launch; });
     [...$('lMode').children].forEach((b) => { b.setAttribute('aria-pressed', String(room.settings.lanes ? b.dataset.mode === 'basic' : b.dataset.mode === (room.settings.mode || 'basic'))); b.disabled = !host || room.settings.lanes; }); // lanes: no contact, so basic only
     $('lHostNote').hidden = host;
     $('lStart').hidden = !host; $('lReady').hidden = host;

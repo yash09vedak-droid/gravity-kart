@@ -46,9 +46,9 @@ test('Straight Drop starts four abreast, like a drag race; a narrow road fits tw
   for (const k of n.karts) assert.ok(Math.abs(k.d) <= NARROW_W - 0.9 + 1e-9, `narrow grid d ${k.d}`);
 });
 
-test('every track has 1-3 jumps on straights; a kart at race speed flies over each and lands', () => {
+test('every track with jumps has 1-3 on straights; a kart at race speed flies over each and lands', () => {
   for (let id = 0; id < TRACKS.length; id++) {
-    if (TRACKS[id].launch) continue; // launch maps have a curved ramp at every corner instead of jumps
+    if (TRACKS[id].launch || TRACKS[id].jumps === 0) continue; // launch maps have a curved ramp at every corner instead; Razor is too slow for jumps
     const tr = trackFor(id);
     assert.ok(tr.jumps.length >= 1 && tr.jumps.length <= 3, `${TRACKS[id].name}: ${tr.jumps.length} jumps`);
     for (const j of tr.jumps) {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { wrapAngle, HALF_W, FINISH_PAD, FALL_TIME, OFF_TIME, TUNE_DEFAULT, LANE_W, LAND_W, RAMP_L, RAMP_H, RAMP_AT, finishS, laneStarts, trackFor, sample, worldPos, createRace, stepRace, standings, dragForce, draftTarget, DRAFT, TUCK_CUT } from '../shared/core.js';
+import { wrapAngle, HALF_W, FINISH_PAD, FALL_TIME, OFF_TIME, TUNE_DEFAULT, LANE_W, LAND_W, RAMP_L, RAMP_H, RAMP_AT, RAMP_R, finishS, laneStarts, trackFor, sample, worldPos, createRace, stepRace, standings, dragForce, draftTarget, DRAFT, TUCK_CUT } from '../shared/core.js';
 import { createMusic, pickSection } from './music.js';
 import { initFullscreen } from './fullscreen.js';
 import { createSfx } from './sfx.js';
@@ -221,7 +221,7 @@ function buildWorld() {
   }
   const finM = wlam({ map: checkTex }); checkTex.repeat.set(1, 1);
   strip(FIN, FIN + 2, -tr.halfW, tr.halfW, 0.02, 0.5, finM, 2);
-  for (const j of tr.jumps) strip(j - 1.2, j, -tr.halfW, tr.halfW, 0.03, 1 / 1.2, wlam({ map: kerbTex }), 0.6); // striped lip on each jump
+  for (const j of tr.jumps) strip(j - 0.6, j + 0.6, -tr.halfW, tr.halfW, 0.02, 1 / 1.2, wlam({ map: kerbTex }), 0.6); // a painted stripe on the crest of each jump (flat paint: the road itself is smooth)
   
   function wall(side) {
     const pos = [], uv = [], idx = []; const p = new THREE.Vector3(); let row = 0;
@@ -241,14 +241,14 @@ function buildWorld() {
   }
   wall(-1); wall(1);
   if (tr.edge) { // launch maps: the curved ramp on the outside of every corner (a quarter pipe that turns the edge of the road up into the sky)
-    const R = 2.4, N = 9, rampM = wlam({ map: kerbTex, side: THREE.DoubleSide });
+    const R = RAMP_R, N = 9, rampM = wlam({ map: kerbTex, side: THREE.DoubleSide });
     for (const side of [-1, 1]) {
       for (let i = 0; i < tr.n;) {
         if (tr.edge[i] !== side) { i++; continue; }
         let j = i; while (j < tr.n && tr.edge[j] === side) j++;
         const s0 = i * DSTEP, s1 = Math.min(OPEN, (j - 1) * DSTEP), pos = [], uv = [], idx = []; const p = new THREE.Vector3(); let row = 0;
         for (let s = s0; s <= s1 + 1e-6 || row < 2; s += 1) {
-          const ss = Math.min(s, s1), t = Math.min(1, Math.min(ss - s0, s1 - ss) / 6), k = t * t * (3 - 2 * t); sample(tr, ss, O);
+          const ss = Math.min(s, s1), k = tr.edgeK[Math.min(tr.n - 1, Math.round(ss / DSTEP))]; sample(tr, ss, O); // the same ramp height the physics uses
           for (let q = 0; q < N; q++) {
             const th = (q / (N - 1)) * Math.PI / 2, dProf = tr.halfW - R + R * Math.sin(th), yProf = R * (1 - Math.cos(th)); // flush with the road at the start, vertical at the end
             const d = tr.halfW - (tr.halfW - dProf) * k; worldPos(O, side * d, p); pos.push(p.x, p.y + yProf * k + 0.02, p.z); uv.push(q / (N - 1), ss / 1.2);
@@ -558,6 +558,16 @@ function kartFrame(k) {
   const cb = Math.cos(O.bank), sb = Math.sin(O.bank);
   vR.set(-O.tz * cb, -sb, O.tx * cb).normalize();
   vN.crossVectors(vR, vT).normalize();
+  if (tr.edge) { // on a curved ramp: lean with the surface (looks only; the sim does the riding)
+    const ix = Math.max(0, Math.min(tr.n - 1, Math.round(k.s / DSTEP))), es = tr.edge[ix], hw = tr.halfW, kk = tr.edgeK[ix];
+    if (es && es === Math.sign(k.d) && kk > 0.02) {
+      const sg = 1 - (hw - es * k.d) / (RAMP_R * kk);
+      if (sg > 0 && sg < 1) {
+        const c = Math.sqrt(1 - sg * sg), fh = kk * RAMP_R * (1 - c), w = Math.max(0, Math.min(1, 1 - ((k.h || 0) - fh) / 1.5));
+        if (w > 0) { vN.multiplyScalar(1 - w * (1 - c)).addScaledVector(vR, -es * sg * w).normalize(); vR.crossVectors(vT, vN).normalize(); }
+      }
+    }
+  }
   vF.copy(vT).multiplyScalar(Math.cos(k.psi)).addScaledVector(vR, Math.sin(k.psi)).normalize();
   vX.crossVectors(vF, vN).normalize();
 }
@@ -577,13 +587,25 @@ function wheelFit(k) {
   const lift = Math.max(0, _d.subVectors(vP, wC).dot(vN)); // on a crest the middle of the kart must not sink into the road
   vP.copy(wC).addScaledVector(vN, lift);
 }
+const UPV = new THREE.Vector3(0, 1, 0), hF = new THREE.Vector3();
 function placeKart(k, mesh, t) {
   kartFrame(k);
-  const air = (k.h || 0) > 0.05 || k.fallen > 0;
-  if (!air) wheelFit(k); // in the air it keeps following its flight path
-  mB.makeBasis(vX, vN, vF.clone().negate()); qT.setFromRotationMatrix(mB);
+  const air = (k.h || 0) > 0.05 || k.fallen > 0, flying = (k.h || 0) > 0.05 && !(k.fallen > 0);
   const ud = mesh.userData, dt = ud.lastT ? Math.min(0.1, Math.max(0, t - ud.lastT)) : 1; ud.lastT = t;
-  if (!ud.q || dt >= 1 || dt === 0 && !ud.q) ud.q = qT.clone(); else ud.q.slerp(qT, 1 - Math.exp(-dt * (air ? 6 : 22))); // eased, so a lip or a landing never snaps
+  if (!air) wheelFit(k);
+  // Pitch has inertia (looks only). On the road the kart pitches with the road, turning at the rate the road's bend and its speed give.
+  // In the air nothing can twist it, so it keeps the pitch and the pitch rate it had as it left the crest: it noses over at that rate
+  // until it lands, and the springs settle it onto the road.
+  if (!flying) {
+    const i = Math.max(1, Math.min(tr.n - 2, Math.round(k.s / DSTEP))), g = tr.grade[i], dg = (tr.grade[i + 1] - tr.grade[i - 1]) / (2 * DSTEP);
+    ud.pitch = -Math.atan(g); ud.pRate = -dg / (1 + g * g) * k.v * Math.cos(k.psi);
+  } else if (ud.pitch != null && dt < 1) {
+    ud.pitch = Math.max(-0.9, Math.min(0.6, ud.pitch + ud.pRate * dt));
+    hF.set(vF.x, 0, vF.z).normalize(); vF.copy(hF).multiplyScalar(Math.cos(ud.pitch)).addScaledVector(UPV, Math.sin(ud.pitch)).normalize();
+    vX.crossVectors(vF, UPV).normalize(); vN.crossVectors(vX, vF).normalize();
+  }
+  mB.makeBasis(vX, vN, vF.clone().negate()); qT.setFromRotationMatrix(mB);
+  if (!ud.q || dt >= 1 || dt === 0 && !ud.q) ud.q = qT.clone(); else ud.q.slerp(qT, 1 - Math.exp(-dt * (air ? 14 : 22))); // eased, so a landing settles instead of snapping
   mesh.quaternion.copy(ud.q);
   mesh.position.copy(vP);
   // body roll: leans outward as balance load builds; tips onto its side when the rider falls

@@ -73,11 +73,13 @@ test('a grudge changes how a bot drives: bots with full revenge pin you; calm on
   assert.equal(run(0), 0); assert.ok(run(1) >= 2, 'revenge bots pin you');
 });
 
-test('jumps: three per race at any length, and never more than about a metre of air however fast', () => {
-  const tr = trackFor(0, { length: 10 }); assert.ok(tr.jumps.length <= 3);
+test('jumps: real flights, higher the faster you go, and still modest at 119 km/h', () => {
+  const tr = trackFor(3); assert.ok(tr.jumps.length <= 3);
   for (const j of tr.jumps) {
-    const k = makeKart(0, j - 30, 0, false, 1), O = {}; k.v = 33; k.tuck = 1; let maxH = 0;
-    for (let n = 0; n < 4 * 120 && k.s < j + 60; n++) { stepKart(k, tr, T, H, O); k.v = Math.max(k.v, 33); maxH = Math.max(maxH, k.h); }
-    assert.ok(maxH <= JUMP_H_MAX + 0.05, `${maxH.toFixed(2)} m at 119 km/h`); assert.ok(maxH > 0.4, 'still a jump');
+    const fly = (v) => { const k = makeKart(0, j - 30, 0, false, 1), O = {}; k.v = v; k.tuck = 1; let maxH = 0;
+      for (let n = 0; n < 4 * 120 && k.s < j + 70; n++) { stepKart(k, tr, T, H, O); k.v = Math.max(k.v, v); maxH = Math.max(maxH, k.h); } return maxH; };
+    const h24 = fly(24), h33 = fly(33);
+    assert.ok(h33 > h24 * 2, `${h24.toFixed(2)} m at 86 km/h, ${h33.toFixed(2)} m at 119 km/h`);
+    assert.ok(h33 > 0.8 && h33 < JUMP_H_MAX * 2, `${h33.toFixed(2)} m at 119 km/h`);
   }
 });

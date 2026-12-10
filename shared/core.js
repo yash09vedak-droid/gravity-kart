@@ -58,25 +58,42 @@ function makeRamps(fin, halfW) {
   return RAMP_POS.map((f, i) => ({ s0: fin + RAMP_AT, s1: fin + RAMP_AT + RAMP_L, d: f * halfW, w, yaw: RAMP_YAW[i] }));
 }
 
-// Jumps: a short ramp that rises (KICK_UP), a sharp lip, then a steeper drop (KICK_DROP) before the normal slope returns.
-// Only on long straights, so nobody lands into a wall. Up to three per track, spread out.
-export const JUMP_H_MAX = 1.0; // a jump never lifts a kart more than this above the road (about the barrier top), however fast it goes
-// Launch maps: a kart that slides onto the curved ramp at the outside of a corner is thrown up and out (see stepKart)
-const LAUNCH_LEAD = 8, LAUNCH_D = 1.4, LAUNCH_VMIN = 2, LAUNCH_RAMP_H = 0.14, LAUNCH_YAW = 0.45;
-const KICK_UP = -0.03, KICK_DROP = 0.21, KICK_RAMP = 6, KICK_FALL = 10, LIP_ROUND = 1;
+// Jumps (v1.45): a real roller made only of smooth slope changes, so the road never has a kink in it.
+// The road eases a little flatter, then rounds over a crest into a steeper landing slope, then eases back to its normal slope.
+// Nothing launches the kart: over the crest the road bends away, and a kart faster than about sqrt(g / bend) (JUMP_V, ~58 km/h)
+// cannot follow it, so it flies as a thrown body would; a slower kart rolls over. The landing slope is long enough for a 120 km/h kart.
+// Only on long straights, so nobody lands into a wall. Up to three per track (designed long tracks say how many), spread out.
+export const JUMP_H_MAX = 1.0; // (old cap, kept for reference; no longer applied) the shape now gives ~0.4 m at 85 km/h, ~1.5 m at 120 km/h
+const JUMP_EASE = 0.09, JUMP_STEP = 0.2, JUMP_IN = 16, JUMP_TABLE = 4, JUMP_CREST = 8, JUMP_LAND = 34, JUMP_OUT = 30, JUMP_MIN_G = 0;
+export const JUMP_V = Math.sqrt(9.81 * JUMP_CREST / (1.5 * JUMP_STEP)); // ~16 m/s (58 km/h): smoothstep's sharpest bend is 1.5 x step / length
+export const RAMP_R = 2.4; // the curved ramp at the outside of a corner is a quarter pipe of this radius
+const LAUNCH_LEAD = 8, RAMP_TAPER = 6;
 function addJumps(kap, grade, n, finI, parts = 3) {
-  const straight = (i) => { for (let j = i - 12; j <= i + 40; j++) if (j < 0 || j >= n || Math.abs(kap[j]) > 0.012) return false; return true; };
-  const jumps = [], from = 170, to = finI - 90, third = (to - from) / parts;
+  const before = JUMP_IN + JUMP_TABLE + JUMP_CREST / 2, after = JUMP_CREST / 2 + JUMP_LAND + JUMP_OUT; // around the take-off point
+  const straight = (i) => { // straight where a kart is in the air (take-off to the far end of the landing slope); the easing in and out may be on a gentle bend
+    for (let j = Math.floor(i - before - 4); j <= i + after; j++) {
+      if (j < 0 || j >= n) return false;
+      if (Math.abs(kap[j]) > (j >= i - 12 && j <= i + JUMP_CREST / 2 + JUMP_LAND + 6 ? 0.012 : 0.03)) return false;
+    }
+    return true;
+  };
+  const ss = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
+  const jumps = [], from = 170, to = finI - 90 - JUMP_LAND, third = (to - from) / parts;
   for (let part = 0; part < parts; part++) {
     for (let i = Math.round(from + part * third); i < from + (part + 1) * third; i += 2) {
       if (!straight(i) || (jumps.length && i - jumps[jumps.length - 1] < 150)) continue;
-      for (let j = 0; j < KICK_RAMP; j++) grade[i - KICK_RAMP + j] = KICK_UP;
-      const g0 = grade[i + KICK_FALL + 4], drop = Math.max(KICK_DROP, g0 + 0.13); // always clearly steeper than the road after it
-      for (let j = 0; j < KICK_FALL; j++) { const f = j / KICK_FALL; grade[i + j] = drop * (1 - f * f) + g0 * f * f; }
-      // round off the corners: into the ramp, over the lip, out of the drop (a crest, not a step; it still throws you at speed)
-      const a = i - KICK_RAMP - 6, b = i + KICK_FALL + 6, part = grade.slice(a, b + 1), round = smooth(part, LIP_ROUND);
-      for (let j = 3; j < part.length - 3; j++) grade[a + j] = round[j];
-      jumps.push(i); break;
+      const a0 = Math.round(i - before), c0 = a0 + JUMP_IN + JUMP_TABLE, l0 = c0 + JUMP_CREST, o0 = l0 + JUMP_LAND, e = o0 + JUMP_OUT;
+      const orig = grade.slice(a0, e + 1), base = orig[0];
+      const low = Math.max(JUMP_MIN_G, base - JUMP_EASE), top = low + JUMP_STEP; // never uphill, so a slow kart can never stall on it
+      for (let q = a0; q <= e; q++) {
+        const g0 = orig[q - a0];
+        grade[q] = q < a0 + JUMP_IN ? g0 + (low - g0) * ss((q - a0) / JUMP_IN)
+          : q < c0 ? low
+          : q < l0 ? low + (top - low) * ss((q - c0) / JUMP_CREST)
+          : q < o0 ? top
+          : top + (g0 - top) * ss((q - o0) / JUMP_OUT);
+      }
+      jumps.push(c0 + JUMP_CREST / 2); break; // the take-off point: where the crest bends away fastest
     }
   }
   return jumps.map((i) => i * DS);
@@ -111,7 +128,7 @@ export function buildTrack(id = 0, { jumps = false, halfW = HALF_W, lanes = 0, l
   kap = smooth(kap, 5);
   // Launch maps: the outer edge of every corner is a curved ramp. edge[i] = which side (+1 / -1) has the ramp at sample i (0 = none).
   // It starts a little before the corner (a kart that brakes late is already sliding wide) and runs a little past it.
-  let edge = null;
+  let edge = null, edgeK = null;
   if (def.launch) {
     edge = new Int8Array(n);
     for (let i = 0; i < n;) {
@@ -119,6 +136,13 @@ export function buildTrack(id = 0, { jumps = false, halfW = HALF_W, lanes = 0, l
       const side = -Math.sign(kap[i]); let j = i;
       while (j < n && Math.abs(kap[j]) > 0.012 && -Math.sign(kap[j]) === side) j++;
       for (let q = Math.max(0, i - LAUNCH_LEAD); q < Math.min(n, j + 4); q++) if (!edge[q]) edge[q] = side;
+      i = j;
+    }
+    edgeK = new Float32Array(n); // how much of the ramp is there: it rises out of the road over its first and last few metres
+    for (let i = 0; i < n;) {
+      if (!edge[i]) { i++; continue; }
+      let j = i; while (j < n && edge[j] === edge[i]) j++;
+      for (let q = i; q < j; q++) { const t = Math.min(1, Math.min(q - i, j - 1 - q) * DS / RAMP_TAPER); edgeK[q] = t * t * (3 - 2 * t); }
       i = j;
     }
   }
@@ -136,7 +160,7 @@ export function buildTrack(id = 0, { jumps = false, halfW = HALF_W, lanes = 0, l
   py[0] = 60;
   for (let i = 1; i < n; i++) py[i] = py[i - 1] - grade[i - 1] * DS;
   return { id, n, len: (n - 1) * DS, px, py, pz, tx, tz, kap, grade, bank, halfW, jumps: jumpAt, narrow: halfW < HALF_W, abreast: def.abreast || 2,
-    fin, ramps: jumps ? makeRamps(fin, halfW) : [], lanes, length, launch: !!def.launch, edge };
+    fin, ramps: jumps ? makeRamps(fin, halfW) : [], lanes, length, launch: !!def.launch, edge, edgeK };
 }
 
 export function sample(tr, s, o) {
@@ -264,14 +288,11 @@ export function stepKart(k, tr, tune, dt, o) {
   sample(tr, k.s, o);
   const vRoad = -o.grade * sdot; // how fast the road under the kart is going up or down now
   k.vy -= G * dt;
-  if (k.h > 0 && tr.jumps?.length && k.s < finishS(tr) - 20) { // over a jump: rise no faster than a throw that peaks at JUMP_H_MAX (finish ramps keep their big air)
-    const um = Math.sqrt(2 * G * Math.max(0, JUMP_H_MAX - k.h)); if (k.vy - vRoad > um) k.vy = vRoad + um;
-  }
   k.h += (k.vy - vRoad) * dt; // vy is the kart's own vertical speed, kept from the last tick
   if (k.h <= 0) {
     if (air) { // landing after a real flight (rolling through a dip is not a landing)
-      const impact = Math.max(0, vRoad - k.vy); // downward speed into the road, m/s
-      k.v += o.grade * impact; // on a downslope, the part of the fall along the road becomes speed
+      const impact = Math.max(0, vRoad - k.vy); // speed into the road, m/s (vertical, relative to the road)
+      k.v += o.grade * impact / (1 + o.grade * o.grade); // the road takes the part of the motion square to its surface; on a downslope the rest of the fall becomes speed along it
       if (impact > LAND_HARD) k.v *= 1 - Math.min(0.3, (impact - LAND_HARD) * 0.05); // a hard landing scrubs speed
     }
     k.h = 0; k.vy = vRoad;
@@ -280,12 +301,26 @@ export function stepKart(k, tr, tune, dt, o) {
   if (k.wallHit > 0.3) k.scrapeT += dt;
   if (tr.ramps && tr.ramps.length) rideRamps(k, tr, sdot, vRoad);
   const fin = finishS(tr);
-  if (tr.launch && !k.over && k.h <= AIR_H && k.s < fin && k.v > LAUNCH_VMIN) { // the curved ramp on the outside of a corner
-    const e = tr.edge[Math.max(0, Math.min(tr.n - 1, Math.round(k.s / DS)))];
-    if (e && e === Math.sign(k.d) && Math.abs(k.d) >= (tr.halfW || HALF_W) - LAUNCH_D) {
-      // up the ramp and over the barrier: the faster, the higher and further. It always comes down outside the road, so it always costs a fall.
-      k.over = true; k.d = e * ((tr.halfW || HALF_W) - 0.4); k.psi = e * Math.max(e * k.psi, LAUNCH_YAW);
-      k.v *= 0.9; k.h = Math.max(k.h, LAUNCH_RAMP_H); k.vy = vRoad + Math.max(3, Math.min(22, 0.8 * k.v)); k.launched = (k.launched || 0) + 1;
+  let rampSide = 0; // on a launch map, the side of the road whose edge is a curved ramp at this point (0 = none)
+  if (tr.launch && k.s < fin) {
+    const ix = Math.max(0, Math.min(tr.n - 1, Math.round(k.s / DS))), es = tr.edge[ix];
+    if (es && es === Math.sign(k.d)) {
+      rampSide = es; const hw = tr.halfW || HALF_W, e = es * k.d, kk = tr.edgeK[ix];
+      // The ramp is a real surface: the kart rides up it with whatever sideways speed it has. The surface turns that sideways speed
+      // into height (an inelastic contact, no push from anywhere); at the lip it leaves with the speed it has left, nearly straight up.
+      const sg = 1 - (hw - e) / (RAMP_R * kk);
+      if (kk > 0.02 && sg > 0 && e <= hw) {
+        const sgm = Math.min(sg, 0.9999), c = Math.sqrt(1 - sgm * sgm), fh = kk * RAMP_R * (1 - c);
+        if (k.h < fh) {
+          k.h = fh;
+          const sn = k.v < 0 ? -1 : 1, vf = k.v * Math.cos(k.psi), eu = es * k.v * Math.sin(k.psi), w = k.vy - vRoad;
+          const vn = -sgm * eu + c * w; // speed into the surface (negative = into it)
+          if (vn < 0) {
+            const eu2 = eu + vn * sgm, w2 = w - vn * c, u2 = es * eu2;
+            k.psi = Math.atan2(sn * u2, sn * vf); k.v = sn * Math.hypot(vf, u2); k.vy = vRoad + w2;
+          }
+        }
+      }
     }
   }
   if (tr.ramps?.length && k.s > fin + 3) { // past the line the barriers stop: the landing area is open
@@ -294,7 +329,10 @@ export function stepKart(k, tr, tune, dt, o) {
   } else {
     // lanes mode: each kart has its own lane walls; otherwise the road's
     const lane = k.laneC != null && k.s < fin, c = lane ? k.laneC : 0, wl = (lane ? k.laneW / 2 : tr.halfW || HALF_W) - 0.55;
-    if (Math.abs(k.d - c) > wl) {
+    if (rampSide) { // no barrier here, only the ramp: past its lip the kart is over the edge and has to come down outside the road
+      if (rampSide * k.d > (tr.halfW || HALF_W)) { if (!k.over) { k.over = true; k.launched = (k.launched || 0) + 1; } else if (k.h <= AIR_H) offTrack(k); }
+      else k.over = false;
+    } else if (Math.abs(k.d - c) > wl) {
       // Past the barrier. A kart that left the ground high enough goes over it (no invisible wall) and keeps flying on its
       // heading; when it comes down outside the road it has left the track. In lane mode the dividers always hold.
       if (k.over) { if (k.h <= AIR_H) offTrack(k); }
@@ -457,7 +495,7 @@ function tickStatus(k, dt, tr) {
   if (k.oil > 0) k.oil = Math.max(0, k.oil - dt);
   if (!(k.fallen > 0)) { k.out = 0; return false; }
   k.fallen -= dt; k.v *= Math.exp(-dt * 3); k.steer = 0; k.brake = 0; k.tuck = 0; k.h = 0; k.vy = 0;
-  if (k.fallen <= 0) { k.fallen = 0; k.psi = 0; k.v = 2; k.ghost = GHOST_TIME; const c = k.laneC ?? 0, m = k.laneC != null ? k.laneW / 2 - 0.6 : Math.min(2.8, (tr?.halfW || HALF_W) - (tr?.launch ? 2.3 : 0.9)); k.d = Math.max(c - m, Math.min(c + m, k.d)); }
+  if (k.fallen <= 0) { k.fallen = 0; k.psi = 0; k.v = 2; k.ghost = GHOST_TIME; const c = k.laneC ?? 0, m = k.laneC != null ? k.laneW / 2 - 0.6 : Math.min(2.8, (tr?.halfW || HALF_W) - (tr?.launch ? RAMP_R + 0.1 : 0.9)); k.d = Math.max(c - m, Math.min(c + m, k.d)); }
   return true;
 }
 // After the line a kart brakes to a stop by itself

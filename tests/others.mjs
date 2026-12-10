@@ -103,8 +103,8 @@ test('GO: everybody starts on the same tick as you and nobody drifts off the gri
 });
 
 test('falls: the client never starts one; the server\'s arrives as one jump; ghost follows', (t) => {
-  // the other kart forces its steering at 24 m/s from the left side of the road: the balance meter climbs for about a second
-  const hard = () => ({ steer: 1, brake: 0, tuck: 0, assist: false });
+  // the other kart forces its steering (a hand-brake drift, v1.47) at 24 m/s from the left side of the road: the balance meter climbs for about a second
+  const hard = () => ({ steer: 1, brake: 1, tuck: 0, assist: false });
   const poke = (run, n) => { if (n === GO_TICK + 2) { Object.assign(run.race.karts[0], { s: 20, v: 24, psi: 0 }); Object.assign(run.race.karts[1], { s: 3, d: -3.2, v: 24, psi: 0, steer: 1.8, tip: 0.5 }); } };
   const r = rig({ down: 18, humans: 2, plan: [STRAIGHT, hard], poke, seconds: 10 });
   const fallTick = r.truth.findIndex((row) => row && row[1].fallen > 0);

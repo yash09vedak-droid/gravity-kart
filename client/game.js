@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { wrapAngle, HALF_W, FINISH_PAD, FALL_TIME, OFF_TIME, TUNE_DEFAULT, LANE_W, LAND_W, RAMP_L, RAMP_H, RAMP_AT, RAMP_R, RAMP_WALL, wallAt, finishS, laneStarts, trackFor, sample, worldPos, createRace, stepRace, standings, dragForce, draftTarget, DRAFT, TUCK_CUT } from '../shared/core.js';
+import { wrapAngle, HALF_W, FINISH_PAD, FALL_TIME, OFF_TIME, TUNE_DEFAULT, LANE_W, LAND_W, RAMP_L, RAMP_H, RAMP_AT, RAMP_R, RAMP_WALL, wallAt, moveOn as moveOnCore, finishS, laneStarts, trackFor, sample, worldPos, createRace, stepRace, standings, dragForce, draftTarget, DRAFT, TUCK_CUT } from '../shared/core.js';
 import { createMusic, pickSection } from './music.js';
 import { initFullscreen } from './fullscreen.js';
 import { createSfx } from './sfx.js';
@@ -747,6 +747,13 @@ addEventListener('pointerdown', (e) => {
 const tilt = createTilt();
 let padCalAt = 0, padIn = null, padAt = 0, padPrevThrow = 0, padPrevBoost = 0, pad = null;
 const input = { steer: 0, brake: 0, tuck: 0, assist: false, throw: 0, boost: 0, aim: 0 };
+// v1.47: smooth drawing. The physics moves in steps of 1/120 s, but the screen draws at its own rate, so a frame can land up to a
+// step after the newest one, and from frame to frame the karts would move by uneven amounts (a fine stutter, worst at 30 fps).
+// Each kart is drawn moved on by the time since its newest step, on its own speed and heading (looks only; the physics is untouched).
+const AO = {}, ahead = new Map(); // ahead: solo karts moved for drawing -> their true values, put back before the next physics step
+const moveOn = (k, t) => moveOnCore(k, tr, t, AO);
+function drawAhead(karts, t) { for (const k of karts) { ahead.set(k, [k.s, k.d, k.psi, k.h]); moveOn(k, t); } }
+function undoAhead() { for (const [k, a] of ahead) { k.s = a[0]; k.d = a[1]; k.psi = a[2]; k.h = a[3]; } ahead.clear(); }
 const inputs = new Map(); // kart id -> input, as stepRace expects
 function readInput() {
   let st = 0, br = 0, tk = 0, bo = 0;
@@ -1037,7 +1044,7 @@ function updHud() {
   $('slip').style.opacity = w.slip > 0.05 ? 1 : 0;
   const bal = $('bal'); const showBal = p.tip > 0.02 || Math.abs(p.steer) > 1.02;
   bal.style.opacity = showBal ? 1 : 0; $('balF').style.width = Math.min(100, p.tip * 100) + '%';
-  $('balT').textContent = p.tip > 0.6 ? 'Easing off or you fall!' : Math.abs(p.steer) > 1.02 ? 'Forcing the turn: losing speed' : 'Balance';
+  $('balT').textContent = p.tip > 0.6 ? 'Easing off or you fall!' : Math.abs(p.steer) > 1.02 ? 'Hand-brake drift: losing speed' : 'Balance';
   race.karts.forEach((k) => { if (k.falls > (k._shownFalls || 0)) { k._shownFalls = k.falls; toast(k === player ? 'You fell! Respawning…' : `Bot ${k.id + 1} fell`, k === player); } });
   $('rush').style.opacity = Math.max(0, Math.min(0.9, (w.v - 14) / 16), boostFx * 0.6);
   if (online && online.boostMax > 0) { const el = $('bst'); el.classList.toggle('on', p.boostT > 0); el.textContent = p.boostT > 0 ? '🔥 BOOST!' : `🔥 Boosts: ${p.boosts} (${online.mode === 'powers' ? 'X' : 'Q'} / button)`; }
@@ -1860,6 +1867,10 @@ function frame(now) {
   const dt = Math.min(0.05, real); adapt((now - last) || 16); lagCheck((now - last) || 16); last = now; const t = now / 1000;
   if (race && state === 'online') {
     readInput(); online.update(real, input); // our kart is predicted, the server has the final word
+    if (S.smooth !== 'off' && !online.results) { // the drawn karts are copies, rewritten every frame, so they are simply moved on (nothing to put back)
+      if (online.own.ready) moveOn(player, online.acc);
+      if (online.others === 'ahead' && online.ex.ready) for (const k of race.karts) if (k !== player) moveOn(k, online.acc);
+    }
     drawRace(dt, t); updNet(dt);
     for (const m of online.emotes.splice(0)) showEmote(m.id, m.e);
     if (online.mode !== 'basic') updBalloons(); else aimLine.visible = false;
@@ -1868,10 +1879,12 @@ function frame(now) {
     else if (!online.results && finSeq && finSeq.done && !spec && !specOff) startSpec(); // nothing else to see while the others finish: watch them
     updSpec();
   } else if (race && state === 'race') {
+    undoAhead(); // the true positions back before the physics moves on
     if (!phone.paused()) { readInput(); acc += dt * slowMo(); } else acc = 0; // phones: the race waits behind the rotate screen and the editor
     const h = 1 / 120;
     inputs.clear(); inputs.set(player.id, input);
     while (acc >= h) { stepRace(race, tr, S.tune, h, inputs); acc -= h; if (rv) rivalEvents(rv.W.step(race, player, tr.halfW, h)); }
+    if (S.smooth !== 'off') drawAhead(race.karts, acc);
     drawRace(dt, t); if (rv) rivalTick(); else botTease();
     finishSequence(dt);
     if (finSeq && finSeq.done) { resTimer += dt; if (spec) updSpec(); else if ($('res').style.display !== 'flex') showResults(); else if (Math.floor(resTimer * 2) !== Math.floor((resTimer - dt) * 2)) showResults(); }

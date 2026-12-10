@@ -35,7 +35,7 @@ test('predicting a lone kart gives exactly what the server computes', () => {
 test('prediction never starts a fall by itself', () => {
   const k = { ...createRace(tr, TUNE_DEFAULT, 0, { humans: 1, seed: 1 }).karts[0], s: 100, v: 24 }, o = {};
   let top = 0;
-  for (let i = 0; i < 360; i++) { k.v = 24; k.d = 0; k.psi = 0; predictKart(k, tr, TUNE_DEFAULT, H, { steer: 1, brake: 0, tuck: 0, assist: false }, o); top = Math.max(top, k.tip); }
+  for (let i = 0; i < 360; i++) { k.v = 24; k.d = 0; k.psi = 0; predictKart(k, tr, TUNE_DEFAULT, H, { steer: 1, brake: 1, tuck: 0, assist: false }, o); top = Math.max(top, k.tip); } // a hand-brake drift
   assert.equal(k.falls, 0); assert.equal(k.fallen, 0); assert.ok(top > 0.9);
 });
 

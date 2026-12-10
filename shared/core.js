@@ -9,7 +9,7 @@ export const DS = 1;
 export const FINISH_PAD = 45;
 export const ROLL = 0.008;
 export const STEER_OVER = 1.08;
-export const STEER_MAX = 1.8;   // holding steer past 1 forces the kart into a drift
+export const STEER_MAX = 1.8;   // steering past 1 forces the kart into a drift (players: full steering + brake)
 export const TIP_G = 1.35;      // lateral g (plus banking) the rider can hold before tipping
 export const FALL_TIME = 1.6, GHOST_TIME = 5;
 export const BOOST_TIME = 1.4, BOOST_ACCEL = 5; // a short push: about +7 m/s on top of what gravity gives
@@ -47,7 +47,7 @@ export function trackFor(id = 0, opt = false) {
 }
 // Where the finish line is (race tracks carry a longer run-off after it)
 export const finishS = (tr) => tr.fin ?? tr.len - FINISH_PAD;
-export const LEGACY = { headingLimit: false }; // tests only: v1.2's +-1.2 rad heading limit, so the parity test can still prove everything else is unchanged
+export const LEGACY = { headingLimit: false, heldKeyDrift: false }; // tests only: v1.2's +-1.2 rad heading limit and its drift on any full steering (v1.47 needs the brake too), so the parity test can still prove everything else is unchanged
 export const wrapAngle = (a) => a - Math.PI * 2 * Math.floor((a + Math.PI) / (Math.PI * 2)); // to -pi..pi
 
 // Finish ramps: four kickers just after the line, angled outwards on the sides. Where you cross the line picks your ramp.
@@ -474,9 +474,23 @@ export function botControl(k, tr, tune, o, o2, dt = 0) {
   k.tuck = !k.noTuck && !brake && Math.abs(o.kap) < 0.015 && Math.abs(o2.kap) < 0.015 ? 1 : 0;
 }
 
+// v1.47: where to draw a kart t seconds after its newest physics step (t < one step). The physics moves in steps of 1/120 s but a
+// screen draws at its own rate, so without this the karts move by uneven amounts from frame to frame (a fine stutter, worst at 30 fps).
+// It moves s, d, psi and (in the air) h on by the kart's own speed, heading and throw. For drawing only; the race is not changed by it.
+export function moveOn(k, tr, t, o = {}) {
+  if (!(t > 0) || k.fallen > 0 || !Number.isFinite(k.v)) return k;
+  sample(tr, k.s, o);
+  const fac = Math.max(0.3, 1 - k.d * o.kap), sdot = k.v * Math.cos(k.psi) / fac;
+  k.s += sdot * t; k.d += k.v * Math.sin(k.psi) * t; k.psi += ((k.yaw || 0) - o.kap * sdot) * t;
+  if (k.h > 0 && !k.wall) k.h = Math.max(0, k.h + ((k.vy || 0) + o.grade * sdot) * t - 0.5 * G * t * t); // in the air: on along its throw
+  return k;
+}
+
 // Steering rate limiter and pedals for a human kart. The server and client prediction must both use this.
 export function applyInput(k, input, dt) {
-  let tgt = Math.abs(input.steer) > 0.95 ? Math.sign(input.steer) * STEER_MAX : input.steer;
+  // v1.47: full steering turns as hard as the tyres allow (no more drifting just because a key is held). Going past full lock into a
+  // drift is on purpose only: full steering with the brake on (a hand-brake turn).
+  let tgt = Math.abs(input.steer) > 0.95 && (input.brake > 0.5 || LEGACY.heldKeyDrift) ? Math.sign(input.steer) * STEER_MAX : Math.max(-1, Math.min(1, input.steer));
   if (k.daze > 0) tgt = Math.max(-STEER_MAX, Math.min(STEER_MAX, tgt * 0.7 + 0.45 * Math.min(1, k.daze / 0.6) * Math.sin(k.daze * 16))); // splashed: less authority and a wobble
   const ds = tgt - k.steer; let rate;
   if (Math.abs(tgt) < Math.abs(k.steer) || tgt * k.steer < 0) rate = 8; else rate = Math.abs(k.steer) < 1 ? 3.5 : 1.2;

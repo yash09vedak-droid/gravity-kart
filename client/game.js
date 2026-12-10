@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { wrapAngle, HALF_W, FINISH_PAD, FALL_TIME, OFF_TIME, TUNE_DEFAULT, LANE_W, LAND_W, RAMP_L, RAMP_H, RAMP_AT, RAMP_R, finishS, laneStarts, trackFor, sample, worldPos, createRace, stepRace, standings, dragForce, draftTarget, DRAFT, TUCK_CUT } from '../shared/core.js';
+import { wrapAngle, HALF_W, FINISH_PAD, FALL_TIME, OFF_TIME, TUNE_DEFAULT, LANE_W, LAND_W, RAMP_L, RAMP_H, RAMP_AT, RAMP_R, RAMP_WALL, wallAt, finishS, laneStarts, trackFor, sample, worldPos, createRace, stepRace, standings, dragForce, draftTarget, DRAFT, TUCK_CUT } from '../shared/core.js';
 import { createMusic, pickSection } from './music.js';
 import { initFullscreen } from './fullscreen.js';
 import { createSfx } from './sfx.js';
@@ -240,8 +240,8 @@ function buildWorld() {
     const m = new THREE.Mesh(g, wlam({ map: wallTex, side: THREE.DoubleSide })); m.receiveShadow = true; world.add(m);
   }
   wall(-1); wall(1);
-  if (tr.edge) { // launch maps: the curved ramp on the outside of every corner (a quarter pipe that turns the edge of the road up into the sky)
-    const R = RAMP_R, N = 9, rampM = wlam({ map: kerbTex, side: THREE.DoubleSide });
+  if (tr.edge) { // launch maps: the bobsleigh wall on the outside of every corner (the road curves up into a quarter circle, then goes straight up)
+    const R = RAMP_R, N = 11, rampM = wlam({ map: kerbTex, side: THREE.DoubleSide });
     for (const side of [-1, 1]) {
       for (let i = 0; i < tr.n;) {
         if (tr.edge[i] !== side) { i++; continue; }
@@ -249,9 +249,9 @@ function buildWorld() {
         const s0 = i * DSTEP, s1 = Math.min(OPEN, (j - 1) * DSTEP), pos = [], uv = [], idx = []; const p = new THREE.Vector3(); let row = 0;
         for (let s = s0; s <= s1 + 1e-6 || row < 2; s += 1) {
           const ss = Math.min(s, s1), k = tr.edgeK[Math.min(tr.n - 1, Math.round(ss / DSTEP))]; sample(tr, ss, O); // the same ramp height the physics uses
-          for (let q = 0; q < N; q++) {
-            const th = (q / (N - 1)) * Math.PI / 2, dProf = tr.halfW - R + R * Math.sin(th), yProf = R * (1 - Math.cos(th)); // flush with the road at the start, vertical at the end
-            const d = tr.halfW - (tr.halfW - dProf) * k; worldPos(O, side * d, p); pos.push(p.x, p.y + yProf * k + 0.02, p.z); uv.push(q / (N - 1), ss / 1.2);
+          for (let q = 0; q < N; q++) { // N - 1 points round the quarter circle, then the top of the straight-up part
+            const th = (Math.min(q, N - 2) / (N - 2)) * Math.PI / 2, dProf = tr.halfW - R + R * Math.sin(th), yProf = q === N - 1 ? R + RAMP_WALL : R * (1 - Math.cos(th)); // flush with the road at the start
+            const d = tr.halfW - (tr.halfW - dProf) * k; worldPos(O, side * d, p); pos.push(p.x, p.y + yProf * k + 0.02, p.z); uv.push(yProf / (R + RAMP_WALL), ss / 1.2);
           }
           if (row > 0) for (let q = 0; q < N - 1; q++) { const a = (row - 1) * N + q, b = row * N + q; idx.push(a, a + 1, b, a + 1, b + 1, b); }
           row++; if (ss >= s1) break;
@@ -551,6 +551,7 @@ function nameLabel(name, color, parent) {
   s.scale.set(2.2, 0.55, 1); s.position.set(0, 1.75, 0.4); parent.add(s); return s;
 }
 const vP = new THREE.Vector3(), vT = new THREE.Vector3(), vR = new THREE.Vector3(), vN = new THREE.Vector3(), vF = new THREE.Vector3(), vX = new THREE.Vector3(), mB = new THREE.Matrix4();
+const WAc = {};
 function kartFrame(k) {
   sample(tr, k.s, O); worldPos(O, k.d, vP);
   const fly = (k.h || 0) > 0.05; if (k.h > 0) vP.y += k.h; // airborne: above the road, nose following the flight path
@@ -558,14 +559,11 @@ function kartFrame(k) {
   const cb = Math.cos(O.bank), sb = Math.sin(O.bank);
   vR.set(-O.tz * cb, -sb, O.tx * cb).normalize();
   vN.crossVectors(vR, vT).normalize();
-  if (tr.edge) { // on a curved ramp: lean with the surface (looks only; the sim does the riding)
-    const ix = Math.max(0, Math.min(tr.n - 1, Math.round(k.s / DSTEP))), es = tr.edge[ix], hw = tr.halfW, kk = tr.edgeK[ix];
-    if (es && es === Math.sign(k.d) && kk > 0.02) {
-      const sg = 1 - (hw - es * k.d) / (RAMP_R * kk);
-      if (sg > 0 && sg < 1) {
-        const c = Math.sqrt(1 - sg * sg), fh = kk * RAMP_R * (1 - c), w = Math.max(0, Math.min(1, 1 - ((k.h || 0) - fh) / 1.5));
-        if (w > 0) { vN.multiplyScalar(1 - w * (1 - c)).addScaledVector(vR, -es * sg * w).normalize(); vR.crossVectors(vT, vN).normalize(); }
-      }
+  if (tr.edge) { // on a bobsleigh wall: lean with the surface (looks only; the sim does the riding)
+    wallAt(tr, k.s, k.d, WAc);
+    if (WAc.side && WAc.side === Math.sign(k.d) && WAc.sin > 0) {
+      const w = k.wall ? 1 : Math.max(0, Math.min(1, 1 - ((k.h || 0) - WAc.fh) / 1.5));
+      if (w > 0) { vN.multiplyScalar(1 - w * (1 - WAc.cos)).addScaledVector(vR, -WAc.side * WAc.sin * w).normalize(); vR.crossVectors(vT, vN).normalize(); }
     }
   }
   vF.copy(vT).multiplyScalar(Math.cos(k.psi)).addScaledVector(vR, Math.sin(k.psi)).normalize();
@@ -590,7 +588,7 @@ function wheelFit(k) {
 const UPV = new THREE.Vector3(0, 1, 0), hF = new THREE.Vector3();
 function placeKart(k, mesh, t) {
   kartFrame(k);
-  const air = (k.h || 0) > 0.05 || k.fallen > 0, flying = (k.h || 0) > 0.05 && !(k.fallen > 0);
+  const air = (k.h || 0) > 0.05 || k.fallen > 0 || k.wall, flying = (k.h || 0) > 0.05 && !(k.fallen > 0) && !k.wall; // on a bobsleigh wall it leans with the wall instead
   const ud = mesh.userData, dt = ud.lastT ? Math.min(0.1, Math.max(0, t - ud.lastT)) : 1; ud.lastT = t;
   if (!air) wheelFit(k);
   // Pitch has inertia (looks only). On the road the kart pitches with the road, turning at the rate the road's bend and its speed give.
@@ -1255,6 +1253,13 @@ function updCamera(dt, t) {
     const ap = Math.abs(p.psi), ca = p.psi * (ap < Math.PI / 2 ? 0.5 + 0.5 * (ap / (Math.PI / 2)) ** 2 : 1); // behind the kart: half its angle when it points downhill, all of it once it turns round
     const back = vT.clone().multiplyScalar(Math.cos(ca)).addScaledVector(vR, Math.sin(ca)).normalize();
     want = vP.clone().addScaledVector(back, -4.8).addScaledVector(UP, 1.9);
+    if (tr.edge) { // riding a bobsleigh wall: keep the camera inside the run (behind the kart it would end up outside the wall), a little above it
+      wallAt(tr, p.s, p.d, WAc);
+      if (WAc.side && WAc.side === Math.sign(p.d)) {
+        const e = WAc.side * p.d, pull = Math.max(0, e - (tr.halfW - RAMP_R * WAc.k)) + 0.7 * Math.max(0, p.h || 0);
+        if (pull > 0) { sample(tr, p.s, O); want.x += WAc.side * O.tz * pull; want.z -= WAc.side * O.tx * pull; want.y += pull * 0.25; }
+      }
+    }
     look = vP.clone().addScaledVector(vF, 3).addScaledVector(UP, 0.6);
     const f = camInit ? 1 - Math.exp(-dt * 7) : 1;
     camPos.lerp(want, f); camLook.lerp(look, camInit ? 1 - Math.exp(-dt * 12) : 1);

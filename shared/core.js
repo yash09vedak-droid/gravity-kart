@@ -66,8 +66,26 @@ function makeRamps(fin, halfW) {
 export const JUMP_H_MAX = 1.0; // (old cap, kept for reference; no longer applied) the shape now gives ~0.4 m at 85 km/h, ~1.5 m at 120 km/h
 const JUMP_EASE = 0.09, JUMP_STEP = 0.2, JUMP_IN = 16, JUMP_TABLE = 4, JUMP_CREST = 8, JUMP_LAND = 34, JUMP_OUT = 30, JUMP_MIN_G = 0;
 export const JUMP_V = Math.sqrt(9.81 * JUMP_CREST / (1.5 * JUMP_STEP)); // ~16 m/s (58 km/h): smoothstep's sharpest bend is 1.5 x step / length
-export const RAMP_R = 2.4; // the curved ramp at the outside of a corner is a quarter pipe of this radius
-const LAUNCH_LEAD = 8, RAMP_TAPER = 6;
+// Launch maps: the outside of every corner is a bobsleigh wall. The road curves up into a quarter circle of radius RAMP_R and carries on
+// straight up for RAMP_WALL more. It starts well before the corner and rises out of the road over RAMP_TAPER metres at each end.
+export const RAMP_R = 3.0, RAMP_WALL = 1.2;
+const WALL_MU = 0.35; // sideways friction of the tyres on the wall
+const LAUNCH_LEAD = 22, LAUNCH_TAIL = 12, RAMP_TAPER = 12;
+// The wall's cross-section where a kart is: which side it is on (0 = none here), how much of it there is (k), its height at d,
+// and the surface's angle there (sin, cos: 0 = flat road, 1 = vertical). The renderer draws the same shape.
+export function wallAt(tr, s, d, out = {}) {
+  out.side = 0; out.fh = 0; out.sin = 0; out.cos = 1; out.top = 0; out.k = 0;
+  if (!tr.edge) return out;
+  const ix = Math.max(0, Math.min(tr.n - 1, Math.round(s / DS))), es = tr.edge[ix], kk = tr.edgeK[ix];
+  if (!es || kk <= 0.02) return out;
+  const hw = tr.halfW || HALF_W, R = RAMP_R * kk, e = es * d;
+  out.side = es; out.k = kk; out.top = (RAMP_R + RAMP_WALL) * kk;
+  if (e >= hw) { out.fh = R; out.sin = 1; out.cos = 0; return out; } // the straight-up part
+  const sg = 1 - (hw - e) / R;
+  if (sg > 0) { out.sin = sg; out.cos = Math.sqrt(1 - sg * sg); out.fh = R * (1 - out.cos); }
+  return out;
+}
+const WA = {};
 function addJumps(kap, grade, n, finI, parts = 3) {
   const before = JUMP_IN + JUMP_TABLE + JUMP_CREST / 2, after = JUMP_CREST / 2 + JUMP_LAND + JUMP_OUT; // around the take-off point
   const straight = (i) => { // straight where a kart is in the air (take-off to the far end of the landing slope); the easing in and out may be on a gentle bend
@@ -135,7 +153,7 @@ export function buildTrack(id = 0, { jumps = false, halfW = HALF_W, lanes = 0, l
       if (Math.abs(kap[i]) <= 0.012) { i++; continue; }
       const side = -Math.sign(kap[i]); let j = i;
       while (j < n && Math.abs(kap[j]) > 0.012 && -Math.sign(kap[j]) === side) j++;
-      for (let q = Math.max(0, i - LAUNCH_LEAD); q < Math.min(n, j + 4); q++) if (!edge[q]) edge[q] = side;
+      for (let q = Math.max(0, i - LAUNCH_LEAD); q < Math.min(n, j + LAUNCH_TAIL); q++) if (!edge[q]) edge[q] = side;
       i = j;
     }
     edgeK = new Float32Array(n); // how much of the ramp is there: it rises out of the road over its first and last few metres
@@ -193,7 +211,7 @@ export function makeRng(seed) {
 
 export function makeKart(id, s, d, isBot, skill, rng = Math.random) {
   return { id, s, d, psi: 0, v: 0, steer: 0, brake: 0, tuck: 0, isBot, skill, assist: false, rng, overtakes: 0, ahead: new Map(),
-    offset: (rng() - 0.5) * 1.4, slip: 0, sliding: 0, wallHit: 0, bump: 0, tip: 0, fallen: 0, fallSide: 1, ghost: 0, falls: 0, latG: 0, maxAir: 0, airTime: 0, scrapeT: 0, over: false, out: 0,
+    offset: (rng() - 0.5) * 1.4, slip: 0, sliding: 0, wallHit: 0, bump: 0, tip: 0, fallen: 0, fallSide: 1, ghost: 0, falls: 0, latG: 0, maxAir: 0, airTime: 0, scrapeT: 0, over: false, wall: 0, out: 0,
     finished: false, finishTime: 0, yaw: 0, maxV: 0, balloon: 0, reload: 0, daze: 0, boosts: 0, boostT: 0, boostHeld: 0, h: 0, vy: 0, oil: 0, oils: 0 };
 }
 
@@ -237,7 +255,7 @@ export function draftTarget(race, k, look = 34, wide = 4) {
 export function stepKart(k, tr, tune, dt, o) {
   sample(tr, k.s, o);
   const cp = Math.cos(k.psi);
-  const air = k.h > AIR_H; // flying: only drag acts along the road, the wheels have nothing to push on
+  const air = k.h > AIR_H && !k.wall; // flying: only drag acts along the road, the wheels have nothing to push on (riding a bobsleigh wall is not flying)
   // Load on the wheels: a crest makes the kart light (less grip), a dip presses it down (more grip)
   const load = air ? 0 : Math.max(0.15, Math.min(1.6, 1 - gradeBend(tr, k.s) * k.v * k.v / G));
   const aG = air ? 0 : G * o.grade * tune.slope * cp;
@@ -272,7 +290,7 @@ export function stepKart(k, tr, tune, dt, o) {
   const latA = Math.abs(yaw) * Math.abs(k.v); // after the drift scrub
   const tipLim = G * (TIP_G + Math.max(-0.3, Math.tan(Math.sign(yaw) * o.bank)));
   k.latG = latA / G;
-  if (!air && latA > tipLim) k.tip += (latA / tipLim - 1) * 25 * dt; else k.tip = Math.max(0, k.tip - 1.5 * dt);
+  if (!air && !k.wall && latA > tipLim) k.tip += (latA / tipLim - 1) * 25 * dt; else k.tip = Math.max(0, k.tip - 1.5 * dt); // on a wall the wall carries the load
   if (k.tip >= 1) { k.fallen = FALL_TIME; k.fallSide = -Math.sign(yaw) || 1; k.falls++; k.tip = 0; }
   const fac = Math.max(0.3, 1 - k.d * o.kap);
   const sdot = k.v * cp / fac;
@@ -301,28 +319,42 @@ export function stepKart(k, tr, tune, dt, o) {
   if (k.wallHit > 0.3) k.scrapeT += dt;
   if (tr.ramps && tr.ramps.length) rideRamps(k, tr, sdot, vRoad);
   const fin = finishS(tr);
-  let rampSide = 0; // on a launch map, the side of the road whose edge is a curved ramp at this point (0 = none)
+  let rampSide = 0, onWall = 0; // on a launch map: the side whose edge is a bobsleigh wall here (0 = none), and whether the kart is riding it
   if (tr.launch && k.s < fin) {
-    const ix = Math.max(0, Math.min(tr.n - 1, Math.round(k.s / DS))), es = tr.edge[ix];
-    if (es && es === Math.sign(k.d)) {
-      rampSide = es; const hw = tr.halfW || HALF_W, e = es * k.d, kk = tr.edgeK[ix];
-      // The ramp is a real surface: the kart rides up it with whatever sideways speed it has. The surface turns that sideways speed
-      // into height (an inelastic contact, no push from anywhere); at the lip it leaves with the speed it has left, nearly straight up.
-      const sg = 1 - (hw - e) / (RAMP_R * kk);
-      if (kk > 0.02 && sg > 0 && e <= hw) {
-        const sgm = Math.min(sg, 0.9999), c = Math.sqrt(1 - sgm * sgm), fh = kk * RAMP_R * (1 - c);
-        if (k.h < fh) {
-          k.h = fh;
-          const sn = k.v < 0 ? -1 : 1, vf = k.v * Math.cos(k.psi), eu = es * k.v * Math.sin(k.psi), w = k.vy - vRoad;
-          const vn = -sgm * eu + c * w; // speed into the surface (negative = into it)
-          if (vn < 0) {
-            const eu2 = eu + vn * sgm, w2 = w - vn * c, u2 = es * eu2;
-            k.psi = Math.atan2(sn * u2, sn * vf); k.v = sn * Math.hypot(vf, u2); k.vy = vRoad + w2;
-          }
+    const w = wallAt(tr, k.s, k.d, WA);
+    if (w.side && w.side === Math.sign(k.d)) {
+      rampSide = w.side; const hw = tr.halfW || HALF_W, e = w.side * k.d, sn = k.v < 0 ? -1 : 1;
+      // The wall is a real surface, like a bobsleigh run. Running wide, the kart meets it and the surface turns its sideways speed into
+      // climbing (an inelastic contact: only the part going into the surface is lost). In a corner the road keeps turning, so the kart
+      // keeps pressing outward; gravity pulls it back down the wall; it settles where tan(angle) = v^2 x bend / g, higher the faster it goes.
+      // Nothing pushes it. Only a kart that brings more sideways energy than the wall is tall goes over the top.
+      // Riding along the wall, the wheels point along the run, so moving up or down the wall is sideways slip: the tyres scrub and
+      // friction (WALL_MU x the load pressing the kart into the wall) brakes that slip. That is what lets a bobsleigh settle on the wall
+      // instead of swinging up and down it like a pendulum, and it costs a little speed, as scrubbing does.
+      const kp = tr.kap[Math.max(0, Math.min(tr.n - 1, Math.round(k.s / DS)))], ac = -Math.sign(kp) === w.side ? k.v * k.v * Math.abs(kp) : -k.v * k.v * Math.abs(kp);
+      if (e >= hw) { // beside the straight-up part
+        if (!k.over && k.h < w.top) {
+          k.d = w.side * hw; onWall = 1;
+          const vf = k.v * Math.cos(k.psi), u = w.side * k.v * Math.sin(k.psi);
+          if (u > 0) { k.psi = Math.atan2(0, sn * vf); k.v = sn * Math.abs(vf); } // the outward part stops against it; the rest carries on
+          const wv = k.vy - vRoad, fr = WALL_MU * Math.max(0, ac) * dt;
+          k.vy = vRoad + Math.sign(wv) * Math.max(0, Math.abs(wv) - fr);
         }
+      } else if (w.sin > 0 && k.h <= w.fh + 0.02) {
+        onWall = 1;
+        if (k.h < w.fh) k.h = w.fh;
+        const vf = k.v * Math.cos(k.psi); let eu = w.side * k.v * Math.sin(k.psi), wv = k.vy - vRoad;
+        const vn = -w.sin * eu + w.cos * wv; // speed into the surface (negative = into it)
+        if (vn < 0) { eu += vn * w.sin; wv -= vn * w.cos; }
+        const q = eu * w.cos + wv * w.sin, N = Math.max(0, G * w.cos + ac * w.sin); // speed up (+) or down (-) the wall, and the load on it
+        const q2 = Math.sign(q) * Math.max(0, Math.abs(q) - WALL_MU * N * dt);
+        if (q !== q2) { eu += (q2 - q) * w.cos; wv += (q2 - q) * w.sin; }
+        const u2 = w.side * eu;
+        k.psi = Math.atan2(sn * u2, sn * vf); k.v = sn * Math.hypot(vf, u2); k.vy = vRoad + wv;
       }
     }
   }
+  k.wall = onWall;
   if (tr.ramps?.length && k.s > fin + 3) { // past the line the barriers stop: the landing area is open
     k.over = false;
     if (Math.abs(k.d) > LAND_W) { k.d = Math.sign(k.d) * LAND_W; k.v *= 0.5; k.psi = 0; }
@@ -592,13 +624,13 @@ export function standings(race) {
 const r2 = (x) => Math.round(x * 100) / 100, r3 = (x) => Math.round(x * 1000) / 1000;
 
 export function packKart(k) {
-  const flags = (k.tuck ? 1 : 0) | (k.finished ? 2 : 0) | (k.fallSide > 0 ? 4 : 0) | (k.assist ? 8 : 0) | (k.balloon ? 16 : 0) | (k.boostHeld ? 32 : 0) | (k.out ? 64 : 0);
+  const flags = (k.tuck ? 1 : 0) | (k.finished ? 2 : 0) | (k.fallSide > 0 ? 4 : 0) | (k.assist ? 8 : 0) | (k.balloon ? 16 : 0) | (k.boostHeld ? 32 : 0) | (k.out ? 64 : 0) | (k.wall ? 128 : 0);
   return [k.id, r2(k.s), r2(k.d), r3(k.psi), r2(k.v), r3(k.steer), r2(k.brake), r3(k.tip), r3(k.fallen), r2(k.ghost), r3(k.slip), r3(k.yaw), flags, r2(k.daze), k.boosts, r2(k.boostT), r2(k.h), r2(k.vy), r2(k.oil), k.oils];
 }
 
 export function unpackKart(a, k) {
   const [id, s, d, psi, v, steer, brake, tip, fallen, ghost, slip, yaw, flags, daze = 0, boosts = 0, boostT = 0, h = 0, vy = 0, oil = 0, oils = 0] = a;
   Object.assign(k, { id, s, d, psi, v, steer, brake, tip, fallen, ghost, slip, yaw, daze, boosts, boostT, h, vy, oil, oils, boostHeld: flags & 32 ? 1 : 0,
-    tuck: flags & 1 ? 1 : 0, finished: !!(flags & 2), fallSide: flags & 4 ? 1 : -1, assist: !!(flags & 8), balloon: flags & 16 ? 1 : 0, out: flags & 64 ? 1 : 0 });
+    tuck: flags & 1 ? 1 : 0, finished: !!(flags & 2), fallSide: flags & 4 ? 1 : -1, assist: !!(flags & 8), balloon: flags & 16 ? 1 : 0, out: flags & 64 ? 1 : 0, wall: flags & 128 ? 1 : 0 });
   return k;
 }

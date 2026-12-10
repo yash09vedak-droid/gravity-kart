@@ -1,69 +1,75 @@
-// v1.44.0: on a launch map the outside of every corner is a real curved ramp. A kart that slides onto it rides up it with its own speed
-// and leaves at the lip; nothing pushes it.
+// v1.46: on a launch map the outside of every corner is a bobsleigh wall: a quarter circle that goes on straight up.
+// A kart that runs wide rides up it on its own speed and around the corner, settles where the bend and gravity balance, and comes
+// back down at the exit. Only a kart that brings more sideways energy than the wall is tall goes over the top. Nothing pushes it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { trackFor, createRace, stepRace, TUNE_DEFAULT as T, OFF_TIME } from '../shared/core.js';
+import { trackFor, createRace, stepRace, wallAt, RAMP_R, RAMP_WALL, TUNE_DEFAULT as T, OFF_TIME, AIR_H } from '../shared/core.js';
 
 const H = 1 / 120;
 function setup(id = 5) {
   const tr = trackFor(id), race = createRace(tr, T, 0, { humans: 1, seed: 2, shuffle: false });
   race.time = 1; race.started = true; const k = race.karts[0];
   let c0 = 0; for (let i = 160; i < tr.n; i++) if (Math.abs(tr.kap[i]) > 0.012) { c0 = i; break; }
-  return { tr, race, k, c0 };
+  let c1 = c0; while (Math.abs(tr.kap[c1]) > 0.012) c1++;
+  return { tr, race, k, c0, c1 };
 }
-function drive(tr, race, k, c0, v0, brakeAt) {
-  Object.assign(k, { s: 150, d: 0, psi: 0, v: v0 });
-  let maxH = 0, first = null;
-  for (let i = 0; i < 120 * 30 && k.s < c0 + 120; i++) {
-    const kp = tr.kap[Math.round(k.s)], steer = Math.abs(kp) > 0.01 ? -Math.sign(kp) : 0;
-    const brake = brakeAt && k.s > c0 - brakeAt && k.s < c0 + 30 ? 1 : 0;
-    stepRace(race, tr, T, H, new Map([[k.id, { steer, brake, tuck: 0 }]]));
-    maxH = Math.max(maxH, k.h); if (k.launched && first === null) first = { t: i * H, v: k.v, d: k.d };
+// v0 m/s, from 60 m before the first corner, no steering (or steering into the bend), braking for `brakeAt` metres before it
+function run(v0, { brakeAt = 0, steer = false, wallBrake = false } = {}) {
+  const S = setup(), { tr, race, k, c0, c1 } = S; Object.assign(k, { s: c0 - 60, d: 0, psi: 0, v: v0 });
+  let maxH = 0, onWall = 0, vWallIn = null, vWallOut = null, wallAir = 0;
+  for (let i = 0; i < 120 * 20 && k.s < c1 + 60; i++) {
+    const kp = tr.kap[Math.round(k.s)] || 0, st = steer && Math.abs(kp) > 0.01 ? Math.sign(kp) : 0;
+    const br = (brakeAt && k.s > c0 - brakeAt && k.s < c0) || (wallBrake && k.wall) ? 1 : 0;
+    stepRace(race, tr, T, H, new Map([[k.id, { steer: st, brake: br, tuck: 0 }]]));
+    maxH = Math.max(maxH, k.h);
+    if (k.wall) { onWall += H; if (k.h > AIR_H) wallAir++; if (vWallIn === null) vWallIn = k.v; vWallOut = k.v; }
   }
-  return { maxH, first };
+  return { ...S, maxH, onWall, vWallIn, vWallOut, wallAir };
 }
 
-test('the launch maps have a ramp on the outer edge of every corner and none on the inner edge', () => {
+test('the launch maps have a wall on the outer edge of every corner and none on the inner edge', () => {
   for (const id of [5, 6]) {
     const tr = trackFor(id); assert.ok(tr.launch && tr.edge);
     let corners = 0;
-    for (let i = 2; i < tr.n - 2; i++) {
-      if (Math.abs(tr.kap[i]) > 0.02) { assert.equal(tr.edge[i], -Math.sign(tr.kap[i]), `outer side at ${i}`); corners++; }
-    }
+    for (let i = 2; i < tr.n - 2; i++) if (Math.abs(tr.kap[i]) > 0.02) { assert.equal(tr.edge[i], -Math.sign(tr.kap[i]), `outer side at ${i}`); corners++; }
     assert.ok(corners > 300);
   }
   assert.equal(trackFor(0).edge, null); assert.equal(trackFor(0).launch, false);
+  const tr = trackFor(5), mid = tr.edge.findIndex((e, i) => e && tr.edgeK[i] > 0.999), side = tr.edge[mid], o = {};
+  wallAt(tr, mid, side * (tr.halfW - RAMP_R), o); assert.equal(o.fh, 0, 'flush with the road where it starts');
+  wallAt(tr, mid, side * tr.halfW, o); assert.ok(Math.abs(o.fh - RAMP_R) < 1e-6 && o.sin === 1, 'vertical at the edge');
+  assert.ok(Math.abs(o.top - (RAMP_R + RAMP_WALL)) < 1e-6);
 });
 
-test('no brake at speed: rides up the ramp, leaves over the lip, lands outside the road and loses time', () => {
-  const { tr, race, k, c0 } = setup(); const r = drive(tr, race, k, c0, 26, 0);
-  assert.ok(r.first, 'went over the lip'); assert.ok(r.maxH > 5, `flew ${r.maxH.toFixed(1)} m high`);
-  assert.ok(k.falls >= 1 && k.launched >= 1);
+test('like a bobsleigh: at a sensible speed the kart rides up the wall, round the corner, and back down with no fall', () => {
+  const r = run(19);
+  assert.equal(r.k.falls, 0); assert.equal(r.k.launched || 0, 0);
+  assert.ok(r.onWall > 1.5, `on the wall for ${r.onWall.toFixed(1)} s`);
+  assert.ok(r.maxH > 1.5 && r.maxH < RAMP_R + RAMP_WALL, `rode ${r.maxH.toFixed(2)} m up the wall`);
+  assert.ok(r.wallAir > 60, 'well up the wall, yet riding it, not flying');
+  assert.ok(r.k.h === 0 && Math.abs(r.k.d) < r.tr.halfW, 'back on the road after the corner');
 });
 
-test('the ramp is a surface: the kart is never inside it, and the sideways speed it brings sets how high it climbs', () => {
-  const { tr, race, k, c0 } = setup(); Object.assign(k, { s: c0 + 20, d: 2.0, psi: 0.3, v: 12 });
-  let maxH = 0, side = Math.sign(tr.edge[c0 + 20]) || 1; k.d = side * 2.0; k.psi = side * 0.3;
-  for (let i = 0; i < 120 * 2 && !k.over; i++) { stepRace(race, tr, T, H, new Map([[k.id, { steer: 0, brake: 0, tuck: 0 }]])); maxH = Math.max(maxH, k.h); }
-  assert.ok(maxH > 0.1 && maxH < 3, `a gentle slide climbs ${maxH.toFixed(2)} m`);
-  assert.equal(k.launched || 0, 0, 'a gentle slide comes back down onto the road');
-  const fast = setup(); Object.assign(fast.k, { s: c0 + 20, d: side * 2.0, psi: side * 0.7, v: 22 }); let maxF = 0;
-  for (let i = 0; i < 120 * 2 && !fast.k.over; i++) { stepRace(fast.race, fast.tr, T, H, new Map([[fast.k.id, { steer: 0, brake: 0, tuck: 0 }]])); maxF = Math.max(maxF, fast.k.h); }
-  assert.ok(maxF > maxH * 1.4, `a harder hit climbs further (${maxF.toFixed(1)} m vs ${maxH.toFixed(1)} m)`);
+test('the faster it goes, the higher it rides; the wheels work on the wall (the brake slows it there)', () => {
+  const a = run(15), b = run(19);
+  assert.ok(b.maxH > a.maxH + 0.3, `${a.maxH.toFixed(2)} m at 54 km/h, ${b.maxH.toFixed(2)} m at 68 km/h`);
+  const c = run(19, { wallBrake: true });
+  assert.ok(c.vWallOut < b.vWallOut - 2, `braking on the wall: ${c.vWallOut.toFixed(1)} vs ${b.vWallOut.toFixed(1)} m/s`);
 });
 
-test('braking in time carries the corner; braking late rides up less and falls sooner', () => {
-  const a = setup(), safe = drive(a.tr, a.race, a.k, a.c0, 26, 70); assert.equal(a.k.launched || 0, 0, 'braked early: no launch'); assert.ok(safe.maxH < 0.5);
-  const b = setup(), late = drive(b.tr, b.race, b.k, b.c0, 26, 30); assert.ok(late.first, 'braked late: over the lip');
-  const c = setup(), none = drive(c.tr, c.race, c.k, c.c0, 26, 0); assert.ok(late.maxH < none.maxH * 0.7, `late brake ${late.maxH.toFixed(1)} m vs no brake ${none.maxH.toFixed(1)} m`);
+test('flat out into the corner it goes over the top and falls; braking in time keeps it on the wall', () => {
+  const fast = run(30); assert.ok(fast.k.launched >= 1 && fast.k.falls >= 1, 'over the top');
+  const late = run(30, { brakeAt: 40 }); assert.equal(late.k.falls, 0, 'braked 40 m before: rides the wall');
+  const early = run(30, { brakeAt: 60 }); assert.equal(early.k.falls, 0); assert.ok(early.maxH < late.maxH, 'braked earlier: rides lower');
+  const steer = run(28, { steer: true }); assert.equal(steer.k.falls, 0, 'steering into the bend at 100 km/h: the wall holds the rest');
 });
 
-test('after the landing the kart is put back on the road well inside the ramp, so it is not thrown again at once', () => {
-  const { tr, race, k, c0 } = setup(); const sd = Math.sign(tr.edge[c0 + 10]) || 1; Object.assign(k, { s: c0 + 10, d: sd * 3.2, psi: sd * 0.9, v: 22 });
+test('after landing outside, the kart is put back on the flat floor inside the wall, so it is not on the wall at once', () => {
+  const { tr, race, k, c0 } = setup(); const sd = Math.sign(tr.edge[c0 + 10]) || 1;
+  Object.assign(k, { s: c0 - 60, d: 0, psi: 0, v: 30 });
   let n = 0; while (!(k.fallen > 0) && n++ < 120 * 12) stepRace(race, tr, T, H, new Map([[k.id, { steer: 0, brake: 0, tuck: 0 }]]));
   assert.ok(k.fallen > 0 && k.out === 1, 'landed outside');
   let t = 0; while (k.fallen > 0 && t < 5) { stepRace(race, tr, T, H, new Map()); t += H; }
-  assert.ok(Math.abs(t - OFF_TIME) < 0.15); assert.ok(Math.abs(k.d) <= tr.halfW - 2.5 + 1e-3, `back at d=${k.d.toFixed(2)}`);
-  const launched = k.launched; for (let i = 0; i < 120; i++) stepRace(race, tr, T, H, new Map([[k.id, { steer: 0, brake: 1, tuck: 0 }]]));
-  assert.equal(k.launched, launched, 'not launched again');
+  assert.ok(Math.abs(t - OFF_TIME) < 0.15); assert.ok(Math.abs(k.d) <= tr.halfW - RAMP_R + 1e-3, `back at d=${k.d.toFixed(2)}`);
+  void sd;
 });

@@ -30,7 +30,7 @@ import { drawPreview, trackFacts } from './preview.js';
 try { await Promise.race([Promise.all([document.fonts.load('400 56px Bungee'), document.fonts.load('700 36px Barlow')]), new Promise((r) => setTimeout(r, 2500))]); } catch (e) {}
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-const DEF = { track: 0, road: 'normal', ghost: 'off', length: '1', view: 'chase', quality: isTouch ? 'low' : 'high', scene: 'jungle', fps: '30', assist: isTouch ? 'on' : 'off', tilt: 'off', tiltRange: 40, tiltDead: 2, tiltSm: 'normal', tiltInv: 'off', char: '0', rivals: 'on', bSize: 'medium', bShrink: 'on', bRounds: '2', bFloor: 'normal', bDiff: 'normal', bBots: 5, music: 60, sfx: 100, others: 'ahead', tune: { ...TUNE_DEFAULT } };
+const DEF = { track: 0, road: 'normal', ghost: 'off', length: '1', view: 'chase', mirror: 'on', quality: isTouch ? 'low' : 'high', scene: 'jungle', fps: '30', assist: isTouch ? 'on' : 'off', tilt: 'off', tiltRange: 40, tiltDead: 2, tiltSm: 'normal', tiltInv: 'off', char: '0', rivals: 'on', bSize: 'medium', bShrink: 'on', bRounds: '2', bFloor: 'normal', bDiff: 'normal', bBots: 5, music: 60, sfx: 100, others: 'ahead', tune: { ...TUNE_DEFAULT } };
 let S = DEF;
 try { const j = JSON.parse(localStorage.getItem('gk-settings') || 'null'); if (j) S = { ...DEF, ...j, tune: { ...TUNE_DEFAULT, ...(j.tune || {}) } }; } catch (e) {}
 const save = () => { try { localStorage.setItem('gk-settings', JSON.stringify(S)); } catch (e) {} };
@@ -632,7 +632,7 @@ function placeKart(k, mesh, t) {
 }
 
 // ---------- state ----------
-let race = null, player = null, online = null, meshes = [], state = 'menu', acc = 0, last = performance.now(), camInit = false, resTimer = 0;
+let race = null, player = null, online = null, meshes = [], state = 'menu', acc = 0, last = performance.now(), camInit = false, backWas = false, resTimer = 0;
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camUp = new THREE.Vector3(0, 1, 0);
 // Common setup for a single-player or online race, once race and player are set
 function showRace(mode) {
@@ -710,6 +710,7 @@ addEventListener('keydown', (e) => {
   if (state === 'sumo') { if (e.code === 'Escape') exitSumo(); return; } // bumper sumo reads its own keys
   if (e.repeat) return;
   if (e.code === 'KeyC') toggleView();
+  if (e.code === 'KeyV' && !e.repeat) { S.mirror = S.mirror === 'off' ? 'on' : 'off'; save(); syncSeg(); } // the rear-view mirror on / off
   if (/^Digit[1-6]$/.test(e.code) && (state === 'online' || state === 'race') && !e.repeat) sendEmote(+e.code.slice(5) - 1);
   if ((e.code === 'KeyE' || e.code === 'KeyF') && state === 'online') thrLatch = true; // throw a water balloon (balloon mode)
   const pwrMode = state === 'online' && online?.mode === 'powers';
@@ -1233,12 +1234,19 @@ function updCamera(dt, t) {
   const p = spec || player; kartFrame(p); // spectating: the camera follows the racer you are watching
   const m = meshes[race.karts.indexOf(p)]; const pov = S.view === 'pov' && !finSeq; // after the line the camera goes outside to watch the jump
   const back = lookingBack() && !spec;
-  m.userData.upper.visible = !pov && !back;
+  m.userData.upper.visible = !pov; // the rider is hidden only in the rider's own view
+  if (backWas && !back) camInit = false; // letting go of B: jump straight back behind the kart
   let want, look;
-  if (back) { // hold B: look straight behind from the rider's seat
+  if (back && pov) { // hold B in the rider view: look straight behind from the rider's seat
     want = vP.clone().addScaledVector(vN, 1.1).addScaledVector(vF, 0.1);
     look = want.clone().addScaledVector(vF, -12).addScaledVector(vN, -1.5);
     camPos.copy(want); camLook.copy(look); camUp.copy(vN);
+  } else if (back) { // hold B in the chase view: the camera swings round in front of the kart and looks back at it, so you see the whole kart and who is behind
+    want = vP.clone().addScaledVector(vF, 5.2).addScaledVector(UP, 2.0);
+    look = vP.clone().addScaledVector(vF, -4).addScaledVector(UP, 0.5);
+    if (!backWas) { camPos.copy(want); camLook.copy(look); } // jump straight there (swinging round would pass through the kart)
+    else { camPos.lerp(want, 1 - Math.exp(-dt * 7)); camLook.lerp(look, 1 - Math.exp(-dt * 12)); }
+    camUp.lerp(UP, 1 - Math.exp(-dt * 4));
   } else if (pov) {
     povT += ((p.tuck ? 1 : 0) - povT) * Math.min(1, dt * 6);
     want = vP.clone().addScaledVector(vN, 1.02 - povT * 0.14).addScaledVector(vF, -0.42 - povT * 0.06);
@@ -1265,7 +1273,7 @@ function updCamera(dt, t) {
     camPos.lerp(want, f); camLook.lerp(look, camInit ? 1 - Math.exp(-dt * 12) : 1);
     camUp.lerp(vN.clone().multiplyScalar(0.35).addScaledVector(UP, 0.65).normalize(), 1 - Math.exp(-dt * 4));
   }
-  camInit = true;
+  camInit = true; backWas = back;
   shake = Math.max(shake * Math.exp(-dt * 8), Math.max(0, p.v - 18) * 0.0035 + p.bump * 0.03 + p.wallHit * 0.012 + p.tip * 0.05 + boostFx * 0.02 + (p.fallen > 0 ? 0.12 : 0));
   camera.position.copy(camPos); camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake;
   camera.up.copy(camUp); camera.lookAt(camLook);
@@ -1359,7 +1367,7 @@ const ovScene = new THREE.Scene(), ovCam = new THREE.OrthographicCamera(-1, 1, 1
 }
 let mirrorN = 0, mirrorShown = false;
 function drawMirror() {
-  const wanted = isTouch ? $('mirror').classList.contains('hud-show') : !lowQ(); // phones: only when switched on in Customize controls (then on any graphics setting)
+  const wanted = S.mirror !== 'off' && (isTouch ? $('mirror').classList.contains('hud-show') : !lowQ()); // Mirror: Off hides it; phones: only when switched on in Customize controls (then on any graphics setting)
   const on = !!race && (state === 'online' || state === 'race') && wanted && !lookingBack();
   if (on !== mirrorShown) { mirrorShown = on; $('mirror').style.display = on ? 'block' : 'none'; }
   if (!on) return;

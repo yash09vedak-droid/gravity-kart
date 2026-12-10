@@ -68,7 +68,7 @@ const JUMP_EASE = 0.09, JUMP_STEP = 0.2, JUMP_IN = 16, JUMP_TABLE = 4, JUMP_CRES
 export const JUMP_V = Math.sqrt(9.81 * JUMP_CREST / (1.5 * JUMP_STEP)); // ~16 m/s (58 km/h): smoothstep's sharpest bend is 1.5 x step / length
 // Launch maps: the outside of every corner is a bobsleigh wall. The road curves up into a quarter circle of radius RAMP_R and carries on
 // straight up for RAMP_WALL more. It starts well before the corner and rises out of the road over RAMP_TAPER metres at each end.
-export const RAMP_R = 3.0, RAMP_WALL = 1.2;
+export const RAMP_R = 1.5, RAMP_WALL = 0.6;
 const WALL_MU = 0.35; // sideways friction of the tyres on the wall
 const LAUNCH_LEAD = 22, LAUNCH_TAIL = 12, RAMP_TAPER = 12;
 // The wall's cross-section where a kart is: which side it is on (0 = none here), how much of it there is (k), its height at d,

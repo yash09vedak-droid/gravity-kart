@@ -1,4 +1,4 @@
-// v1.46: on a launch map the outside of every corner is a bobsleigh wall: a quarter circle that goes on straight up.
+// v1.46: on a launch map the outside of every corner is a bobsleigh wall: a quarter circle that goes on straight up (v1.46.1: half height, 2.1 m).
 // A kart that runs wide rides up it on its own speed and around the corner, settles where the bend and gravity balance, and comes
 // back down at the exit. Only a kart that brings more sideways energy than the wall is tall goes over the top. Nothing pushes it.
 import test from 'node:test';
@@ -41,27 +41,26 @@ test('the launch maps have a wall on the outer edge of every corner and none on 
   assert.ok(Math.abs(o.top - (RAMP_R + RAMP_WALL)) < 1e-6);
 });
 
-test('like a bobsleigh: at a sensible speed the kart rides up the wall, round the corner, and back down with no fall', () => {
-  const r = run(19);
+test('like a bobsleigh: braking in time, the kart rides up the wall, round the corner, and back down with no fall', () => {
+  const r = run(30, { brakeAt: 60 });
   assert.equal(r.k.falls, 0); assert.equal(r.k.launched || 0, 0);
   assert.ok(r.onWall > 1.5, `on the wall for ${r.onWall.toFixed(1)} s`);
-  assert.ok(r.maxH > 1.5 && r.maxH < RAMP_R + RAMP_WALL, `rode ${r.maxH.toFixed(2)} m up the wall`);
-  assert.ok(r.wallAir > 60, 'well up the wall, yet riding it, not flying');
+  assert.ok(r.maxH > 0.5 && r.maxH < RAMP_R + RAMP_WALL, `rode ${r.maxH.toFixed(2)} m up the wall`);
+  assert.ok(r.wallAir > 60, 'up the wall, yet riding it, not flying');
   assert.ok(r.k.h === 0 && Math.abs(r.k.d) < r.tr.halfW, 'back on the road after the corner');
 });
 
-test('the faster it goes, the higher it rides; the wheels work on the wall (the brake slows it there)', () => {
-  const a = run(15), b = run(19);
-  assert.ok(b.maxH > a.maxH + 0.3, `${a.maxH.toFixed(2)} m at 54 km/h, ${b.maxH.toFixed(2)} m at 68 km/h`);
-  const c = run(19, { wallBrake: true });
+test('the wheels work on the wall: the brake slows it there', () => {
+  const b = run(30, { brakeAt: 60 }), c = run(30, { brakeAt: 60, wallBrake: true });
   assert.ok(c.vWallOut < b.vWallOut - 2, `braking on the wall: ${c.vWallOut.toFixed(1)} vs ${b.vWallOut.toFixed(1)} m/s`);
 });
 
-test('flat out into the corner it goes over the top and falls; braking in time keeps it on the wall', () => {
-  const fast = run(30); assert.ok(fast.k.launched >= 1 && fast.k.falls >= 1, 'over the top');
-  const late = run(30, { brakeAt: 40 }); assert.equal(late.k.falls, 0, 'braked 40 m before: rides the wall');
-  const early = run(30, { brakeAt: 60 }); assert.equal(early.k.falls, 0); assert.ok(early.maxH < late.maxH, 'braked earlier: rides lower');
-  const steer = run(28, { steer: true }); assert.equal(steer.k.falls, 0, 'steering into the bend at 100 km/h: the wall holds the rest');
+test('the wall is half height (v1.46.1): brake too late, or not at all, and the kart goes over the top and falls', () => {
+  assert.ok(Math.abs(RAMP_R + RAMP_WALL - 2.1) < 1e-9, '2.1 m tall');
+  const none = run(30); assert.ok(none.k.launched >= 1 && none.k.falls >= 1, 'flat out: over the top');
+  const late = run(30, { brakeAt: 45 }); assert.ok(late.k.launched >= 1, 'braked 45 m before: still over the top');
+  const ok = run(30, { brakeAt: 60 }); assert.equal(ok.k.launched || 0, 0, 'braked 60 m before: rides the wall');
+  assert.ok(late.maxH > ok.maxH, 'braking later climbs higher');
 });
 
 test('after landing outside, the kart is put back on the flat floor inside the wall, so it is not on the wall at once', () => {

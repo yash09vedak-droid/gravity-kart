@@ -26,6 +26,8 @@ import { createHomeScene, HOME_VIEW } from './home-scene.js';
 import * as AR from './arena-art.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { drawPreview, trackFacts } from './preview.js';
+import { MISSIONS, TIERS, tierOpen, tierDone, inTier, titleFor, missionProgress, watchRun, tickRun, summarize } from '../shared/missions.js';
+import { getProgress, settleRace, noteAgain } from './progress.js';
 
 try { await Promise.race([Promise.all([document.fonts.load('400 56px Bungee'), document.fonts.load('700 36px Barlow')]), new Promise((r) => setTimeout(r, 2500))]); } catch (e) {}
 const $ = (id) => document.getElementById(id);
@@ -230,8 +232,8 @@ function buildWorld() {
       sample(tr, s, O); worldPos(O, side * (tr.halfW + 0.05), p);
       const u = -side * s / 10, free = !(tr.edge && tr.edge[Math.min(tr.n - 1, Math.round(s / DSTEP))] === side); // launch maps: no barrier where the curved ramp is
       const ext = Math.max(0, wallTopAt(tr, s) - WALL_TOP); // v1.48: taller along the landing of each jump (same height the physics uses); the extra is plain concrete
-      pos.push(p.x, p.y - 1.5, p.z, p.x, p.y + 0.9, p.z, p.x, p.y + 0.9 + ext, p.z); uv.push(u, 0, u, 1, u, 0.5);
-      if (row > 0 && free && prevFree) { const a = (row - 1) * 3; idx.push(a, a + 3, a + 1, a + 1, a + 3, a + 4, a + 1, a + 4, a + 2, a + 2, a + 4, a + 5); }
+      pos.push(p.x, p.y - 1.5, p.z, p.x, p.y + 0.9, p.z, p.x, p.y + 0.9, p.z, p.x, p.y + 0.9 + ext, p.z); uv.push(u, 0, u, 1, u, 0.3, u, 0.3); // v1.49.1: the extra height sits ON TOP of the sign as its own plain-concrete strip (v1.48 ran the texture backwards over it: mirrored letters)
+      if (row > 0 && free && prevFree) { const a = (row - 1) * 4; idx.push(a, a + 4, a + 1, a + 1, a + 4, a + 5, a + 2, a + 6, a + 3, a + 3, a + 6, a + 7); }
       row++; prevFree = free;
     }
     const g = new THREE.BufferGeometry();
@@ -674,13 +676,13 @@ function newRace() {
   online = null; setTrack(Number(S.track) || 0); splits = new Map();
   race = createRace(tr, S.tune, S.tune.bots, { shuffle: true, lanes: S.road === 'lanes' && !TRACKS[tr.id]?.launch, ghost: S.ghost === 'on' });
   player = race.karts[race.karts.length - 1]; // the human is the last kart; its grid slot is random
-  setupRivals();
+  setupRivals(); startRun();
   showRace('race');
 }
 function onlineRace(o) {
   rv = null; clearSays(); // rival bots are a solo thing
   online = o; splits = new Map(); setTrack(o.trackId || 0, { narrow: o.narrow, lanes: o.lanes, length: o.length }); race = o.race; player = race.karts[o.myId]; o.others = S.others === 'behind' ? 'behind' : 'ahead';
-  for (const k in keys) keys[k] = false;
+  for (const k in keys) keys[k] = false; startRun();
   showRace('online');
 }
 // Behind the Play with Friends panel: the live scene of the menu it was opened from (a room link: the Chaos Club home scene)
@@ -905,7 +907,7 @@ $('padCopy').addEventListener('click', () => { navigator.clipboard?.writeText($(
 $('botR').addEventListener('input', (e) => { S.tune.bots = +e.target.value; $('botN').textContent = S.tune.bots; save(); buildTune(); });
 $('start').addEventListener('click', newRace);
 const leaveRace = () => (state === 'online' ? lobby.quit() : toMenu());
-$('again').addEventListener('click', () => (state === 'online' ? lobby.rematch() : newRace()));
+$('again').addEventListener('click', () => { noteAgain(); if (state === 'online') lobby.rematch(); else newRace(); });
 $('toMenu').addEventListener('click', leaveRace);
 $('bMenu').addEventListener('click', leaveRace);
 $('bRestart').addEventListener('click', newRace);
@@ -1136,13 +1138,57 @@ function confetti() {
 function showResults() {
   const rows = standings(race).map((k) => ({ id: k.id, me: k === player, name: k === player ? 'You' : k.name || `Bot ${k.id + 1}`, col: kartColor(k, k.id, k === player), falls: k.falls, time: k.finished ? k.finishTime : null,
     overtakes: k.overtakes, maxAir: k.maxAir, airTime: k.airTime, scrapeT: k.scrapeT, human: k === player }));
-  fillResults(rows, player.overtakes, 'racing…', computeAwards(rows));
+  const awards = computeAwards(rows);
+  fillResults(rows, player.overtakes, 'racing…', awards);
+  if (run && !run.settled) {
+    const order = standings(race), fin = order.filter((k) => k.finished), place = fin.indexOf(player) + 1;
+    run.settled = true;
+    if (player.finished && !race.lanes) {
+      const winGap = place === 1 && fin[1] ? fin[1].finishTime - player.finishTime : Infinity;
+      showCoins(settleRace(summarize(run, { finished: true, place, rivals: race.karts.length - 1, falls: player.falls, overtakes: player.overtakes, time: player.finishTime, winGap, track: tr.id, length: tr.length, km: finishS(tr) / 1000, online: false }), awards.filter((a) => a.id === player.id).length));
+    }
+  }
   $('resWatch').hidden = !specList().length;
 }
 function showOnlineResults() {
   const rows = online.results.map((r) => ({ id: r.id, me: r.id === online.myId, name: race.karts[r.id].name + (r.id === online.myId ? ' (you)' : ''), col: kartColor(race.karts[r.id], r.id, r.id === online.myId), falls: r.falls, time: r.time }));
-  fillResults(rows, online.results.find((r) => r.id === online.myId).overtakes, 'did not finish', online.awards, online.league);
+  const mine = online.results.find((r) => r.id === online.myId);
+  fillResults(rows, mine.overtakes, 'did not finish', online.awards, online.league);
+  if (run && !run.settled) {
+    run.settled = true;
+    const fin = online.results.filter((r) => r.time !== null), place = fin.findIndex((r) => r.id === online.myId) + 1;
+    if (mine.time !== null && !race.lanes) {
+      const winGap = place === 1 && fin[1] ? fin[1].time - fin[0].time : Infinity;
+      showCoins(settleRace(summarize(run, { finished: true, place, rivals: race.karts.length - 1, falls: mine.falls, overtakes: mine.overtakes, time: mine.time, winGap, track: tr.id, length: tr.length, km: finishS(tr) / 1000, online: true }, { maxAir: Math.max(mine.maxAir || 0, run.maxAir), scrapeT: mine.scrapeT ?? run.scrapeT }), (online.awards || []).filter((a) => a.id === online.myId).length));
+    }
+  }
 }
+// ---------- coins and missions (v1.49) ----------
+let run = null;
+function startRun() { run = race && player && !race.lanes ? watchRun(player, race) : null; $('resCoins').hidden = true; }
+function showCoins(r) {
+  refreshCoins();
+  const box = $('resCoins'); if (!r.total) { box.hidden = true; return; }
+  const lines = r.parts.map(([n, c]) => `${n} +${c}`).join(' · ');
+  box.replaceChildren();
+  const top = document.createElement('div'); const b = document.createElement('b'); b.textContent = `+${r.total} coins`; top.append(b, document.createTextNode(`  ${lines}`)); box.append(top);
+  for (const id of r.missions) { const m = MISSIONS.find((x) => x.id === id), d = document.createElement('div'); d.className = 'mm'; d.textContent = `Mission done: ${m.name} +${m.reward}`; box.append(d); }
+  box.hidden = false;
+}
+function refreshCoins() { const p = getProgress(); $('gCoins').textContent = p.coins; $('misCoins').textContent = p.coins; $('misTitle').textContent = p.title ? 'Title: ' + p.title : 'Finish a whole tier to earn a title'; }
+function drawMissions() {
+  refreshCoins(); const p = getProgress(), box = $('misList'); box.replaceChildren();
+  for (const { tier, title } of TIERS) {
+    const open = tierOpen(p.done, tier), h = document.createElement('h3'); h.textContent = `${title} (${tierDone(p.done, tier)}/5)` + (open ? '' : ' · finish 4 missions in the tier before to open'); box.append(h);
+    for (const m of inTier(tier)) {
+      const row = document.createElement('div'); row.className = 'mi' + (p.done[m.id] ? ' done' : open ? '' : ' lock');
+      const t = document.createElement('div'), n = document.createElement('b'); n.textContent = m.name; const pr = missionProgress(m, p.totals);
+      t.append(n, document.createTextNode(m.text + (pr && !p.done[m.id] ? ` (${pr[0]}/${pr[1]})` : ''))); const c = document.createElement('em'); c.textContent = p.done[m.id] ? 'done' : `+${m.reward}`; row.append(t, c); box.append(row);
+    }
+  }
+}
+$('gMis').addEventListener('click', () => { drawMissions(); modal('misBox'); }); $('misClose').addEventListener('click', () => modal(null));
+refreshCoins();
 
 // ---------- watching the racers who are still going (after you finish) ----------
 let spec = null, specOff = false; // the kart being watched; specOff: you chose to stop watching this race
@@ -1871,7 +1917,7 @@ function frame(now) {
   const real = Math.max(0, Math.min(0.25, (now - last) / 1000)); // online must make 120 inputs a second even at low frame rates
   const dt = Math.min(0.05, real); adapt((now - last) || 16); lagCheck((now - last) || 16); last = now; const t = now / 1000;
   if (race && state === 'online') {
-    readInput(); online.update(real, input); // our kart is predicted, the server has the final word
+    readInput(); online.update(real, input); if (run && !online.results) tickRun(run, real, draftTarget, finishS(tr)); // our kart is predicted, the server has the final word
     if (S.smooth !== 'off' && !online.results) { // the drawn karts are copies, rewritten every frame, so they are simply moved on (nothing to put back)
       if (online.own.ready) moveOn(player, online.acc);
       if (online.others === 'ahead' && online.ex.ready) for (const k of race.karts) if (k !== player) moveOn(k, online.acc);
@@ -1888,9 +1934,9 @@ function frame(now) {
     if (!phone.paused()) { readInput(); acc += dt * slowMo(); } else acc = 0; // phones: the race waits behind the rotate screen and the editor
     const h = 1 / 120;
     inputs.clear(); inputs.set(player.id, input);
-    while (acc >= h) { stepRace(race, tr, S.tune, h, inputs); acc -= h; if (rv) rivalEvents(rv.W.step(race, player, tr.halfW, h)); }
+    while (acc >= h) { stepRace(race, tr, S.tune, h, inputs); acc -= h; if (run && !player.finished) tickRun(run, h, draftTarget, finishS(tr)); if (rv) rivalEvents(rv.W.step(race, player, tr.halfW, h)); }
     if (S.smooth !== 'off') drawAhead(race.karts, acc);
-    drawRace(dt, t); if (rv) rivalTick(); else botTease();
+    if (run && rv && !run.hunted) run.hunted = race.karts.some((k) => k !== player && k.aggro > 0.05); drawRace(dt, t); if (rv) rivalTick(); else botTease();
     finishSequence(dt);
     if (finSeq && finSeq.done) { resTimer += dt; if (spec) updSpec(); else if ($('res').style.display !== 'flex') showResults(); else if (Math.floor(resTimer * 2) !== Math.floor((resTimer - dt) * 2)) showResults(); }
   } else if (state === 'replay') replayFrame(dt, t);
@@ -2067,7 +2113,7 @@ for (const [id, key] of [['musR', 'music'], ['sfxR', 'sfx']]) { // volume slider
 }
 // ---- Chaos Club home: top bar, settings and how-to panels, the card row
 function whoChip() { const n = $('mName').value.trim() || 'Racer'; $('hName').textContent = n; $('kName').textContent = n; $('gName').textContent = n; $('hAv').textContent = n[0].toUpperCase(); }
-function modal(id) { for (const m of ['setBox', 'howBox']) $(m).hidden = m !== id; document.querySelectorAll('.hnav button').forEach((b) => b.classList.toggle('on', b.id === { setBox: 'nSet', howBox: 'nHow' }[id] || (!id && b.id === 'nHome'))); }
+function modal(id) { for (const m of ['setBox', 'howBox', 'misBox']) $(m).hidden = m !== id; document.querySelectorAll('.hnav button').forEach((b) => b.classList.toggle('on', b.id === { setBox: 'nSet', howBox: 'nHow' }[id] || (!id && b.id === 'nHome'))); }
 $('nHome').addEventListener('click', () => { modal(null); $('home').scrollTo({ top: 0, behavior: 'smooth' }); });
 $('hLogo').addEventListener('click', (e) => { e.preventDefault(); modal(null); });
 $('nGames').addEventListener('click', () => { modal(null); $('games').scrollIntoView({ behavior: 'smooth', block: 'end' }); $('goGravity').focus({ preventScroll: true }); });

@@ -533,6 +533,16 @@ body.touch #suBanner.big{font-size:min(7vw,12vh)!important}
 body.touch .kbd{display:none}
 /* v1.43.1 fullscreen button */
 #fsBtn{position:fixed;z-index:60;right:max(8px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));width:36px;height:36px;padding:0;border-radius:10px;border:1px solid rgba(255,255,255,.3);background:rgba(18,24,42,.6);color:#fff;font:700 18px/1 system-ui,sans-serif;cursor:pointer;opacity:.7;display:grid;place-items:center}#fsBtn:hover,#fsBtn:focus-visible{opacity:1;background:rgba(18,24,42,.9)}#fsTip{position:fixed;z-index:61;left:50%;bottom:56px;transform:translateX(-50%);max-width:min(420px,90vw);padding:10px 14px;border-radius:12px;background:#12182af2;border:1px solid #ffffff40;color:#fff;font:600 14px Barlow,system-ui,sans-serif;text-align:center}#fsTip[hidden]{display:none}body:has(#tools[style*="flex"]) #fsBtn{opacity:.35;width:30px;height:30px;right:max(4px,env(safe-area-inset-right));bottom:max(4px,env(safe-area-inset-bottom));font-size:15px}body.touch:has(#tools[style*="flex"]) #fsBtn,body.touch.playing #fsBtn{display:none}
+
+.coinchip{background:#ffc81e;color:#2a1400;border-radius:999px;padding:1px 9px;font:800 14px Rubik,sans-serif;margin-left:4px}
+#misList{display:flex;flex-direction:column;gap:6px}
+#misList h3{margin:8px 0 0;font:900 italic 17px Rubik,sans-serif}
+#misList .mi{display:flex;gap:10px;align-items:center;background:#ffffff10;border-radius:10px;padding:8px 10px}
+#misList .mi.done{opacity:.55}#misList .mi.lock{opacity:.4}
+#misList .mi div{flex:1;font:400 14px Barlow,sans-serif}#misList .mi b{display:block;font:700 16px Barlow,sans-serif}
+#misList .mi em{font:800 15px Rubik,sans-serif;color:#ffc81e;font-style:normal;white-space:nowrap}
+#resCoins{background:#ffc81e22;border:2px solid #ffc81e66;border-radius:12px;padding:8px 12px;font:600 15px Barlow,sans-serif}
+#resCoins b{color:#ffc81e;font:800 18px Rubik,sans-serif}#resCoins .mm{color:#7CFC5A;font-weight:700}
 </style>
 </head>
 <body>
@@ -606,6 +616,11 @@ body.touch .kbd{display:none}
   <h3 class="hwc">Bridge Basket Blast</h3><p class="sub">One runner crosses the bridge over the pool; everyone else fires water balloons from slingshots. <b>W</b> run (<b>Shift+W</b> walk), <b>S</b> back, <b>A D</b> dodge, <b>Space</b> jump. Shooters hold the mouse to pull the band and let go to fire. Solo vs bots for now.</p>
   <p class="note"><b>M</b> mutes the sound. Music and sound levels are in Settings.</p>
 </div>
+<div id="misBox" class="panel modal" role="dialog" aria-label="Missions" hidden>
+  <div class="mtop"><h2>Missions</h2><button type="button" class="btn" id="misClose">Done</button></div>
+  <p class="sub"><b id="misCoins">0</b> coins &middot; <span id="misTitle"></span><br>Coins come from racing, solo or with friends, and missions pay extra. Nothing is random and nothing is for sale.</p>
+  <div id="misList"></div>
+</div>
 <div id="bump" style="display:none">
   <header class="kbar">
     <button class="klogo" id="bumpBack" type="button" aria-label="Chaos Club home"><span class="bt">CHAOS<br><em>CLUB</em></span></button>
@@ -651,6 +666,7 @@ body.touch .kbd{display:none}
       <button type="button" class="on" id="gPlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg><span>Play</span></button>
       <button type="button" id="gHow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg><span>How to Play</span></button>
       <button type="button" id="gSet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7 7 0 0 0-1.7-1L15 3h-4l-.4 2.9a7 7 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.2 1.6 2 3.5 2.5-1a7 7 0 0 0 1.7 1L11 21h4l.4-2.9a7 7 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg><span>Settings</span></button>
+      <button type="button" id="gMis"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.1 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg><span>Missions</span><b id="gCoins" class="coinchip">0</b></button>
     </nav>
     <button type="button" class="who" id="gWho"><i></i><b id="gName">Racer</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.5"/></svg></button>
   </header>
@@ -856,6 +872,7 @@ body.touch .kbd{display:none}
   <div id="podium"></div>
   <table id="resT"></table>
   <div id="awards"></div>
+  <div id="resCoins" hidden></div>
   <table id="league"></table>
   <button class="btn" id="resWatch" hidden>👀 Watch racers still going</button>
   <button class="btn" id="rpOpen" hidden>🎬 Watch the replay</button>

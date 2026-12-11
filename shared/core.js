@@ -18,7 +18,7 @@ export const WALL_TOP = 0.55;  // barrier height: a kart flying higher than this
 export const OFF_TIME = 2.6;   // seconds lost when a kart lands outside the road and is put back on it
 // v1.48: along each jump's landing stretch the barrier is taller, so a kart that is nudged off line before a jump and lands wide meets a wall
 // instead of flying over it (a kart 0.05 rad off line at 140 km/h drifts about 4 m sideways in the air). Eases in and out over 8 m. Not on launch maps.
-export const JUMP_WALL = 4.2, JUMP_WALL_FROM = 10, JUMP_WALL_LEN = 130;
+export const JUMP_WALL = 2.4, JUMP_WALL_FROM = 10, JUMP_WALL_LEN = 130;
 const ss3 = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export function wallTopAt(tr, s) {
   let top = WALL_TOP;

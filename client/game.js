@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { wrapAngle, HALF_W, FINISH_PAD, FALL_TIME, OFF_TIME, TUNE_DEFAULT, LANE_W, LAND_W, RAMP_L, RAMP_H, RAMP_AT, RAMP_R, RAMP_WALL, wallAt, moveOn as moveOnCore, finishS, laneStarts, trackFor, sample, worldPos, createRace, stepRace, standings, dragForce, draftTarget, DRAFT, TUCK_CUT } from '../shared/core.js';
+import { wrapAngle, HALF_W, FINISH_PAD, FALL_TIME, OFF_TIME, TUNE_DEFAULT, LANE_W, LAND_W, RAMP_L, RAMP_H, RAMP_AT, RAMP_R, RAMP_WALL, wallAt, moveOn as moveOnCore, finishS, laneStarts, trackFor, sample, worldPos, createRace, stepRace, standings, dragForce, draftTarget, DRAFT, TUCK_CUT, wallTopAt, WALL_TOP } from '../shared/core.js';
 import { createMusic, pickSection } from './music.js';
 import { initFullscreen } from './fullscreen.js';
 import { createSfx } from './sfx.js';
@@ -14,7 +14,7 @@ import { computeAwards } from '../shared/awards.js';
 import { TRACKS, lengthsOf } from '../shared/tracks.js';
 import { initLobby } from './lobby.js';
 import { loadModels, modelsReady, buildKartModel, buildBumperModel, CHAR_NAMES } from './models.js';
-import { ROSTER, watchRace, preRaceTalk, line as rivalLine, tally, liveGrudge, remember, cleanMemory, emptyMemory, aggroFor } from '../shared/rivals.js';
+import { ROSTER, pickRivals, watchRace, preRaceTalk, line as rivalLine, tally, liveGrudge, remember, cleanMemory, emptyMemory, aggroFor } from '../shared/rivals.js';
 import { createTilt } from './tilt.js';
 import { initPhone } from './phone.js';
 import { padLink, PAD_URL } from './padlink.js';
@@ -229,8 +229,9 @@ function buildWorld() {
     for (let s = 0; s <= OPEN; s += 2) {
       sample(tr, s, O); worldPos(O, side * (tr.halfW + 0.05), p);
       const u = -side * s / 10, free = !(tr.edge && tr.edge[Math.min(tr.n - 1, Math.round(s / DSTEP))] === side); // launch maps: no barrier where the curved ramp is
-      pos.push(p.x, p.y - 1.5, p.z, p.x, p.y + 0.9, p.z); uv.push(u, 0, u, 1);
-      if (row > 0 && free && prevFree) { const a = (row - 1) * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+      const ext = Math.max(0, wallTopAt(tr, s) - WALL_TOP); // v1.48: taller along the landing of each jump (same height the physics uses); the extra is plain concrete
+      pos.push(p.x, p.y - 1.5, p.z, p.x, p.y + 0.9, p.z, p.x, p.y + 0.9 + ext, p.z); uv.push(u, 0, u, 1, u, 0.5);
+      if (row > 0 && free && prevFree) { const a = (row - 1) * 3; idx.push(a, a + 3, a + 1, a + 1, a + 3, a + 4, a + 1, a + 4, a + 2, a + 2, a + 4, a + 5); }
       row++; prevFree = free;
     }
     const g = new THREE.BufferGeometry();
@@ -632,7 +633,7 @@ function placeKart(k, mesh, t) {
 }
 
 // ---------- state ----------
-let race = null, player = null, online = null, meshes = [], state = 'menu', acc = 0, last = performance.now(), camInit = false, backWas = false, resTimer = 0;
+let race = null, player = null, online = null, meshes = [], state = 'menu', acc = 0, last = performance.now(), camInit = false, backWas = false, resTimer = 0, fellWas = false, camEase = 0;
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camUp = new THREE.Vector3(0, 1, 0);
 // Common setup for a single-player or online race, once race and player are set
 function showRace(mode) {
@@ -1276,8 +1277,12 @@ function updCamera(dt, t) {
       }
     }
     look = vP.clone().addScaledVector(vF, 3).addScaledVector(UP, 0.6);
-    const f = camInit ? 1 - Math.exp(-dt * 7) : 1;
-    camPos.lerp(want, f); camLook.lerp(look, camInit ? 1 - Math.exp(-dt * 12) : 1);
+    // v1.48: put back on the road after a fall: the kart is turned straight and moved, so the camera glides to its new place (about 0.9 s)
+    // at a gentle pace that picks up again, instead of whipping round at the normal follow speed
+    const fell = p.fallen > 0; if (fellWas && !fell) camEase = 0.9; fellWas = fell; camEase = Math.max(0, camEase - dt);
+    const eased = camEase > 0 ? 1 - camEase / 0.9 : 1; // 0 right after the respawn, 1 when it has settled
+    const f = camInit ? 1 - Math.exp(-dt * (2.5 + 4.5 * eased * eased)) : 1;
+    camPos.lerp(want, f); camLook.lerp(look, camInit ? 1 - Math.exp(-dt * (4 + 8 * eased * eased)) : 1);
     camUp.lerp(vN.clone().multiplyScalar(0.35).addScaledVector(UP, 0.65).normalize(), 1 - Math.exp(-dt * 4));
   }
   camInit = true; backWas = back;
@@ -1580,9 +1585,9 @@ const myName = () => { try { return (JSON.parse(localStorage.getItem('gk-profile
 function setupRivals() {
   rv = null; clearSays();
   if (S.rivals !== 'on' || race.lanes) return;
-  const bots = race.karts.filter((k) => k.isBot);
+  const bots = race.karts.filter((k) => k.isBot), picked = pickRivals(bots.length); // a fresh mix of names every race
   bots.forEach((k, i) => {
-    const r = ROSTER[i % ROSTER.length], b = rvMem.bots[r.name];
+    const r = picked[i], b = rvMem.bots[r.name];
     Object.assign(k, { rival: r, name: r.name, char: r.char, color: r.color, foe: player, carried: b ? b.grudge : 0 });
     k.aggro = aggroFor(r, k.carried);
   });

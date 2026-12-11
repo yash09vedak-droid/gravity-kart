@@ -16,6 +16,18 @@ export const BOOST_TIME = 1.4, BOOST_ACCEL = 5; // a short push: about +7 m/s on
 export const DAZE_TIME = 2.5; // seconds of wobbly steering after a water balloon hit
 export const WALL_TOP = 0.55;  // barrier height: a kart flying higher than this goes over the wall, not into it
 export const OFF_TIME = 2.6;   // seconds lost when a kart lands outside the road and is put back on it
+// v1.48: along each jump's landing stretch the barrier is taller, so a kart that is nudged off line before a jump and lands wide meets a wall
+// instead of flying over it (a kart 0.05 rad off line at 140 km/h drifts about 4 m sideways in the air). Eases in and out over 8 m. Not on launch maps.
+export const JUMP_WALL = 4.2, JUMP_WALL_FROM = 10, JUMP_WALL_LEN = 130;
+const ss3 = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export function wallTopAt(tr, s) {
+  let top = WALL_TOP;
+  if (LEGACY.soft148 && tr.jumps && !tr.launch) for (const j of tr.jumps) {
+    const a = j - JUMP_WALL_FROM, b = j + JUMP_WALL_LEN; if (s < a - 8 || s > b + 8) continue;
+    top = Math.max(top, WALL_TOP + (JUMP_WALL - WALL_TOP) * ss3(a - 8, a, s) * (1 - ss3(b, b + 8, s)));
+  }
+  return top;
+}
 export const AIR_H = 0.05;     // metres above the road at which a kart counts as airborne (no grip, no brake)
 export const OIL_GRIP = 0.15;   // fraction of grip left while a kart is on an oil slick (oil mode)
 export const LAND_HARD = 3;    // m/s of downward impact on landing before it costs speed
@@ -47,7 +59,7 @@ export function trackFor(id = 0, opt = false) {
 }
 // Where the finish line is (race tracks carry a longer run-off after it)
 export const finishS = (tr) => tr.fin ?? tr.len - FINISH_PAD;
-export const LEGACY = { headingLimit: false, heldKeyDrift: true }; // tests only: v1.2's +-1.2 rad heading limit and its drift on any full steering (v1.47 needs the brake too), so the parity test can still prove everything else is unchanged
+export const LEGACY = { headingLimit: false, heldKeyDrift: true, soft148: true }; // tests only: v1.2's +-1.2 rad heading limit and its drift on any full steering (v1.47 needs the brake too), so the parity test can still prove everything else is unchanged; soft148 false = before v1.48 (the wall bounce in one step, the barrier always 0.55 m)
 export const wrapAngle = (a) => a - Math.PI * 2 * Math.floor((a + Math.PI) / (Math.PI * 2)); // to -pi..pi
 
 // Finish ramps: four kickers just after the line, angled outwards on the sides. Where you cross the line picks your ramp.
@@ -368,8 +380,8 @@ export function stepKart(k, tr, tune, dt, o) {
       // Past the barrier. A kart that left the ground high enough goes over it (no invisible wall) and keeps flying on its
       // heading; when it comes down outside the road it has left the track. In lane mode the dividers always hold.
       if (k.over) { if (k.h <= AIR_H) offTrack(k); }
-      else if (!lane && k.h > WALL_TOP) k.over = true;
-      else wallHit(k, c, wl);
+      else if (!lane && k.h > wallTopAt(tr, k.s)) k.over = true;
+      else wallHit(k, c, wl, dt);
     } else k.over = false;
   }
   if (k.s > tr.len - 1) { k.s = tr.len - 1; k.v = 0; }
@@ -396,14 +408,20 @@ function rideRamps(k, tr, sdot, vRoad) {
 // Landed outside the road: the kart tumbles, then is put back on the road where it left it (tickStatus does the putting back)
 function offTrack(k) { k.over = false; k.fallen = OFF_TIME; k.fallSide = Math.sign(k.d) || 1; k.falls++; k.tip = 0; k.out = 1; }
 // Against a wall (road edge or lane divider) at centre c, half-width wl: scrape, lose speed, bounce off
-function wallHit(k, c, wl) {
+// v1.48: the bounce is spread over about a tenth of a second (it used to happen in one step: speed and heading changed at once, which
+// showed as a jerk and could cost 60% of the speed). Same total glance as before, only softer: the kart is turned along the wall and
+// leaves it at about 3 degrees; the speed it loses is the same share, taken in a few ticks instead of one.
+const WALL_EASE = 25; // 1/s: how fast the heading and speed follow (about 40 ms to settle two thirds of the way)
+function wallHit(k, c, wl, dt = 1 / 120) {
   const side = Math.sign(k.d - c); k.d = c + side * wl;
   const sp = Math.sin(k.psi);
   if ((k.v >= 0 ? sp : -sp) * side > 0) { // moving into the wall (forwards or backwards)
-    const imp = Math.abs(sp);
+    const imp = Math.abs(sp), f = LEGACY.soft148 ? 1 - Math.exp(-dt * WALL_EASE) : 1;
     k.wallHit = Math.max(k.wallHit, imp * Math.abs(k.v));
-    k.v *= 1 - Math.min(0.6, imp * 0.9) - 0.01;
-    k.psi = Math.abs(k.psi) <= Math.PI / 2 ? -k.psi * 0.35 : -Math.sign(k.psi) * (Math.PI - (Math.PI - Math.abs(k.psi)) * 0.35); // glance off: turned along the wall, the way it was going
+    k.v *= f === 1 ? 1 - Math.min(0.6, imp * 0.9) - 0.01 : 1 - (Math.min(0.6, imp * 0.9) + 0.01) * f;
+    let to = Math.abs(k.psi) <= Math.PI / 2 ? -k.psi * 0.35 : -Math.sign(k.psi) * (Math.PI - (Math.PI - Math.abs(k.psi)) * 0.35); // glance off: turned along the wall, the way it was going
+    if (LEGACY.soft148 && Math.abs(k.psi) <= Math.PI / 2 && Math.abs(to) < 0.05) to = -Math.sign(k.psi) * 0.05; // always ends up leaving the wall
+    k.psi = f === 1 ? to : k.psi + (to - k.psi) * f; // (f is 1 only in the old mode: exactly the old result)
   }
 }
 

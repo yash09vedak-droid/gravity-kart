@@ -22,7 +22,7 @@ function autopilot(tr) {
 }
 
 test('full races are tick-for-tick identical to v1.2 (with its heading limit and held-key drift switched back on: v1.42.0 lets karts turn all the way round, v1.47 drifts only with the brake)', (t) => {
-  core.LEGACY.headingLimit = true; core.LEGACY.heldKeyDrift = true;
+  core.LEGACY.headingLimit = true; core.LEGACY.heldKeyDrift = true; core.LEGACY.soft148 = false;
   const tr = core.buildTrack();
   let races = 0, falls = 0, overtakes = 0;
   const pilot = autopilot(tr);
@@ -39,6 +39,6 @@ test('full races are tick-for-tick identical to v1.2 (with its heading limit and
     assert.deepEqual(b.race.order.map((k) => k.id), a.race.order.map((k) => k.id));
     races++; falls += b.race.karts.reduce((n, k) => n + k.falls, 0); overtakes += b.overtakes();
   }
-  core.LEGACY.headingLimit = false; core.LEGACY.heldKeyDrift = false;
+  core.LEGACY.headingLimit = false; core.LEGACY.heldKeyDrift = false; core.LEGACY.soft148 = true;
   t.diagnostic(`${races} races identical (${falls} falls, ${overtakes} human overtakes covered)`);
 });

@@ -11,13 +11,36 @@ export const ROSTER = [
   { name: 'Kabir', girl: false, char: 2, color: 2, temper: 1.0, revenge: 0.7, style: 'cheeky' },
   { name: 'Rohan', girl: false, char: 6, color: 5, temper: 0.7, revenge: 0.5, style: 'calm' },
 ];
+// Pool of 30 bot names from India's communities. Each race draws n of them from n different communities (so the grid is always a mix),
+// then gives each a distinct rider and colour. Rival memory is kept per name, so a bot you pinned keeps its grudge whenever it is drawn again.
+const T = { hot: [1.4, 1.0], cheeky: [1.0, 0.75], calm: [0.65, 0.5] };
+const P = (faith, girl, ...rows) => rows.map(([name, style]) => ({ name, faith, girl, style, temper: T[style][0], revenge: T[style][1] }));
+export const POOL = [
+  ...P('hindu', false, ['Arjun', 'hot'], ['Rohan', 'calm'], ['Vikram', 'cheeky']), ...P('hindu', true, ['Meera', 'calm'], ['Kavya', 'cheeky']),
+  ...P('muslim', false, ['Imran', 'hot'], ['Aamir', 'cheeky'], ['Rehan', 'calm']), ...P('muslim', true, ['Zoya', 'hot'], ['Fatima', 'calm']),
+  ...P('sikh', false, ['Harpreet', 'cheeky'], ['Gurdeep', 'hot'], ['Jaspal', 'calm'], ['Manpreet', 'cheeky']), ...P('sikh', true, ['Simran', 'hot']),
+  ...P('christian', false, ['Joseph', 'calm'], ['Dominic', 'hot'], ['Neil', 'cheeky'], ['Peter', 'cheeky']), ...P('christian', true, ['Maria', 'calm']),
+  ...P('jain', false, ['Mahavir', 'calm'], ['Rishabh', 'cheeky']), ...P('jain', true, ['Pooja', 'hot']),
+  ...P('buddhist', false, ['Tenzin', 'calm'], ['Ananda', 'cheeky']), ...P('buddhist', true, ['Sujata', 'hot']),
+  ...P('parsi', false, ['Cyrus', 'hot']), ...P('parsi', true, ['Dinaz', 'cheeky']),
+  ...P('jewish', true, ['Esther', 'calm']), ...P('jewish', false, ['Samson', 'hot']),
+];
+const shuffle = (a, rng) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+// n rivals (up to 7): one random name from each of n random communities, with distinct riders (0-7) and colours (0-6, never the player orange)
+export function pickRivals(n, rng = Math.random) {
+  const faiths = shuffle([...new Set(POOL.map((r) => r.faith))], rng), chars = shuffle([0, 1, 2, 3, 4, 5, 6, 7], rng), colors = shuffle([0, 1, 2, 3, 4, 5, 6], rng);
+  return Array.from({ length: Math.max(0, Math.min(7, n | 0)) }, (_, i) => {
+    const names = POOL.filter((r) => r.faith === faiths[i % faiths.length]);
+    return { ...names[Math.floor(rng() * names.length)], char: chars[i], color: colors[i] };
+  });
+}
 export const MEMORY_VERSION = 1;
 export const emptyMemory = () => ({ v: MEMORY_VERSION, races: 0, bots: {} });
 const blank = () => ({ grudge: 0, pins: 0, rams: 0, pinnedYou: 0, result: null, races: 0 });
 export function cleanMemory(m) {
   if (!m || m.v !== MEMORY_VERSION || typeof m.bots !== 'object') return emptyMemory();
   const out = emptyMemory(); out.races = m.races | 0;
-  for (const r of ROSTER) { const b = m.bots[r.name]; if (b) out.bots[r.name] = { ...blank(), ...b, grudge: Math.max(0, Math.min(10, +b.grudge || 0)) }; }
+  for (const r of [...ROSTER, ...POOL]) { const b = m.bots[r.name]; if (b) out.bots[r.name] = { ...blank(), ...b, grudge: Math.max(0, Math.min(10, +b.grudge || 0)) }; }
   return out;
 }
 const mem = (M, name) => M.bots[name] || (M.bots[name] = blank());

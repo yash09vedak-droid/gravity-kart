@@ -3,13 +3,25 @@
 
 // Build control points by "driving" a turtle: S = straight (metres), R / L = turn right / left by degrees at a given radius (metres).
 // The turtle starts at the origin heading down the hill (-z), like the first track.
-function turtle(cmds, step = 5) {
+// ease (v1.48): turns of 90 degrees or more get a spiral lead-in and lead-out (curvature rises and falls in a straight line over up to 28 m)
+// instead of jumping from straight to full curve. The tightest radius stays the same; the turn is a little longer and sweeps a little wider.
+export const easeLen = (a, r) => Math.min(28, r, (a * Math.PI / 180) * 0.6 * r); // length of each spiral (0.6 of the arc at most)
+function turtle(cmds, step = 5, ease = false) {
   const pts = [[0, 0]]; let x = 0, z = 0, h = 0;
   for (const [c, a, r] of cmds) {
     if (c === 'S') {
       const n = Math.max(1, Math.round(a / 20)), dx = Math.sin(h), dz = -Math.cos(h);
       for (let i = 1; i <= n; i++) pts.push([x + dx * a * i / n, z + dz * a * i / n]);
       x += dx * a; z += dz * a;
+    } else if (ease && a >= 90) {
+      const sg = c === 'R' ? 1 : -1, ang = a * Math.PI / 180, km = 1 / r, Lt = easeLen(a, r), La = ang * r - Lt; // La: the stretch at full curvature
+      for (const [len, k0, k1] of [[Lt, 0, km], [La, km, km], [Lt, km, 0]]) {
+        const n = Math.max(1, Math.ceil(len / 3));
+        for (let i = 0; i < n; i++) {
+          const dl = len / n, kk = k0 + (k1 - k0) * (i + 0.5) / n, hm = h + sg * kk * dl / 2;
+          x += Math.sin(hm) * dl; z -= Math.cos(hm) * dl; h += sg * kk * dl; pts.push([x, z]);
+        }
+      }
     } else {
       const sg = c === 'R' ? 1 : -1, ang = a * Math.PI / 180, n = Math.max(2, Math.ceil(r * ang / step));
       const cx = x + sg * r * Math.cos(h), cz = z + sg * r * Math.sin(h);
@@ -84,20 +96,20 @@ function switchbacks(lanes, first = 90, scale = 1) {
     cmds.push([right ? 'R' : 'L', 180, r]); right = !right; down = !down;
     if (a) { const rr = Math.min(120, (2 * r - 28) / SWING[a]); cmds.push(['S', len / 2], ...(down ? essL : ess)(a, rr), ['S', len / 2]); } else cmds.push(['S', len]);
   }
-  return turtle(cmds);
+  return turtle(cmds, 5, true);
 }
 // 3x (about 3.9 km): three acts. Flowing lanes, then tighter hairpins, then a chicane-heavy finish.
 const HILL3 = switchbacks([
   [34, 200], [30, 120, 25], [30, 190], [28, 100, 30], [26, 170], [24, 100, 35], [24, 160],
   [22, 100, 40], [22, 150], [20, 100, 40], [20, 140], [19, 100, 40], [19, 130], [18, 90, 40], [18, 120], [18, 80, 40], [18, 120],
-], 90, 0.85);
+], 90, 0.80);
 // 5x (about 6.5 km): five acts, wide at the top and tightest near the bottom
 const HILL5 = switchbacks([
   [40, 220], [36, 120, 25], [36, 210], [34, 110, 30], [32, 200], [30, 110, 35], [30, 190], [28, 100, 35], [28, 180],
   [26, 100, 40], [26, 170], [24, 100, 40], [24, 160], [22, 90, 40], [22, 150], [22, 90, 40], [22, 140],
   [20, 90, 40], [20, 140], [20, 80, 40], [20, 130], [19, 80, 40], [19, 120], [19, 80, 40], [19, 120],
   [18, 80, 40], [18, 110], [18, 80, 40], [18, 110], [18, 80, 40], [18, 110],
-], 90, 0.7);
+], 90, 0.655);
 const hill = (s) => (s < 40 ? 0.05 : 0.075 + 0.035 * Math.sin(s / 110) + 0.02 * Math.sin(s / 37));
 // longer versions get a little steeper act by act (never flattened: no constant terminal speed)
 const hillAct = (act) => (s) => hill(s) + 0.012 * Math.min(3, Math.floor(s / act));

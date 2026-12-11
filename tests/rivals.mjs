@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRace, stepRace, stepKart, makeKart, trackFor, JUMP_H_MAX, TUNE_DEFAULT as T } from '../shared/core.js';
-import { ROSTER, LINES, line, preRaceTalk, watchRace, remember, emptyMemory, cleanMemory, aggroFor, tally, liveGrudge } from '../shared/rivals.js';
+import { POOL, pickRivals, ROSTER, LINES, line, preRaceTalk, watchRace, remember, emptyMemory, cleanMemory, aggroFor, tally, liveGrudge } from '../shared/rivals.js';
 
 const H = 1 / 120;
 test('seven named rivals: four girls, three boys, each their own rider and colour (never the player orange)', () => {
@@ -12,6 +12,26 @@ test('seven named rivals: four girls, three boys, each their own rider and colou
   assert.equal(new Set(ROSTER.map((r) => r.name)).size, 7);
   assert.equal(new Set(ROSTER.map((r) => r.color)).size, 7);
   assert.ok(ROSTER.every((r) => r.color >= 0 && r.color < 7 && r.char >= 0 && r.char < 8));
+});
+
+test('name pool: 30 unique names from 8 communities; any draw of 7 is a mix with distinct riders and colours', () => {
+  assert.equal(POOL.length, 30);
+  assert.equal(new Set(POOL.map((r) => r.name)).size, 30);
+  assert.equal(new Set(POOL.map((r) => r.faith)).size, 8);
+  assert.ok(POOL.every((r) => ['hot', 'cheeky', 'calm'].includes(r.style) && r.temper > 0 && r.revenge > 0));
+  for (let t = 0; t < 300; t++) {
+    const d = pickRivals(7);
+    assert.equal(d.length, 7);
+    assert.equal(new Set(d.map((r) => r.name)).size, 7);
+    assert.equal(new Set(d.map((r) => r.faith)).size, 7, 'seven different communities');
+    assert.equal(new Set(d.map((r) => r.color)).size, 7);
+    assert.equal(new Set(d.map((r) => r.char)).size, 7);
+    assert.ok(d.every((r) => r.color >= 0 && r.color < 7 && r.char >= 0 && r.char < 8));
+  }
+  assert.equal(pickRivals(3).length, 3); assert.equal(pickRivals(0).length, 0);
+  const seen = new Set(); for (let t = 0; t < 400; t++) pickRivals(7).forEach((r) => seen.add(r.name));
+  assert.equal(seen.size, 30, 'every name turns up');
+  assert.ok(pickRivals(2, () => 0)[0].name);
 });
 
 test('every line exists for every style, fills in the name, and stays clean', () => {

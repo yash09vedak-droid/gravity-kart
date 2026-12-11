@@ -28,7 +28,7 @@ test('applyInput matches the steering inside stepRace', () => {
   race.time = 0; race.started = true;
   for (let i = 0; i < 200; i++) { stepRace(race, tr, T, H, new Map([[0, input]])); applyInput(local, input, H); }
   assert.equal(local.steer, race.karts[0].steer);
-  assert.equal(local.steer, 1, 'full steering stays at full lock (v1.47: no drift from a held key)');
+  assert.equal(local.steer, core.STEER_MAX, 'holding full steering ramps past 1 (original feel, restored in v1.47.1)');
   const drift = { ...idle, steer: 1, brake: 1 }, r2 = createRace(tr, T, 0, { seed: 1 }), l2 = makeKart(0, 0, 0, false, 1); r2.time = 0; r2.started = true;
   for (let i = 0; i < 200; i++) { stepRace(r2, tr, T, H, new Map([[0, drift]])); applyInput(l2, drift, H); }
   assert.equal(l2.steer, r2.karts[0].steer); assert.equal(l2.steer, core.STEER_MAX, 'full steering with the brake on: a drift');

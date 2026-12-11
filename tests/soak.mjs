@@ -3,7 +3,7 @@
 // karts through walls, karts stuck, a held key drifting) and prints the rest (tip-overs, hard wall hits) as a baseline.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { trackFor, createRace, stepRace, botControl, TUNE_DEFAULT as T } from '../shared/core.js';
+import { trackFor, createRace, stepRace, botControl, TUNE_DEFAULT as T, LEGACY } from '../shared/core.js';
 import { TRACKS, lengthsOf } from '../shared/tracks.js';
 
 const H = 1 / 120;
@@ -46,6 +46,6 @@ test('test drive: every track and length, bots plus a keyboard player, no glitch
     assert.equal(r.teleports, 0, `${name}: a kart jumped`);
     assert.equal(r.through, 0, `${name}: a kart went through a wall`);
     assert.equal(r.stuck, 0, `${name}: a kart got stuck`);
-    assert.equal(r.heldDrift, 0, `${name}: a held key made the kart drift`);
+    if (!LEGACY.heldKeyDrift) assert.equal(r.heldDrift, 0, `${name}: a held key made the kart drift`); // v1.47.1 restored the original held-key steering
   }
 });

@@ -628,7 +628,7 @@ function placeKart(k, mesh, t) {
   for (const a of mesh.userData.arms) { vArmA.copy(a.shoulder).applyMatrix4(up.matrix); vArmB.copy(a.glove.position).applyMatrix4(bar.matrix); setLimb(a.arm, vArmA, vArmB); }
   mesh.position.addScaledVector(vN, Math.sin(t * 40 + k.id) * 0.006 * Math.min(1, Math.abs(k.v) / 15));
   const blob = mesh.userData.blob; if (blob) { const h = k.h || 0; blob.position.y = 0.03 - h; blob.scale.setScalar(1 / (1 + h * 0.4)); } // shadow stays on the ground in a jump
-  const label = mesh.userData.label; if (label) label.visible = mesh.position.distanceTo(camera.position) < 70; // far names are only clutter
+  const label = mesh.userData.label; if (label) { const dl = mesh.position.distanceTo(camera.position); label.visible = dl < 70; const lw = Math.max(0.6, Math.min(2.2, dl * 0.09)); label.scale.set(lw, lw * 0.25, 1); } // far names are only clutter; up close they shrink so they never cover the screen
 }
 
 // ---------- state ----------
@@ -1662,7 +1662,7 @@ function updSays(dt) {
     const e = says[n]; e.t += dt;
     if (e.t > e.life || !race) { scene.remove(e.spr); e.spr.material.map.dispose(); e.spr.material.dispose(); says.splice(n, 1); continue; }
     kartFrame(e.k); e.spr.position.copy(vP).addScaledVector(vN, 2.6);
-    const d = e.spr.position.distanceTo(camera.position), sz = Math.max(2.2, d * 0.09) * Math.min(1, e.t * 6);
+    const d = e.spr.position.distanceTo(camera.position), sz = Math.max(Math.min(2.2, d * 0.2), d * 0.09) * Math.min(1, e.t * 6);
     e.spr.scale.set(sz, sz * 0.3125, 1); e.spr.material.opacity = e.t < e.life - 0.4 ? 1 : (e.life - e.t) / 0.4;
   }
 }

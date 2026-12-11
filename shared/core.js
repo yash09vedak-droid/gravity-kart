@@ -47,7 +47,7 @@ export function trackFor(id = 0, opt = false) {
 }
 // Where the finish line is (race tracks carry a longer run-off after it)
 export const finishS = (tr) => tr.fin ?? tr.len - FINISH_PAD;
-export const LEGACY = { headingLimit: false, heldKeyDrift: false }; // tests only: v1.2's +-1.2 rad heading limit and its drift on any full steering (v1.47 needs the brake too), so the parity test can still prove everything else is unchanged
+export const LEGACY = { headingLimit: false, heldKeyDrift: true }; // tests only: v1.2's +-1.2 rad heading limit and its drift on any full steering (v1.47 needs the brake too), so the parity test can still prove everything else is unchanged
 export const wrapAngle = (a) => a - Math.PI * 2 * Math.floor((a + Math.PI) / (Math.PI * 2)); // to -pi..pi
 
 // Finish ramps: four kickers just after the line, angled outwards on the sides. Where you cross the line picks your ramp.
@@ -488,8 +488,8 @@ export function moveOn(k, tr, t, o = {}) {
 
 // Steering rate limiter and pedals for a human kart. The server and client prediction must both use this.
 export function applyInput(k, input, dt) {
-  // v1.47: full steering turns as hard as the tyres allow (no more drifting just because a key is held). Going past full lock into a
-  // drift is on purpose only: full steering with the brake on (a hand-brake turn).
+  // v1.47.1: back to the original feel: holding full steering ramps past 1 (up to STEER_MAX), the strong turn players are used to.
+  // (v1.47 limited this to steer+brake; players found the steering far too weak. LEGACY.heldKeyDrift=false restores that rule.)
   let tgt = Math.abs(input.steer) > 0.95 && (input.brake > 0.5 || LEGACY.heldKeyDrift) ? Math.sign(input.steer) * STEER_MAX : Math.max(-1, Math.min(1, input.steer));
   if (k.daze > 0) tgt = Math.max(-STEER_MAX, Math.min(STEER_MAX, tgt * 0.7 + 0.45 * Math.min(1, k.daze / 0.6) * Math.sin(k.daze * 16))); // splashed: less authority and a wobble
   const ds = tgt - k.steer; let rate;

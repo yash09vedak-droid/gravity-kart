@@ -31,9 +31,18 @@ export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = ()
     else if (m.t === S2C.LOBBY) { if (!room || room.code !== m.code) say(); room = m; setHash(m.code); pickGame(); render(); }
     else if (m.t === S2C.ERR) { say(m.msg); render(); }
     else if (m.t === S2C.NOTICE) say(m.msg, false);
+    else if (m.t === S2C.KICKED) { online = null; room = null; setHash(''); render(); $('lChat').replaceChildren(); say('The host removed you from the room.'); popKick(); }
     else if (m.t === S2C.START) startRace(m);
     else if (m.t === S2C.CHAT) { chatLine(m); onChat(m, m.id === me); }
     else online?.onMessage(m); // snapshots, events, results
+  }
+  // v1.49.2: a loud, animated pop-up for the player who was removed (tap to close, or it goes after 6 s)
+  let kickTimer = 0;
+  function popKick() {
+    const el = $('kickPop'); el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); clearTimeout(kickTimer);
+    const close = () => { el.classList.remove('on'); clearTimeout(kickTimer); };
+    el.onclick = close; kickTimer = setTimeout(close, 6000);
+    try { navigator.vibrate?.([120, 60, 120]); } catch { /* not supported */ }
   }
   function startRace(m) {
     online = m.game === 'bumpy' ? new OnlineSumo(m, me, net) : new OnlineRace(m, me, net);
@@ -112,7 +121,12 @@ export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = ()
       const name = document.createElement('b'); name.textContent = p.name + (p.id === me ? ' (you)' : '');
       const dev = document.createElement('span'); dev.textContent = p.device === 'phone' ? '📱' : '💻'; dev.title = p.device === 'phone' ? 'Phone' : 'PC';
       const state = document.createElement('em'); state.textContent = p.id === room.host ? 'Host' : p.ready ? 'Ready ✓' : 'Not ready'; state.className = p.ready || p.id === room.host ? 'on' : '';
-      li.append(dot, dev, name, state); return li;
+      li.append(dot, dev, name, state);
+      if (host && p.id !== me && !online) { // v1.49.2: the host can remove a player (asks first)
+        const x = document.createElement('button'); x.type = 'button'; x.className = 'lKick'; x.textContent = 'Remove'; x.title = 'Remove ' + p.name + ' from the room';
+        x.addEventListener('click', () => { if (confirm(`Remove ${p.name} from the room?`)) net.send(C2S.KICK, { id: p.id }); }); li.append(x);
+      }
+      return li;
     }));
     $('lBots').max = 8 - room.players.length; $('lBots').value = room.settings.bots; $('lBotN').textContent = room.settings.bots;
     $('lBots').disabled = !host;

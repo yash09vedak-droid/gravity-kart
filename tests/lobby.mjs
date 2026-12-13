@@ -133,3 +133,30 @@ test('junk messages are ignored, ping answers', () => withServer(async (srv) => 
   await a.send('ping', { ping: 123 });
   assert.equal(a.last('pong').ping, 123);
 }));
+
+test('the host can remove a player; others cannot; the removed player cannot rejoin that room', () => withServer(async (srv) => {
+  const a = await client(srv, 'Host'), b = await client(srv, 'Guest', { color: 1 }), c = await client(srv, 'Third', { color: 2 });
+  await a.send('create'); const code = a.lobby.code;
+  await b.send('join', { code }); await c.send('join', { code });
+  assert.equal(a.lobby.players.length, 3);
+  await b.send('kick', { id: c.id }); assert.match(b.err(), /Only the host/);
+  await a.send('kick', { id: a.id }); assert.match(a.err(), /cannot remove yourself/);
+  await a.send('kick', { id: 999 }); assert.match(a.err(), /not in the room/);
+  await a.send('kick', { id: b.id });
+  assert.ok(b.last('kicked'), 'the removed player is told');
+  assert.deepEqual(a.lobby.players.map((p) => p.name), ['Host', 'Third']);
+  assert.deepEqual(c.lobby.players.map((p) => p.name), ['Host', 'Third']);
+  await b.send('ready', { on: true }); assert.match(b.err(), /not in a room/);
+  await b.send('join', { code }); assert.match(b.err(), /removed you/);
+  assert.equal(a.lobby.players.length, 2);
+  await a.send('ready', { on: true }); // nothing breaks for the rest
+}));
+
+test('nobody can be removed during a race', () => withServer(async (srv) => {
+  const a = await client(srv, 'Host'), b = await client(srv, 'Guest', { color: 1 });
+  await a.send('create'); await b.send('join', { code: a.lobby.code }); await b.send('ready', { on: true });
+  await a.send('start', {}); await wait(100);
+  assert.ok(a.last('start'), 'race is on');
+  await a.send('kick', { id: b.id }); assert.match(a.err(), /race is over/);
+  assert.ok(!b.last('kicked'));
+}));

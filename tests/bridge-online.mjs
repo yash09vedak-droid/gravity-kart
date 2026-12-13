@@ -121,3 +121,24 @@ test('a player who leaves mid-match is replaced by a bot and the match still fin
   assert.ok(m.run.done); assert.equal(m.done(), 1);
   assert.ok(a.log.some((x) => x.t === S2C.RESULTS));
 });
+
+test('the round event never reaches the screen before the mirror has switched to the new round (v1.49.3: shooter left without a spot)', () => {
+  let early = 0, total = 0;
+  for (const fps of [30, 45, 60, 75, 144]) {
+    const m = manual({ humans: 1, bots: 2 }); const a = m.clients[0];
+    const start = a.log.find((x) => x.t === S2C.START);
+    const online = new OnlineBridge(start, 1, { send: () => {} }); let fed = 0;
+    const every = Math.max(1, Math.round(TICK_HZ / fps)); let seed = 12345; const jit = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return 0.2 + (seed / 0x7fffffff) * 1.6; }; // real frames are never exactly even
+    const onEv = (evs) => { for (const e of evs) if (e.type === 'round') { total++; if (online.B.round !== e.round || online.B.runner.id !== e.runner) early++; } };
+    for (let n = 1; n <= 120 * 400 && !m.run.done; n++) {
+      m.run.input(a, drive(m.run, a)); m.tickTo(n);
+      if (n % every) continue;
+      while (fed < a.log.length) online.onMessage(a.log[fed++]);
+      online.step((1 / fps) * jit(), onEv);
+    }
+    while (fed < a.log.length) online.onMessage(a.log[fed++]);
+    for (let i = 0; i < 60; i++) online.step((1 / fps) * jit(), onEv);
+  }
+  assert.ok(total >= 10, `round events seen (${total})`);
+  assert.equal(early, 0, `${early} of ${total} round events fired while the mirror still showed the old round`);
+});

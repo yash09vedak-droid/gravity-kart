@@ -30,6 +30,7 @@ export class Room {
     return taken.has(wanted) ? COLORS.findIndex((_, i) => !taken.has(i)) : wanted;
   }
   add(client) {
+    if (client.token && this.banned?.has(client.token)) return 'The host removed you from that room.';
     if (this.race) return (this.race.game || 'kart') === 'kart' ? 'That room is mid-race. Try again in a minute.' : 'That room is mid-match. Try again in a minute.';
     if (this.players.length >= this.cap) return this.settings.game === 'bridge' ? 'That room is full (6 players for Bridge Basket Blast).' : 'That room is full (8 racers).';
     if ((this.settings.game === 'bridge') !== (client.page === 'bridge')) return this.settings.game === 'bridge' ? 'That room is playing Bridge Basket Blast. Open the Bridge game page to join it.' : 'That room is for the kart games. On the Bridge game page, make a new room.';
@@ -42,6 +43,17 @@ export class Room {
     this.broadcast();
     for (const line of this.chatLog || []) client.send(line); // a late joiner sees the last few messages
     return null;
+  }
+  // v1.49.2: the host removes a player from the room (lobby only). Returns the removed client, or an error message.
+  // The player's token is remembered, so they cannot walk straight back in with the code; a new room is always open to them.
+  kickTarget(client, id) {
+    if (client !== this.host) return 'Only the host can remove players.';
+    if (this.race) return 'Wait until the race is over to remove someone.';
+    const t = this.players.find((p) => p.id === id);
+    if (!t) return 'That player is not in the room.';
+    if (t === client) return 'You cannot remove yourself. Press Leave instead.';
+    if (t.token) (this.banned ||= new Set()).add(t.token);
+    return t;
   }
   remove(client) {
     const i = this.players.indexOf(client);

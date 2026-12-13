@@ -47,7 +47,9 @@ export class OnlineBridge {
     const a = S[Math.max(0, i - 1)], b = S[i], k = b.tick === a.tick ? 1 : Math.max(0, Math.min(1, (this.playhead - a.tick) / (b.tick - a.tick)));
     this.show(a, b, k);
     const due = [], rest = [];
-    for (const e of this.events) (e.tick <= this.playhead + 0.5 ? due : rest).push(e);
+    // v1.49.3: a 'round' event waits until the picture has really switched to that round. It used to fire up to half a tick early, while B still showed the
+    // old round, so the screen built the old round's runner and slingshots: a shooter had no spot (no aim, frozen camera) and the old role's hint showed.
+    for (const e of this.events) (e.tick <= this.playhead + 0.5 && !(e.type === 'round' && this.B.round < e.round) ? due : rest).push(e);
     this.events = rest;
     if (due.length && onEvents) onEvents(due);
   }

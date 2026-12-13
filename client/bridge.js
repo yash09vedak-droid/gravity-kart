@@ -12,6 +12,7 @@ import { createBridgeAudio } from './bridge-audio.js';
 import { initBridgeLobby } from './bridge-lobby.js';
 import { createWrecking, stepWrecking } from '../shared/wrecking.js';
 import { createWreckView } from './wrecking-view.js';
+import { createLap, stepLap, lapTime } from '../shared/lap.js';
 import { initCrazy, crazy } from './crazy.js';
 
 const H = 1 / 120, $ = (id) => document.getElementById(id);
@@ -280,7 +281,8 @@ function setupPlayers() {
 function startMatch() {
   S = readS(); setupPlayers(); me = 0; online = null;
   const seed = (Math.random() * 1e9) | 0;
-  B = S.wbCourse === 'wreck' ? createWrecking({ players, seed, options: { difficulty: S.wbDiff } }) : createBridge({ players, seed, options: { length: S.wbLen, difficulty: S.wbDiff } });
+  B = S.wbCourse === 'lap' ? createLap({ players, seed, options: { difficulty: S.wbDiff } }) // v1.55: Bridge then Wrecking Run as one timed run
+    : S.wbCourse === 'wreck' ? createWrecking({ players, seed, options: { difficulty: S.wbDiff } }) : createBridge({ players, seed, options: { length: S.wbLen, difficulty: S.wbDiff } });
   enterPlay();
 }
 // an online match: the server runs it, B is the mirror of its state (client/bridge-net.js)
@@ -409,8 +411,13 @@ function onEvents(ev) {
       case 'hop': if (e.id === me) { message('<small>moving up the pool…</small>', 1); audio.stretch(false); } audio.sfx('hop', 0.6); break;
       case 'checkpoint': if (iRun()) message('<small>✔ checkpoint</small>', 0.8); break;
       case 'finish': audio.sfx('horn'); audio.sfx('cheer'); break;
-      case 'roundEnd': { if (!e.finished) audio.sfx('horn'); const p = players[e.runner]; message(`${e.finished ? 'MADE IT!' : 'TIME!'}<small>${esc(e.runner === me ? 'You' : p.name)} +${e.pts} points</small>`, B.cfg.END - 0.2); break; }
-      case 'round': buildRound(); buildStrip(); roundIntro(); break;
+      case 'roundEnd': { if (!e.finished) audio.sfx('horn'); const p = players[e.runner]; message(`${e.finished ? 'MADE IT!' : 'TIME!'}<small>${esc(e.runner === me ? 'You' : p.name)} +${e.pts} points${e.splits ? ` · lap ${e.total.toFixed(1)} s (${e.splits.map((x) => x.toFixed(1)).join(' + ')})` : ''}</small>`, B.cfg.END - 0.2); break; }
+      case 'round': if (B.lap) { buildWorld(B.cfg); applyQuality(); } buildRound(); buildStrip(); roundIntro(); break;
+      case 'stage': { // v1.55 lap: the corner platform, then the next course
+        buildWorld(B.cfg); applyQuality(); buildRound(); buildStrip(); roundIntro();
+        const sp = (x) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`;
+        message(`COURSE ${e.stage + 1}: ${e.name.toUpperCase()}<small>corner split ${sp(e.split)} · lap ${sp(e.total)}</small>`, 2.2); audio.sfx('whistle'); break;
+      }
       case 'done': showResults(); break;
     }
   }
@@ -530,7 +537,7 @@ function buildStrip() {
 function hud(force) {
   const now = performance.now(); if (!force && now - lastHud < 100) return; lastHud = now;
   const cfg = B.cfg, left = Math.max(0, B.phase === 'play' ? cfg.TIME - B.t : B.phase === 'end' ? cfg.TIME - Math.min(B.t, cfg.TIME) : cfg.TIME);
-  $('hRound').innerHTML = `ROUND <em>${B.round}</em> / ${B.rounds}`;
+  $('hRound').innerHTML = `ROUND <em>${B.round}</em> / ${B.rounds}${B.lap ? ` · COURSE <em>${B.stage + 1}</em> / 2` : ''}`;
   const tl = Math.ceil(left); $('hTime').textContent = `⏱ ${String(Math.floor(tl / 60)).padStart(2, '0')}:${String(tl % 60).padStart(2, '0')}`; $('hTime').classList.toggle('low', tl <= 10 && B.phase === 'play');
   $('hProg').firstChild.style.width = `${Math.min(100, (B.runner.s / cfg.L) * 100)}%`;
   for (const el of $('hStrip').querySelectorAll('.s')) el.textContent = B.players[+el.dataset.i].score;
@@ -553,7 +560,7 @@ function showResults() {
   if (B.champion === me) crazy.happy();
   const order = [...B.players].sort((a, b) => b.score - a.score), champ = players[B.champion];
   $('rTitle').textContent = B.champion === me ? 'YOU WIN!' : `${champ.name.toUpperCase()} WINS!`;
-  $('rSub').textContent = `${B.rounds} rounds · ${isWreck() ? 'Wrecking Run' : `bridge ${B.cfg.L} m`} · ${B.cfg.difficulty} bots`;
+  $('rSub').textContent = `${B.rounds} rounds · ${B.lap ? 'Bridge + Wrecking Run lap' : isWreck() ? 'Wrecking Run' : `bridge ${B.cfg.L} m`} · ${B.cfg.difficulty} bots`;
   const head = document.createElement('tr'); head.innerHTML = '<td></td><td>Player</td><td class="n">Run</td><td class="n">Hits</td><td class="n">KO</td><td class="n">Total</td>';
   $('rTable').replaceChildren(head, ...order.map((p, i) => {
     const tr = document.createElement('tr'), cells = [`${i + 1}`, p.id === me ? 'You' : players[p.id].name, `${p.run?.pts ?? 0}${p.run?.finished ? ' ✔' : ''}`, p.hits, p.kos, p.score];
@@ -590,7 +597,7 @@ function menu() {
   $('mName').addEventListener('input', (e) => { try { const p = JSON.parse(localStorage.getItem('gk-profile') || '{}'); p.name = e.target.value.slice(0, 12); localStorage.setItem('gk-profile', JSON.stringify(p)); } catch (err) {} });
   seg('mRider', HAT_NAMES.map((_, i) => String(i)), 'wbHat', HAT_NAMES);
   seg('mBots', [1, 2, 3, 4, 5], 'wbBots'); seg('mDiff', ['easy', 'normal', 'hard'], 'wbDiff', ['Easy', 'Normal', 'Hard']);
-  seg('mCourse', ['bridge', 'wreck'], 'wbCourse', ['Bridge', 'Wrecking Run']);
+  seg('mCourse', ['bridge', 'wreck', 'lap'], 'wbCourse', ['Bridge', 'Wrecking Run', 'Both (lap)']);
   seg('mLen', ['short', 'long'], 'wbLen', ['Short 60 m', 'Long 100 m']); seg('mQual', ['low', 'high'], 'quality', ['Low (phones)', 'High']);
   $('mPlay').onclick = () => { audio.unlock(); startMatch(); };
   $('mFriends').onclick = () => { audio.unlock(); audio.sfx('click'); lobby.open(); };
@@ -638,7 +645,7 @@ function frame(now) {
       online.sendInput(myInput());
     } else while (acc >= H) {
       const inputs = new Map(), inp = myInput(); if (inp) inputs.set(me, inp);
-      onEvents((isWreck() ? stepWrecking : stepBridge)(B, H, inputs)); acc -= H; if (state !== 'play') break;
+      onEvents((B.lap ? stepLap : isWreck() ? stepWrecking : stepBridge)(B, H, inputs)); acc -= H; if (state !== 'play') break;
     }
   }
   if (B && view) { draw(dt); hud(); }

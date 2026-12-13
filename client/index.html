@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0b1020">
-<title>Chaos Club: party games for friends</title>
+<title>Chaos Club presents Gravity Karts</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Barlow:wght@400;600;700&family=Rubik:ital,wght@0,700;0,800;1,800;1,900&display=swap" rel="stylesheet">
 <style>
@@ -319,7 +319,7 @@ body[data-theme=gk] h1,body[data-theme=bk] h1{font-family:Rubik,Barlow,sans-seri
 @media (max-height:620px){.hero{padding-top:0;gap:6px}.pick{font-size:clamp(30px,6vw,56px)}.feats{display:none}#home .card{flex-basis:clamp(170px,22vw,220px)}#home .card{aspect-ratio:3/3.2}.cd{display:none}}
 @media (max-height:420px){.tagl{display:none}.hbar{padding:4px 10px}.ctop{margin-bottom:4px}.hero{gap:4px}.cta{padding:8px 28px;font-size:18px}#home .card{flex-basis:170px;aspect-ratio:3/2.7}.card b{font-size:18px}.cft{display:none}}
 /* ---- home screen v1.44: Pick Your Chaos layout (hero picture, left-aligned headline, picture cards, pill chips) ---- */
-#home{background:linear-gradient(180deg,rgba(10,16,30,0) 0%,rgba(10,16,30,0) 52%,rgba(18,24,42,.82) 76%,rgba(18,24,42,.96) 100%),#3b4a2a url(/home-hero.jpg) center top/cover no-repeat}
+#home{background:linear-gradient(180deg,rgba(10,16,30,0) 0%,rgba(10,16,30,0) 52%,rgba(18,24,42,.82) 76%,rgba(18,24,42,.96) 100%),#3b4a2a center top/cover no-repeat}
 #home.live{background:linear-gradient(90deg,rgba(10,16,30,.45) 0%,rgba(10,16,30,.12) 32%,rgba(10,16,30,0) 50%),linear-gradient(180deg,rgba(10,16,30,0) 0%,rgba(10,16,30,0) 52%,rgba(18,24,42,.82) 76%,rgba(18,24,42,.96) 100%)} /* v1.41.7: the live game scene shows through; the JPG stays as the fallback */
 .hbar{padding:16px max(24px,env(safe-area-inset-left)) 8px}
 .brand{flex-direction:column;align-items:flex-start;gap:2px;transform:rotate(-4deg)}
@@ -365,6 +365,7 @@ body[data-theme=gk] h1,body[data-theme=bk] h1{font-family:Rubik,Barlow,sans-seri
 #bump svg,#menu.kpage svg{width:22px;height:22px;fill:currentColor;flex:none}
 .kbar{position:relative;z-index:2;display:flex;align-items:center;gap:16px;padding:14px max(22px,env(safe-area-inset-left)) 6px}
 .klogo{background:none;border:0;cursor:pointer;transform:rotate(-4deg);padding:2px}
+span.klogo{cursor:default;display:flex;flex-direction:column;align-items:flex-start}.klogo .pres{font:800 italic 13px/1 Barlow,sans-serif;color:#ffe9a8;letter-spacing:.12em;text-transform:uppercase;margin-top:3px;text-shadow:0 2px 4px #000a} /* v1.53: "Chaos Club presents" */
 .klogo .bt{font-size:clamp(26px,2.6vw,40px);text-shadow:0 3px 0 #1b2333,0 6px 10px #0007;-webkit-text-stroke:1.5px #1b2333;display:block}.klogo .bt em{color:#ffc81e}
 .kchip{background:linear-gradient(180deg,#ffc81e,#ff8a1a);color:#2a1400;font:800 italic clamp(15px,1.5vw,22px) Rubik,sans-serif;padding:6px 16px;border-radius:999px;transform:rotate(-3deg);box-shadow:0 3px 0 #8a4300,0 6px 12px #0006;white-space:nowrap}
 .knav{display:flex;gap:4px;margin:0 auto;background:rgba(20,28,46,.86);padding:6px;border-radius:18px;box-shadow:0 6px 20px #0005}
@@ -581,9 +582,9 @@ body.touch .kbd{display:none}
   <section class="coll" id="games" aria-label="Game collection">
     <div class="ctop"><h2><span class="slash"></span>Game Collection</h2><div class="cnav"><button type="button" id="cPrev" aria-label="Scroll back">‹</button><span id="cPage">1 / 1</span><button type="button" id="cNext" aria-label="Scroll on">›</button></div></div>
     <div class="cards" id="cardRow">
-      <button class="card gk" id="goGravity" type="button"><img class="art" src="/cards/gravity.jpg" alt="" loading="lazy"><span class="cbody"><span class="cic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h2v18H4zM7 4h13v10H7zm0 0v5h3.25V4zm6.5 0v5h3.25V4zm-3.25 5v5h3.25V9zm6.5 0v5H20V9z"/></svg></span><b>GRAVITY<br>KARTS</b><span class="cd">Race downhill on pure gravity. Beat your friends!</span><span class="cft"><i class="tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h2v18H4zM7 4h13v10H7zm0 0v5h3.25V4zm6.5 0v5h3.25V4zm-3.25 5v5h3.25V9zm6.5 0v5H20V9z"/></svg>Racing</i><i class="ppl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg>1–8</i></span></span></button>
-      <button class="card bk" id="goBumpy" type="button"><img class="art" src="/cards/bumpy.jpg" alt="" loading="lazy"><span class="cbody"><span class="cic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.2 5.3 5.6-1.6-2.6 5.2 4.8 3.3-5.7.8.4 5.8-4.7-3.4-4.7 3.4.4-5.8-5.7-.8 4.8-3.3-2.6-5.2 5.6 1.6z"/></svg></span><b>BUMPY<br>KARTS</b><span class="cd">Bump, dodge and knock everyone off the arena!</span><span class="cft"><i class="tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.2 5.3 5.6-1.6-2.6 5.2 4.8 3.3-5.7.8.4 5.8-4.7-3.4-4.7 3.4.4-5.8-5.7-.8 4.8-3.3-2.6-5.2 5.6 1.6z"/></svg>Battle</i><i class="ppl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg>1–8</i></span></span></button>
-      <button class="card wc" id="goWall" type="button"><img class="art" src="/cards/bridge.jpg" alt="" loading="lazy"><span class="ribbon">New!</span><span class="cbody"><span class="cic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3zm0 6h8v4H3zm10 0h8v4h-8zM3 16h18v4H3z"/></svg></span><b>BRIDGE<br>BASKET BLAST</b><span class="cd">Cross the bridge. Your friends fire water balloons!</span><span class="cft"><i class="tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3zm0 6h8v4H3zm10 0h8v4h-8zM3 16h18v4H3z"/></svg>Obstacle</i><i class="ppl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg>1–6</i></span></span></button>
+      <button class="card gk" id="goGravity" type="button"><img class="art" data-src="/cards/gravity.jpg" alt="" loading="lazy"><span class="cbody"><span class="cic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h2v18H4zM7 4h13v10H7zm0 0v5h3.25V4zm6.5 0v5h3.25V4zm-3.25 5v5h3.25V9zm6.5 0v5H20V9z"/></svg></span><b>GRAVITY<br>KARTS</b><span class="cd">Race downhill on pure gravity. Beat your friends!</span><span class="cft"><i class="tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h2v18H4zM7 4h13v10H7zm0 0v5h3.25V4zm6.5 0v5h3.25V4zm-3.25 5v5h3.25V9zm6.5 0v5H20V9z"/></svg>Racing</i><i class="ppl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg>1–8</i></span></span></button>
+      <button class="card bk" id="goBumpy" type="button"><img class="art" data-src="/cards/bumpy.jpg" alt="" loading="lazy"><span class="cbody"><span class="cic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.2 5.3 5.6-1.6-2.6 5.2 4.8 3.3-5.7.8.4 5.8-4.7-3.4-4.7 3.4.4-5.8-5.7-.8 4.8-3.3-2.6-5.2 5.6 1.6z"/></svg></span><b>BUMPY<br>KARTS</b><span class="cd">Bump, dodge and knock everyone off the arena!</span><span class="cft"><i class="tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.2 5.3 5.6-1.6-2.6 5.2 4.8 3.3-5.7.8.4 5.8-4.7-3.4-4.7 3.4.4-5.8-5.7-.8 4.8-3.3-2.6-5.2 5.6 1.6z"/></svg>Battle</i><i class="ppl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg>1–8</i></span></span></button>
+      <button class="card wc" id="goWall" type="button"><img class="art" data-src="/cards/bridge.jpg" alt="" loading="lazy"><span class="ribbon">New!</span><span class="cbody"><span class="cic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3zm0 6h8v4H3zm10 0h8v4h-8zM3 16h18v4H3z"/></svg></span><b>BRIDGE<br>BASKET BLAST</b><span class="cd">Cross the bridge. Your friends fire water balloons!</span><span class="cft"><i class="tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3zm0 6h8v4H3zm10 0h8v4h-8zM3 16h18v4H3z"/></svg>Obstacle</i><i class="ppl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg>1–6</i></span></span></button>
       <div class="card soon"><span class="art qm">?</span><span class="cbody"><span class="cic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V8a3 3 0 0 0-6 0z"/></svg></span><b>COMING<br>SOON</b><span class="cd">A new game is on its way.</span></span></div>
       <div class="card soon"><span class="art qm">?</span><span class="cbody"><span class="cic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V8a3 3 0 0 0-6 0z"/></svg></span><b>COMING<br>SOON</b><span class="cd">A new game is on its way.</span></span></div>
       <div class="card soon"><span class="art qm">?</span><span class="cbody"><span class="cic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V8a3 3 0 0 0-6 0z"/></svg></span><b>COMING<br>SOON</b><span class="cd">A new game is on its way.</span></span></div>
@@ -635,7 +636,7 @@ body.touch .kbd{display:none}
 </div>
 <div id="bump" style="display:none">
   <header class="kbar">
-    <button class="klogo" id="bumpBack" type="button" aria-label="Chaos Club home"><span class="bt">CHAOS<br><em>CLUB</em></span></button>
+    <span class="klogo" id="bumpBack" aria-label="Chaos Club presents"><span class="bt">CHAOS<br><em>CLUB</em></span><span class="pres">presents</span></span>
     <span class="kchip">&#9889; Bumpy Karts</span>
     <nav class="knav" aria-label="Bumpy Karts">
       <button type="button" class="on" id="kPlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg><span>Play</span></button>
@@ -672,7 +673,7 @@ body.touch .kbd{display:none}
 </div>
 <div id="menu" class="kpage" style="display:none">
   <header class="kbar">
-    <button class="klogo" id="menuBack" type="button" aria-label="Chaos Club home"><span class="bt">CHAOS<br><em>CLUB</em></span></button>
+    <span class="klogo" id="menuBack" aria-label="Chaos Club presents"><span class="bt">CHAOS<br><em>CLUB</em></span><span class="pres">presents</span></span>
     <span class="kchip">&#9889; Gravity Karts</span>
     <nav class="knav" aria-label="Gravity Karts">
       <button type="button" class="on" id="gPlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg><span>Play</span></button>

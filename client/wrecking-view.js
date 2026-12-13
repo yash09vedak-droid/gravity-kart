@@ -1,8 +1,10 @@
 // Wrecking Run on screen (course 2 of the Hexagon Gauntlet): gantries over the path, foam wrecking balls on ropes,
-// station towers, attackers running along the walkways and holding their ball up on the platform.
-// Greybox look for the first build. The rules live in shared/wrecking.js; client/bridge.js runs the match and the runner.
+// the attackers' narrow ramps and platforms over the big pool (metal frames wrapped in multicolour foam), and the attackers.
+// The rules live in shared/wrecking.js; client/bridge.js runs the match and the runner.
 import * as THREE from 'three';
-import { station, ballPos, attackerSpot, crossing, stationSide } from '../shared/wrecking.js';
+import { station, ballPos, crossing, stationSide, walkways } from '../shared/wrecking.js';
+
+const FOAM = ['#ff4fa3', '#29d3ff', '#ffd23a', '#7cff5a', '#ff8a2a', '#a66bff']; // bright foam colours
 
 const W = (s, x, y) => new THREE.Vector3(x, y, -s); // same mapping as client/bridge.js
 
@@ -28,25 +30,51 @@ export function createWreckView(ctx) {
   }
   function build(B) {
     clear();
-    const S = B.cfg, g = new THREE.Group(), low = ctx.low();
+    const S = B.cfg, g = new THREE.Group(), low = ctx.low(), Y = S.PLAT_Y;
     geo.ball = geo.ball || new THREE.SphereGeometry(S.BALL_RW, low ? 12 : 22, low ? 8 : 14);
-    const box = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = !low; g.add(o); return o; };
+    // foam pieces are instanced (one draw call per shape), each with its own colour
+    const pieces = { box: [], roll: [], ring: [] }; let ci = 0; const col = () => FOAM[ci++ % FOAM.length];
+    const T = (s0, x, y, ry = 0, sx = 1, sy = 1, sz = 1, rx = 0, rz = 0) => new THREE.Matrix4().compose(W(s0, x, y), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new THREE.Vector3(sx, sy, sz));
+    const steel = (w, h, d, x, y, z, ry = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats.steel); o.position.set(x, y, z); o.rotation.y = ry; o.castShadow = !low; g.add(o); return o; };
+    // a metal leg standing in the pool, wrapped in a stack of foam sleeves
+    const leg = (s0, x, top) => { steel(0.16, top, 0.16, x, top / 2, -s0); for (let y = 0.4; y < top - 0.3; y += 0.7) pieces.ring.push([T(s0, x, y + 0.3, 0, 1, 1, 1), col()]); };
+    const w = walkways(S);
+    // platforms: a metal frame with a thick foam mat and foam rolls round the edge
+    for (const p of w.pads) {
+      const z = -p.s, h = p.h;
+      steel(2 * h + 0.1, 0.12, 2 * h + 0.1, p.x, Y - 0.32, z);
+      pieces.box.push([T(p.s, p.x, Y - 0.13, 0, 2 * h, 0.26, 2 * h), p.kind === 'start' ? '#ffffff' : col()]);
+      for (const [ds, dx, ry] of [[h, 0, Math.PI / 2], [-h, 0, Math.PI / 2], [0, h, 0], [0, -h, 0]]) pieces.roll.push([T(p.s + ds, p.x + dx, Y + 0.02, ry, 1, 1, 2 * h), col()]);
+      for (const [ds, dx] of [[h - 0.2, h - 0.2], [-h + 0.2, h - 0.2], [h - 0.2, -h + 0.2], [-h + 0.2, -h + 0.2]]) leg(p.s + ds, p.x + dx, Y - 0.38);
+    }
+    // ramps: a narrow metal beam, a foam deck in short coloured blocks, thin foam rolls along both edges, a leg every few metres
+    for (const r of w.strips) {
+      const ds = r.b.s - r.a.s, dx = r.b.x - r.a.x, len = Math.hypot(ds, dx), yaw = Math.atan2(dx, ds), n = Math.max(1, Math.round(len / 1.2));
+      const midS = (r.a.s + r.b.s) / 2, midX = (r.a.x + r.b.x) / 2, ry = -yaw; // three.js turn for a sim heading
+      steel(0.3, 0.22, len, midX, Y - 0.38, -midS, ry);
+      for (let i = 0; i < n; i++) {
+        const u = (i + 0.5) / n, ss = r.a.s + ds * u, xx = r.a.x + dx * u, c = col();
+        pieces.box.push([T(ss, xx, Y - 0.12, ry, S.RAMP_W, 0.22, len / n - 0.04), c]);
+        for (const e of [-1, 1]) pieces.roll.push([T(ss - e * (dx / len) * S.RAMP_W / 2, xx + e * (ds / len) * S.RAMP_W / 2, Y + 0.0, ry, 0.6, 0.6, len / n - 0.05), FOAM[(ci + 2 + e) % FOAM.length]]); // thin rolls on both edges
+      }
+      for (let d = 2.5; d < len - 1; d += 3.5) { const u = d / len; leg(r.a.s + ds * u, r.a.x + dx * u, Y - 0.48); }
+    }
+    // gantries over the path: foam-wrapped posts in the pool, a striped foam beam, the anchor in the middle
     const balls = B.wballs.map((b) => {
-      const st = station(S, b.k), z = -st.s, postX = Math.abs(st.hx) + 1.7;
-      // gantry over the path: two posts standing in the pool, a yellow beam across, the anchor in the middle
-      for (const sx of [-1, 1]) box(0.3, st.ay + 0.4, 0.3, mats.steel, sx * postX, (st.ay + 0.4) / 2, z);
-      box(2 * postX + 0.3, 0.35, 0.35, mats.yellow, 0, st.ay + 0.25, z);
-      // the station tower on its side, with a platform where the attacker stands
-      const px = st.hx + st.side * 0.8, top = st.hy - 1.3;
-      box(0.5, top, 0.5, mats.steel, px + st.side * 0.3, top / 2, z);
-      box(1.6, 0.18, 1.6, mats.yellow, px, top - 0.09, z);
-      // a gangway down to the walkway
-      const gw = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.08, Math.hypot(S.WALK_X - Math.abs(px), top - S.WALK_Y)), mats.steel);
-      gw.position.set(st.side * (Math.abs(px) + S.WALK_X) / 2, (top + S.WALK_Y) / 2, z - 0.9); gw.rotation.y = Math.PI / 2; gw.rotation.x = st.side * Math.atan2(top - S.WALK_Y, S.WALK_X - Math.abs(px)); g.add(gw);
+      const st = station(S, b.k), postX = Math.abs(st.hx) + 3.3;
+      for (const sx of [-1, 1]) leg(st.s + 0.9, sx * postX, st.ay + 0.4);
+      for (let x = -postX; x < postX; x += 1.1) pieces.box.push([T(st.s + 0.9, x + 0.55, st.ay + 0.3, 0, 1.06, 0.45, 0.45), col()]);
+      steel(0.12, 0.9, 0.12, 0, st.ay - 0.05, -(st.s + 0.45));
       const ball = new THREE.Mesh(geo.ball, mats.foam); ball.castShadow = !low; g.add(ball);
       const rope = new THREE.Mesh(geo.rope, mats.rope); g.add(rope);
       return { ball, rope, anchor: W(st.s, 0, st.ay), spin: 0 };
     });
+    const shapes = { box: new THREE.BoxGeometry(1, 1, 1), roll: new THREE.CylinderGeometry(0.16, 0.16, 1, low ? 6 : 10).rotateX(Math.PI / 2), ring: new THREE.CylinderGeometry(0.2, 0.2, 0.62, low ? 6 : 10) };
+    const foamMat = new THREE.MeshLambertMaterial({ color: '#ffffff' }), c = new THREE.Color();
+    for (const [k, list] of Object.entries(pieces)) {
+      const im = new THREE.InstancedMesh(shapes[k], foamMat, list.length); im.castShadow = !low; im.receiveShadow = !low;
+      list.forEach(([m, hex], i) => { im.setMatrixAt(i, m); im.setColorAt(i, c.set(hex)); }); g.add(im);
+    }
     const mark = new THREE.Mesh(geo.mark, mats.mark); mark.visible = false; g.add(mark);
     ctx.scene.add(g);
     const att = new Map();
@@ -71,36 +99,37 @@ export function createWreckView(ctx) {
       tmp.subVectors(m.ball.position, m.anchor); const l = tmp.length();
       m.rope.position.copy(m.anchor); m.rope.scale.set(1, Math.max(0.05, l - S.BALL_RW * 0.9), 1); m.rope.quaternion.setFromUnitVectors(up.clone().negate(), tmp.normalize());
     });
-    // attackers: on the walkway or up on their platform, holding the ball with both hands
+    // attackers: running on their ramps (or swimming after a slip), holding the ball with both hands on their platform
     for (const a of B.attackers) {
-      const av = v.att.get(a.id); if (!av) continue;
-      const sp = attackerSpot(S, a), who = av.who, moving = a.state === 'walk' ? (a.s - av.lastS) / Math.max(dt, 1e-3) : 0; av.lastS = a.s;
-      who.group.position.copy(W(sp.s, sp.x, sp.y));
-      const faceIn = a.side * Math.PI / 2, faceRun = moving < -0.2 ? Math.PI : 0, want = a.state === 'walk' && Math.abs(moving) > 0.2 ? faceRun : faceIn;
-      let d = want - who.group.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); who.group.rotation.y += d * Math.min(1, dt * 10);
-      ctx.animPerson(who, dt, { speed: Math.abs(moving), air: false, vy: 0, steer: 0, falling: false });
-      if (a.state === 'hold' || (a.state === 'climb' && a.t < 0.4)) who.m.arms.forEach((arm, j) => { arm.rotation.x = -2.6; arm.rotation.z = (j ? -1 : 1) * 0.25; }); // both hands up on the ball
+      const av = v.att.get(a.id); if (!av) continue; const who = av.who;
+      who.group.position.copy(W(a.s, a.x, a.y));
+      let d = -a.face - who.group.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); who.group.rotation.y += d * Math.min(1, dt * 12);
+      const swim = a.state === 'swim';
+      ctx.animPerson(who, dt, { speed: swim ? 0 : Math.hypot(a.vs, a.vx), air: a.air && !swim, vy: a.vy, steer: 0, falling: swim && a.y > 0.2 });
+      who.group.visible = !(a.grace > 0 && Math.floor(a.grace * 10) % 2 === 1);
+      if (a.state === 'hold' || a.state === 'grab') who.m.arms.forEach((arm, j) => { arm.rotation.x = -2.6; arm.rotation.z = (j ? -1 : 1) * 0.25; }); // both hands up on the ball
     }
     // my aim: where my ball will cross the path (only I see it)
     const mine = B.attackers.find((a) => a.id === ctx.me());
     v.mark.visible = !!mine && mine.state === 'hold' && B.phase !== 'end';
     if (v.mark.visible) { const c = crossFor(S, myAim, mine.k); if (c) v.mark.position.copy(W(station(S, mine.k).s + c.ds, 0, S.DECK + 0.03)); else v.mark.visible = false; }
   }
-  // camera for an attacker: behind me on the walkway looking along the path, or behind my ball on the platform
-  function camera(B, myAim) {
+  // camera for an attacker: behind my ball while I hold it; otherwise a follow camera behind me, turned with the mouse (cam.yaw, cam.pitch)
+  function camera(B, myAim, cam) {
     const S = B.cfg, a = B.attackers.find((q) => q.id === ctx.me()); if (!a) return null;
-    const sp = attackerSpot(S, a);
-    if (a.state === 'hold' || a.state === 'climb') {
+    if (a.state === 'hold' || a.state === 'grab') {
       const st = station(S, a.k), c = crossFor(S, myAim, a.k), ds = c ? c.ds : 0;
       return { want: W(st.s - 3.4, st.side * (Math.abs(st.hx) + 3.2), st.hy + 2.3), look: W(st.s + ds + 1.5, 0, S.DECK + 0.4) }; // back along the path, so the gantry post is off to the side
     }
-    return { want: W(sp.s - 5, a.side * (S.WALK_X + 2.5), S.WALK_Y + 3.4), look: W(sp.s + 6, a.side * (S.WALK_X - 5), S.WALK_Y + 1.6) }; // over my shoulder, down the walkway to the next stations
+    const y = a.state === 'swim' ? Math.max(a.y, 0.5) : a.y, f = [Math.cos(cam.yaw), Math.sin(cam.yaw)], back = 4.6 * Math.cos(cam.pitch), up = 1.6 + 4.6 * Math.sin(cam.pitch);
+    return { want: W(a.s - f[0] * back, a.x - f[1] * back, y + up), look: W(a.s + f[0] * 3, a.x + f[1] * 3, y + 0.9) };
   }
   // which free ball is mine to run to next (for the hint)
   function nextFree(B) {
     const S = B.cfg, a = B.attackers.find((q) => q.id === ctx.me()); if (!a || a.state !== 'walk') return null;
     let best = null; for (const b of B.wballs) { if (b.state !== 'free' || stationSide(b.k) !== a.side) continue; const st = station(S, b.k); if (st.s < B.runner.s) continue; if (!best || Math.abs(st.s - a.s) < Math.abs(best.s - a.s)) best = st; }
-    return best ? { d: best.s - a.s } : { d: null };
+    if (!best) return { d: null };
+    const px = best.hx + best.side * 0.8; return { d: best.s - a.s, here: Math.hypot(best.s - a.s, px - a.x) < 1.3 };
   }
   function kickAttacker(id, kind) { const av = v?.att.get(id); if (av) ctx.kick(av.who.rig, kind); }
   return { build, clear, draw, camera, nextFree, kickAttacker };

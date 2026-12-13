@@ -1,12 +1,13 @@
 // Link between a PC page (role 'host') and the phone that steers it (role 'pad'). The server pairs them with a code and
 // relays messages at first; as soon as a direct WebRTC channel opens, inputs go straight phone -> PC.
+import { wsUrl, siteUrl } from './which-game.js';
 import { C2S, S2C, msg, parse, PAD_CODE_LEN } from '../shared/protocol.js';
 
 const ICE = [{ urls: 'stun:stun.l.google.com:19302' }];
 const RETRY_MS = 1500;
 
 export function padLink(role, { code, url, onStatus = () => {}, onInput = () => {}, onCode = () => {}, onCal = () => {}, rtc = true } = {}) {
-  const target = url || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+  const target = url || wsUrl();
   const L = { role, status: 'connecting', direct: false, rtt: 0, code: code || '', error: '' };
   let ws = null, pc = null, dc = null, stopped = false, retry = 0, pingTimer = 0, rtcTimer = 0;
   const set = (status, error = '') => { L.status = status; L.error = error; onStatus(L); };
@@ -75,5 +76,5 @@ export function padLink(role, { code, url, onStatus = () => {}, onInput = () => 
   L.close = () => { stopped = true; clearInterval(pingTimer); closeRtc(); try { ws?.close(); } catch {} set('closed'); };
   return L;
 }
-export const PAD_URL = (code) => `${location.origin}/pad.html#${code}`;
+export const PAD_URL = (code) => `${siteUrl()}/pad.html#${code}`; // the phone controller always comes from our server
 export const padCodeOk = (c) => /^\d+$/.test(c) && c.length === PAD_CODE_LEN;

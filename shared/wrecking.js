@@ -18,8 +18,12 @@ export const WRECK = {
   DAMP: 0.18,                          // the swing dies down (per second)
   V_MIN: 1.5,                          // slower than this the ball only nudges you
   LIVE: 9, WINCH: 2,                   // seconds after letting go before the used ball is winched up out of the way, and how long that takes
-  A_RUN: 4.0, WALK_X: 12.5,            // attackers run along their walkway (a little faster than the runner); walkway distance from the centre line
-  GRAB: 1.0, STEP_DOWN: 0.6, REACH: 0.9, // climb the station and haul the ball back; climb down after letting go; how close you must be to grab
+  POOL_HALF: 18,                       // a big pool: water out to 18 m each side, so anyone who slips lands in it
+  // attackers run on narrow foam ramps over the pool, platform to platform along their own side (dog-legs between platforms)
+  PLAT: 1.3, RAMP_W: 0.9, BEND: 2.2,   // platform half-size; ramp width; how far out the ramp bends between two platforms
+  A_RUN: 4.0, A_ACC: 14, A_DEC: 18, A_AIR: 0.35, A_JUMP: 4.2, A_EDGE: 0.1, // attackers: top speed (a little faster than the runner), speeding up, stopping, air control, jump, overhang
+  A_SWIM: 3.0, A_GRACE: 0.8,           // after a slip: time in the pool before you are back on your last platform
+  GRAB: 0.5, REACH: 0.9,               // haul the ball back; how close to the ball's platform centre you must be to grab it
   KNOCK_MAX: 9, KNOCK_MIN_X: 2.5, FLY_TIME: 2.4, // knock-off: top flight speed, least sideways speed, time until you are back at the start
   TAUNT_GAP: 1.0,
   PTS_FINISH: 10, PTS_KO: 3,
@@ -55,7 +59,9 @@ const AIMS = [-1, -0.5, 0, 0.5, 1];
 
 export function wreckConfig({ difficulty = 'normal' } = {}) {
   const d = DIFFICULTY[difficulty] ? difficulty : 'normal';
-  return { ...WRECK, BOT_SKILL: DIFFICULTY[d], difficulty: d, length: 'wreck' };
+  const S = { ...WRECK, BOT_SKILL: DIFFICULTY[d], difficulty: d, length: 'wreck' };
+  S.PLAT_Y = station(S, 0).hy - 1.3; // the attackers' platforms and ramps: just under the held ball
+  return S;
 }
 
 // players: [{ isBot }] in seat order. Runner order is a seeded shuffle; everyone runs once.
@@ -77,59 +83,120 @@ export function startRound(B) {
     jumpHeld: false, lastPress: -9, vx: 0, dive: 0, diveT: 0, fwd: 0, run: false, done: false, finishT: 0, steer: 0, flyVs: 0, tauntT: 0, fwdT: 0,
     think: 0, plan: null, mode: 'go', baitT: 0, patience: 0, fake: 0, commitT: 0, stillT: 0 };
   B.wballs = Array.from({ length: S.STATIONS }, (_, k) => { const b = { k, state: 'free', by: -1, t: 0, p: [0, 0, 0], v: [0, 0, 0], aim: 0 }; heldBall(S, b); return b; });
-  // attackers alternate sides; each starts holding the first free ball on their side
+  // attackers alternate sides; each starts on their side's platform chain, holding the first free ball on that side
   B.attackers = B.players.filter((p) => p.id !== rid).map((p, i) => {
-    const side = i % 2 ? 1 : -1, a = { id: p.id, side, s: 0, state: 'walk', t: 0, k: -1, aim: 0, actHeld: false, think: 0, err: 0, used: 0 };
+    const side = i % 2 ? 1 : -1, a = { id: p.id, side, s: 0, x: 0, y: 0, vs: 0, vx: 0, vy: 0, air: false, face: 0, state: 'walk', t: 0, k: -1, aim: 0, actHeld: false,
+      think: 0, err: 0, used: 0, falls: 0, home: null, wob: 0, grace: 0 };
+    const start = route(S, side)[0]; Object.assign(a, { s: start.s, x: start.x, y: S.PLAT_Y, home: { s: start.s, x: start.x } });
     const b = B.wballs.find((w) => w.state === 'free' && stationSide(w.k) === side);
-    if (b) { b.state = 'held'; b.by = a.id; a.k = b.k; a.state = 'hold'; a.s = station(S, b.k).s; } else a.s = S.ST_FIRST;
+    if (b) { const pl = platformOf(S, b.k); b.state = 'held'; b.by = a.id; a.k = b.k; a.state = 'hold'; Object.assign(a, { s: pl.s, x: pl.x, home: { s: pl.s, x: pl.x } }); }
+    a.face = a.side > 0 ? -Math.PI / 2 : Math.PI / 2; // facing the path
     return a;
   });
 }
 
-// ---------- attackers ----------
-function moveAttacker(B, a, inp, dt, ev) {
-  const S = B.cfg, press = !!inp.act && !a.actHeld; a.actHeld = !!inp.act;
-  if (a.state === 'walk') {
-    a.s = clamp(a.s + clamp(+inp.move || 0, -1, 1) * S.A_RUN * dt, -4, S.L + 4);
-    if (press) {
-      let best = null; // the nearest free ball on my side within reach
-      for (const b of B.wballs) { if (b.state !== 'free' || stationSide(b.k) !== a.side) continue; const d = Math.abs(station(S, b.k).s - a.s); if (d <= S.REACH && (!best || d < best.d)) best = { b, d }; }
-      if (best) { best.b.state = 'held'; best.b.by = a.id; a.k = best.b.k; a.state = 'climb'; a.t = S.GRAB; a.s = station(S, a.k).s; ev.push({ type: 'grab', id: a.id, k: a.k }); }
-    }
-  } else if (a.state === 'climb') {
-    a.t -= dt; if (a.t <= 0) { a.state = 'hold'; a.t = 0; }
-  } else if (a.state === 'hold') {
-    a.aim = clamp(+inp.aim || 0, -1, 1); const b = B.wballs[a.k]; b.aim = a.aim;
-    if (press && B.phase === 'play') { letGo(S, b, a.aim); a.used++; a.state = 'down'; a.t = S.STEP_DOWN; ev.push({ type: 'release', id: a.id, k: a.k, aim: a.aim }); }
-  } else if (a.state === 'down') {
-    a.t -= dt; if (a.t <= 0) { a.state = 'walk'; a.t = 0; a.k = -1; }
-  }
+// ---------- the attackers' ramps ----------
+// Each side: a start platform, then one platform per station on that side (beside the held ball), joined by narrow ramps
+// that leave straight, bend out over the pool halfway and come back in straight. Platforms are squares; ramps are straight strips between two points.
+export const platformOf = (S, k) => { const st = station(S, k); return { s: st.s, x: st.hx + st.side * 0.8, k }; };
+export function route(S, side) { // the nodes along one side, from the start: { s, x, kind: 'start' | 'plat' | 'bend', k }
+  const plats = []; for (let k = 0; k < S.STATIONS; k++) if (stationSide(k) === side) plats.push({ ...platformOf(S, k), kind: 'plat' });
+  const nodes = [{ s: plats[0].s - 7, x: plats[0].x, kind: 'start', k: -1 }], ex = S.PLAT + 1; // each ramp leaves a platform straight, bends out over the pool, and comes back in straight
+  for (const p of plats) { const prev = nodes[nodes.length - 1], mid = (prev.s + p.s) / 2;
+    nodes.push({ s: prev.s + ex, x: prev.x, kind: 'bend', k: -1 }, { s: mid, x: p.x + side * S.BEND, kind: 'bend', k: -1 }, { s: p.s - ex, x: p.x, kind: 'bend', k: -1 }, p); }
+  return nodes;
 }
-// where an attacker stands (for drawing): on the walkway, or up on the station platform
-export function attackerSpot(S, a) {
-  if (a.k < 0 || a.state === 'walk') return { s: a.s, x: a.side * S.WALK_X, y: S.WALK_Y, up: 0 };
-  const st = station(S, a.k), top = { s: st.s, x: st.hx + a.side * 0.8, y: st.hy - 1.3 }, low = { s: st.s, x: a.side * S.WALK_X, y: S.WALK_Y };
-  const u = a.state === 'hold' ? 1 : a.state === 'climb' ? 1 - a.t / S.GRAB : a.t / S.STEP_DOWN;
-  return { s: st.s, x: low.x + (top.x - low.x) * u, y: low.y + (top.y - low.y) * u, up: u };
+export function walkways(S) { // { pads: [{ s, x, h, kind, k }], strips: [{ a: {s,x}, b: {s,x} }] } for both sides
+  if (S._walk) return S._walk;
+  const pads = [], strips = [];
+  for (const side of [-1, 1]) {
+    const nodes = route(S, side);
+    for (const n of nodes) if (n.kind !== 'bend') pads.push({ s: n.s, x: n.x, h: n.kind === 'start' ? S.PLAT * 1.2 : S.PLAT, kind: n.kind, k: n.k, side });
+    for (let i = 1; i < nodes.length; i++) strips.push({ a: nodes[i - 1], b: nodes[i], side });
+  }
+  return (S._walk = { pads, strips });
+}
+// is there floor under this point (with a little overhang allowed)? returns the pad you stand on, true for a ramp, or null
+export function floorAt(S, s, x) {
+  const w = walkways(S), e = S.A_EDGE;
+  for (const p of w.pads) if (Math.abs(s - p.s) <= p.h + e && Math.abs(x - p.x) <= p.h + e) return p;
+  for (const r of w.strips) {
+    const ds = r.b.s - r.a.s, dx = r.b.x - r.a.x, l2 = ds * ds + dx * dx, u = clamp(((s - r.a.s) * ds + (x - r.a.x) * dx) / l2, 0, 1);
+    if (Math.hypot(s - (r.a.s + ds * u), x - (r.a.x + dx * u)) <= S.RAMP_W / 2 + e) return true;
+  }
+  return null;
 }
 
-// Bot attacker: run to the nearest free ball on my side that the runner has not passed yet, grab it, then wait for the runner
-// to commit (move steadily toward the ball's crossing point) and let go with the push that meets them there.
+// ---------- attackers ----------
+// input: { ms, mx } = the way to run (sim directions: +s toward the finish, +x to the runner's right; length up to 1),
+// act (press) = grab the free ball on this platform / let go of the one you hold / otherwise jump; aim -1..1 = curve while holding.
+function moveAttacker(B, a, inp, dt, ev) {
+  const S = B.cfg, press = !!inp.act && !a.actHeld; a.actHeld = !!inp.act;
+  if (a.grace > 0) a.grace -= dt;
+  if (a.state === 'swim') { // slipped off: drop into the pool, splash, swim, then back on your last platform
+    a.vy -= S.GRAV * dt; a.y += a.vy * dt; a.s += a.vs * dt; a.x += a.vx * dt;
+    if (a.y < 0) { if (!a.wet) { a.wet = true; ev.push({ type: 'asplash', id: a.id, s: a.s, x: a.x }); } a.vy += (-a.y * 30 + S.GRAV) * dt; a.vy *= Math.exp(-5 * dt); a.vs *= Math.exp(-5 * dt); a.vx *= Math.exp(-5 * dt); }
+    a.t -= dt;
+    if (a.t <= 0) { Object.assign(a, { state: 'walk', s: a.home.s, x: a.home.x, y: S.PLAT_Y, vs: 0, vx: 0, vy: 0, air: false, wet: false, grace: S.A_GRACE }); ev.push({ type: 'aback', id: a.id }); }
+    return;
+  }
+  if (a.state === 'grab') { a.t -= dt; if (a.t <= 0) { a.state = 'hold'; a.t = 0; } return; }
+  if (a.state === 'hold') {
+    a.aim = clamp(+inp.aim || 0, -1, 1); const b = B.wballs[a.k]; b.aim = a.aim;
+    if (press && B.phase === 'play') { letGo(S, b, a.aim); a.used++; a.state = 'walk'; a.k = -1; ev.push({ type: 'release', id: a.id, k: b.k, aim: a.aim }); }
+    return;
+  }
+  // walking: run the way you push, with momentum; little control in the air
+  let ms = +inp.ms || 0, mx = +inp.mx || 0; const m = Math.hypot(ms, mx); if (m > 1) { ms /= m; mx /= m; }
+  const ws = ms * S.A_RUN, wx = mx * S.A_RUN, k = (a.air ? S.A_AIR : 1) * dt;
+  const acc = (cur, want) => clamp(want - cur, -(Math.abs(want) > Math.abs(cur) ? S.A_ACC : S.A_DEC) * k, (Math.abs(want) > Math.abs(cur) ? S.A_ACC : S.A_DEC) * k);
+  a.vs += acc(a.vs, ws); a.vx += acc(a.vx, wx);
+  if (Math.hypot(a.vs, a.vx) > 0.3) a.face = Math.atan2(a.vx, a.vs);
+  a.s += a.vs * dt; a.x += a.vx * dt;
+  if (press && !a.air) {
+    const pad = floorAt(S, a.s, a.x), b = pad && pad.kind === 'plat' ? B.wballs[pad.k] : null;
+    if (b && b.state === 'free' && Math.hypot(a.s - pad.s, a.x - pad.x) <= S.REACH + 0.5) { // grab it
+      b.state = 'held'; b.by = a.id; a.k = b.k; a.state = 'grab'; a.t = S.GRAB; Object.assign(a, { s: pad.s, x: pad.x, vs: 0, vx: 0, face: a.side > 0 ? -Math.PI / 2 : Math.PI / 2 });
+      ev.push({ type: 'grab', id: a.id, k: a.k }); return;
+    }
+    a.vy = S.A_JUMP; a.air = true; ev.push({ type: 'ajump', id: a.id });
+  }
+  if (a.air) {
+    a.vy -= S.GRAV * dt; a.y += a.vy * dt;
+    if (a.y <= S.PLAT_Y && a.vy < 0) { if (a.y > S.PLAT_Y - 0.25 && floorAt(S, a.s, a.x)) { a.y = S.PLAT_Y; a.vy = 0; a.air = false; } else if (a.y < S.PLAT_Y - 0.25) { slip(B, a, ev); return; } }
+  } else {
+    const f = floorAt(S, a.s, a.x);
+    if (!f) { slip(B, a, ev); return; }
+    if (f !== true) a.home = { s: f.s, x: f.x }; // the last platform you stood on
+  }
+}
+function slip(B, a, ev) { a.state = 'swim'; a.t = B.cfg.A_SWIM; a.air = true; a.falls++; a.wet = false; ev.push({ type: 'afall', id: a.id, s: a.s, x: a.x }); }
+// where an attacker is (for drawing)
+export function attackerSpot(S, a) { return { s: a.s, x: a.x, y: a.y, up: a.state === 'hold' || a.state === 'grab' ? 1 : 0 }; }
+
+// Bot attacker: follow the ramps to the nearest free ball on my side that the runner has not passed yet, slowing for the bends
+// (easy bots wobble and now and then slip in), grab it, then wait for the runner to commit and let go with the push that meets them.
 function botAttacker(B, a) {
   const S = B.cfg, r = B.runner, sk = S.BOT_SKILL * B.players[a.id].skill;
-  if (r.done) return { move: 0, act: false };
   if (a.state === 'walk') {
+    if (r.done) return {};
     let target = null;
     for (const b of B.wballs) {
       if (b.state !== 'free' || stationSide(b.k) !== a.side) continue; const st = station(S, b.k);
       if (st.s < r.s + 2) continue; // the runner is already past it (or about to be)
-      if (!target || st.s < target.s) target = st;
+      if (!target || st.s < target.s) target = platformOf(S, b.k);
     }
-    if (!target) return { move: 0, act: false };
-    const d = target.s - a.s; if (Math.abs(d) > S.REACH * 0.6) return { move: Math.sign(d), act: false };
-    return { move: 0, act: !a.actHeld };
+    if (!target) return {};
+    if (Math.hypot(target.s - a.s, target.x - a.x) < 0.45 && !a.air) { a.vs = a.vx = a.vs * 0.5; return { act: !a.actHeld }; }
+    // next node along the route toward the target
+    const nodes = route(S, a.side), dir = Math.sign(target.s - a.s) || 1;
+    let wp = target; for (const n of dir > 0 ? nodes : [...nodes].reverse()) if ((n.s - a.s) * dir > 0.3) { wp = (n.s - target.s) * dir > 0 ? target : n; break; }
+    const ds = wp.s - a.s, dx = wp.x - a.x, d = Math.hypot(ds, dx) || 1;
+    const brake = Math.min(1, Math.sqrt(2 * S.A_DEC * (0.45 + 0.4 * sk) * d) / S.A_RUN + 0.25); // slow down into a bend
+    a.wob += 1 / 120; const wob = (1 - sk) * 0.62 * Math.sin(a.wob * 2.3 + a.id); // easy bots wobble
+    return { ms: (ds / d) * brake - wob * (dx / d), mx: (dx / d) * brake + wob * (ds / d) };
   }
-  if (a.state !== 'hold' || B.phase !== 'play' || r.fall > 0) return { act: false, aim: a.aim };
+  if (a.state !== 'hold' || B.phase !== 'play' || r.fall > 0 || r.done) return { act: false, aim: a.aim };
   const st = station(S, a.k);
   if (a.think > 0) { a.think -= 1 / 120; return { act: false, aim: a.aim }; }
   // which push meets the runner? predict where they will be when the ball arrives
@@ -209,6 +276,7 @@ export function stepWrecking(B, dt, inputs = new Map()) {
   stepBalls(B, dt, ev);
   if (B.phase === 'end') {
     if (r.fall > 0) { flyRunner(B, r, dt); moveRunner(B, r, {}, dt, ev); }
+    for (const a of B.attackers) if (a.state === 'swim' || a.air) moveAttacker(B, a, {}, dt, ev);
     if (B.t >= B.endAt) {
       if (B.round >= B.rounds) { B.phase = 'done'; const top = Math.max(...B.players.map((p) => p.score)); B.champion = B.players.find((p) => p.score === top).id; ev.push({ type: 'done', champion: B.champion }); }
       else { startRound(B); ev.push({ type: 'round', round: B.round, runner: B.runner.id }); }

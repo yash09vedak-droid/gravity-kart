@@ -1,4 +1,5 @@
 // Blender-made kart and bumper car (public/models/*.glb). The riders are Blob Buddies now (bridge-models.js); riders.glb is gone. Everything here is optional: if a file fails to load, game.js keeps using the built-in procedural kart.
+import { GAME } from './which-game.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
@@ -10,7 +11,7 @@ const meshByPrefix = (root, prefix) => { let f = null; root.traverse((o) => { if
 export const modelsReady = () => !!kartSrc;
 
 export async function loadModels(base = import.meta.env?.BASE_URL || '/') {
-  new GLTFLoader().loadAsync(`${base}models/bumper.glb`).then((g) => { if (g.scene.getObjectByName('BumpRoot')) bumperSrc = g.scene; }).catch(() => {}); // the Bumpy Karts car; optional
+  if (GAME !== 'gravity') new GLTFLoader().loadAsync(`${base}models/bumper.glb`).then((g) => { if (g.scene.getObjectByName('BumpRoot')) bumperSrc = g.scene; }).catch(() => {}); // the Bumpy Karts car; optional
   try {
     const L = new GLTFLoader();
     const emb = globalThis.__GK_MODELS; // the phone test page embeds the files as base64 (its host cannot serve .glb)

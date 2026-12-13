@@ -1,7 +1,7 @@
 {
   "name": "gravity-kart",
   "private": true,
-  "version": "1.51.0",
+  "version": "1.53.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,7 +9,8 @@
     "start": "vite build && node server/index.js",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test tests/*.mjs"
+    "test": "node --test tests/*.mjs",
+    "pack": "node tools/pack.mjs"
   },
   "dependencies": {
     "qrcode-generator": "^1.4.4",

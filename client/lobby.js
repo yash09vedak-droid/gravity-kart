@@ -5,6 +5,8 @@ import { TRACKS, lengthsOf } from '../shared/tracks.js';
 import { drawPreview, trackFacts } from './preview.js';
 import { byLength, statLine } from '../shared/trackstats.js';
 import { CHAR_NAMES } from './models.js';
+import { GAME, GAME_NAME } from './which-game.js';
+const MY_GAME = GAME === 'bumpy' ? 'bumpy' : 'kart'; // v1.53: each page hosts one game only (room setting name)
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -84,7 +86,7 @@ export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = ()
     wantGame = null;
   }
   function open(code = '', { game = null, back: to = null } = {}) {
-    from = code ? 'home' : to || (game === 'bumpy' ? 'bump' : 'menu'); wantGame = game;
+    from = code ? (GAME === 'bumpy' ? 'bump' : 'menu') : to || (game === 'bumpy' ? 'bump' : 'menu'); wantGame = game || MY_GAME;
     onOpen(from); // stops a single-player race if a room link is opened during one; `from` picks the scene behind the room panel
     isOpen = true; for (const id of ['menu', 'home', 'bump']) $(id).style.display = 'none'; $('lobby').style.display = 'flex'; // a room link skips the home page
     if (code) $('lCode').value = code;
@@ -97,6 +99,10 @@ export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = ()
   }
 
   function render() {
+    if (room && room.host !== me && room.settings.game && room.settings.game !== MY_GAME) { // a room of the other game: this page cannot play it
+      const other = room.settings.game === 'bumpy' ? 'Bumpy Karts' : 'Gravity Karts'; leaveRoom(); say(`That room is playing ${other}. Open ${other} to join it.`); return;
+    }
+    $('lGame').parentElement.hidden = true; // one game per page now
     const mine = room?.players.find((p) => p.id === me);
     const host = !!room && room.host === me;
     $('lEntry').hidden = !!room; $('lRoom').hidden = !room;
@@ -194,7 +200,7 @@ export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = ()
   });
   $('lMode').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { say(); settings({ mode: b.dataset.mode }); } });
   $('lCopy').addEventListener('click', async () => {
-    const text = `Come play Chaos Club with me! Room ${room.code}: ${location.origin}${location.pathname}#${room.code}`;
+    const text = `Come play ${GAME_NAME} with me! Room ${room.code}: ${location.origin}${location.pathname}#${room.code}`;
     const box = $('lLink');
     try { await navigator.clipboard.writeText(text); box.hidden = true; say('Copied. Paste it into WhatsApp.', false); }
     catch { box.hidden = false; box.value = text; box.focus(); box.select(); say('Copy the text above and paste it into WhatsApp.', false); } // no clipboard on plain http

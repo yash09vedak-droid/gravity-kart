@@ -1,0 +1,33 @@
+// Build each game on its own, ready to upload to CrazyGames (v1.53).
+//   node tools/pack.mjs                 all three games
+//   node tools/pack.mjs gravity bumpy   just these
+// Output: dist-cg/<game>/ with index.html at the top. Zip the CONTENTS of that folder (not the folder) and upload.
+// The games talk to our server for online rooms: SERVER below (or set GAME_SERVER=https://... when running this).
+import { build } from 'vite';
+import { rm, rename, readdir, stat } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SERVER = process.env.GAME_SERVER || 'https://gravity-kart.onrender.com';
+// files from client/public that a game does not need (the Chaos Club home page, the other games' models)
+const DROP = {
+  gravity: ['music', 'cards', 'bumpy-menu-hero.jpg', 'models/arena-stadium.glb', 'models/bumper.glb'],
+  bumpy: ['music', 'cards'],
+  dunk: ['music', 'cards', 'bumpy-menu-hero.jpg', 'models/arena-stadium.glb', 'models/bumper.glb', 'models/kart.glb', 'models/gk-jungle.glb'],
+};
+const NAME = { gravity: 'Gravity Karts', bumpy: 'Bumpy Karts', dunk: 'Dunk Dash' };
+
+async function sizeOf(dir) { let bytes = 0, files = 0; for (const e of await readdir(dir, { withFileTypes: true })) { const p = path.join(dir, e.name); if (e.isDirectory()) { const s = await sizeOf(p); bytes += s.bytes; files += s.files; } else { bytes += (await stat(p)).size; files++; } } return { bytes, files }; }
+
+const games = process.argv.slice(2).length ? process.argv.slice(2) : ['gravity', 'bumpy', 'dunk'];
+for (const g of games) {
+  if (!DROP[g]) throw new Error(`unknown game ${g} (use gravity, bumpy or dunk)`);
+  process.env.PACK = g; process.env.VITE_GAME = g === 'dunk' ? '' : g; process.env.VITE_SERVER = SERVER;
+  await build({ configFile: path.join(ROOT, 'vite.config.js'), logLevel: 'warn' });
+  const out = path.join(ROOT, 'dist-cg', g);
+  if (g === 'dunk') await rename(path.join(out, 'bridge.html'), path.join(out, 'index.html'));
+  for (const f of DROP[g]) await rm(path.join(out, f), { recursive: true, force: true });
+  const { bytes, files } = await sizeOf(out);
+  console.log(`Chaos Club presents ${NAME[g]}: dist-cg/${g}/  ${(bytes / 1048576).toFixed(2)} MB, ${files} files (CrazyGames limits: 50 MB first download, 1500 files)`);
+}

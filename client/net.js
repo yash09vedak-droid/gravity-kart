@@ -1,4 +1,5 @@
 // Connection to the game server: time sync, prediction and interpolation. No DOM here, so tests run it in Node.
+import { wsUrl } from './which-game.js';
 import { trackFor, createRace, makeKart, unpackKart, predictKart, LANE_W, wrapAngle } from '../shared/core.js';
 import { C2S, S2C, TICK_HZ, SNAP_EVERY, COUNTDOWN_MS, INPUT_RESEND, msg, parse, clockNow, tickTime, packInput, unpackInput } from '../shared/protocol.js';
 
@@ -17,7 +18,7 @@ export class ClockSync {
 }
 
 export function connect(onMessage, onClose, { url, now = clockNow } = {}) {
-  const target = url || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+  const target = url || wsUrl();
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(target);
     const clock = new ClockSync(now);

@@ -31,6 +31,7 @@ import { drawPreview, trackFacts } from './preview.js';
 import { byLength, statLine } from '../shared/trackstats.js';
 import { MISSIONS, TIERS, tierOpen, tierDone, inTier, titleFor, missionProgress, watchRun, tickRun, summarize } from '../shared/missions.js';
 import { getProgress, settleRace, noteAgain } from './progress.js';
+import { GAME, GAME_NAME } from './which-game.js';
 
 try { await Promise.race([Promise.all([document.fonts.load('400 56px Bungee'), document.fonts.load('700 36px Barlow')]), new Promise((r) => setTimeout(r, 2500))]); } catch (e) {}
 const $ = (id) => document.getElementById(id);
@@ -994,7 +995,7 @@ function setTrack(id, opt = roadOpt()) {
   tr = t; buildWorld(); buildMini();
 }
 function trackText() { $('menuTrack').textContent = `Downhill racing · ${TRACKS[tr.id].name}`; $('menuBlurb').textContent = TRACKS[tr.id].name; $('pvMenuInfo').textContent = trackFacts(tr.id, tr.length); drawPreview($('pvMenu'), tr.id, tr.length); }
-await Promise.race([Promise.all([SC.load(), AR.load(), loadBuddy().catch(() => {}), loadProps().catch(() => {})]), new Promise((r) => setTimeout(r, 6000))]); // the jungle props (157 KB) and the stadium props (68 KB); without them the world and the arena draw bare
+await Promise.race([Promise.all([SC.load(), GAME === 'bumpy' ? AR.load() : false, loadBuddy().catch(() => {}), loadProps().catch(() => {})]), new Promise((r) => setTimeout(r, 6000))]); // the jungle props (157 KB) and the stadium props (68 KB); without them the world and the arena draw bare
 buildWorld(); buildMini(); trackText();
 function drawMini() {
   mg.clearRect(0, 0, 260, 260); mg.lineWidth = 9; mg.lineJoin = 'round'; mg.strokeStyle = 'rgba(255,255,255,.85)'; mg.beginPath();
@@ -2123,10 +2124,8 @@ let trackCardsDrawn = false;
 function drawTrackCards() { if (trackCardsDrawn) return; trackCardsDrawn = true; document.querySelectorAll('#menu canvas[data-tp]').forEach((c) => drawPreview(c, +c.dataset.tp)); }
 $('goGravity').addEventListener('click', () => { AU.init(); showSection('menu'); });
 $('goBumpy').addEventListener('click', () => { AU.init(); showSection('bump'); });
-$('menuBack').addEventListener('click', () => showSection('home'));
 $('gHow').addEventListener('click', () => modal('howBox')); $('gSet').addEventListener('click', () => modal('setBox')); $('gWho').addEventListener('click', () => modal('setBox'));
 for (const [id, d] of [['botM', -1], ['botP', 1]]) $(id).addEventListener('click', () => { const r = $('botR'); r.value = Math.max(0, Math.min(7, +r.value + d)); r.dispatchEvent(new Event('input')); });
-$('bumpBack').addEventListener('click', () => showSection('home'));
 $('bBotR').value = S.bBots; $('bBotN').textContent = S.bBots;
 $('bBotR').addEventListener('input', (e) => { S.bBots = +e.target.value; $('bBotN').textContent = S.bBots; save(); });
 for (const [id, d] of [['bBotM', -1], ['bBotP', 1]]) $(id).addEventListener('click', () => { const r = $('bBotR'); r.value = Math.max(1, Math.min(7, +r.value + d)); r.dispatchEvent(new Event('input')); });
@@ -2154,7 +2153,9 @@ const row = $('cardRow');
 function cardPage() { const pages = Math.max(1, Math.round(row.scrollWidth / row.clientWidth + 0.45) ); const pg = Math.min(pages, Math.round(row.scrollLeft / row.clientWidth) + 1); $('cPage').textContent = `${pg} / ${pages}`; document.querySelector('.cnav').style.visibility = row.scrollWidth > row.clientWidth + 4 ? 'visible' : 'hidden'; }
 $('cPrev').addEventListener('click', () => row.scrollBy({ left: -row.clientWidth, behavior: 'smooth' })); $('cNext').addEventListener('click', () => row.scrollBy({ left: row.clientWidth, behavior: 'smooth' }));
 row.addEventListener('scroll', cardPage, { passive: true }); addEventListener('resize', cardPage);
-whoChip(); showSection('home'); cardPage();
+whoChip(); cardPage();
+// v1.53: one game per page (Gravity Karts on /, Bumpy Karts on /bumpy, or baked into a CrazyGames build): no Chaos Club home page
+showSection(GAME === 'bumpy' ? 'bump' : 'menu'); document.title = `Chaos Club presents ${GAME_NAME}`;
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => AU.init(), { once: true, capture: true }); // browsers only allow sound after a first tap or key: the home music starts then
 
 syncSeg(); buildTune(); applyQuality();

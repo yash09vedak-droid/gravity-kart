@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createWrecking, stepWrecking, station, swing, crossing, ballPos, ballSpeed, wreckConfig, stationSide, attackerSpot } from '../shared/wrecking.js';
+import { createWrecking, stepWrecking, station, swing, crossing, ballPos, ballSpeed, wreckConfig, stationSide, route, floorAt, walkways } from '../shared/wrecking.js';
 
 const H = 1 / 120;
 const toPlay = (B, inputs) => { while (B.phase !== 'play') stepWrecking(B, H, inputs?.() ?? new Map()); };
@@ -45,24 +45,43 @@ function soloAttacker(seed = 2) {
   throw new Error('no seed');
 }
 
-test('one use per ball: let go, then a used ball cannot be grabbed again; run to the next free one on your side', () => {
+test('one use per ball: let go, then a used ball cannot be grabbed again; run along the ramps to the next free one on your side', () => {
   const B = soloAttacker(), a = B.attackers[0], S = B.cfg;
-  let act = false; toPlay(B);
+  toPlay(B);
   const k0 = a.k; stepWrecking(B, H, new Map([[0, { act: true }]])); stepWrecking(B, H, new Map([[0, { act: false }]]));
-  assert.equal(B.wballs[k0].state, 'swing'); assert.equal(a.state, 'down');
+  assert.equal(B.wballs[k0].state, 'swing'); assert.equal(a.state, 'walk');
+  // try to grab the used one again: you just jump
+  const ev = [...stepWrecking(B, H, new Map([[0, { act: true }]]))]; stepWrecking(B, H, new Map([[0, { act: false }]]));
+  assert.ok(ev.some((e) => e.type === 'ajump')); assert.equal(a.state, 'walk');
   for (let i = 0; i < 120; i++) stepWrecking(B, H, new Map([[0, {}]]));
-  assert.equal(a.state, 'walk');
-  // try to grab the used one again: nothing happens
-  stepWrecking(B, H, new Map([[0, { act: true }]])); stepWrecking(B, H, new Map([[0, { act: false }]]));
-  assert.equal(a.state, 'walk');
-  // run to the next station on my side and grab it
-  const next = station(S, k0 + 2);
-  for (let i = 0; i < 600 && Math.abs(a.s - next.s) > 0.3; i++) stepWrecking(B, H, new Map([[0, { move: Math.sign(next.s - a.s) }]]));
-  stepWrecking(B, H, new Map([[0, { act: (act = true) }]]));
-  assert.equal(a.state, 'climb'); assert.equal(a.k, k0 + 2);
-  for (let i = 0; i < 130; i++) stepWrecking(B, H, new Map([[0, {}]]));
+  // follow the route (platform, bend, next platform) to the next station on my side and grab it
+  const nodes = route(S, a.side), i0 = nodes.findIndex((n) => n.k === k0), i1 = nodes.findIndex((n, i) => i > i0 && n.kind === 'plat'), goal = nodes[i1];
+  for (const wp of nodes.slice(i0 + 1, i1 + 1)) for (let i = 0; i < 600 && Math.hypot(wp.s - a.s, wp.x - a.x) > 0.25; i++) {
+    const ds = wp.s - a.s, dx = wp.x - a.x, d = Math.hypot(ds, dx), sp = Math.min(1, d / 1.5); stepWrecking(B, H, new Map([[0, { ms: (ds / d) * sp, mx: (dx / d) * sp }]]));
+  }
+  assert.equal(a.state, 'walk', 'still on the ramps'); assert.equal(a.falls, 0);
+  stepWrecking(B, H, new Map([[0, { act: true }]]));
+  assert.equal(a.state, 'grab'); assert.equal(a.k, goal.k);
+  for (let i = 0; i < 80; i++) stepWrecking(B, H, new Map([[0, {}]]));
   assert.equal(a.state, 'hold');
-  const spot = attackerSpot(S, a); assert.ok(Math.abs(spot.x) < S.WALK_X && spot.up === 1);
+});
+
+test('run off the edge of a ramp: fall into the pool, swim, and come back on your last platform', () => {
+  const B = soloAttacker(), a = B.attackers[0], S = B.cfg;
+  toPlay(B); stepWrecking(B, H, new Map([[0, { act: true }]])); stepWrecking(B, H, new Map([[0, {}]])); // let go, now free to run
+  const home = { s: a.s, x: a.x }, ev = [];
+  for (let i = 0; i < 120 && a.state !== 'swim'; i++) ev.push(...stepWrecking(B, H, new Map([[0, { ms: 0, mx: a.side }]]))); // run straight out over the pool
+  assert.equal(a.state, 'swim'); assert.ok(ev.some((e) => e.type === 'afall')); assert.equal(a.falls, 1);
+  let wet = false; for (let i = 0; i < 120 * (S.A_SWIM + 0.2); i++) { ev.push(...stepWrecking(B, H, new Map([[0, {}]]))); if (a.y < 0) wet = true; }
+  assert.ok(wet && ev.some((e) => e.type === 'asplash'));
+  assert.equal(a.state, 'walk'); assert.equal(a.y, S.PLAT_Y); assert.ok(Math.hypot(a.s - home.s, a.x - home.x) < 0.01);
+});
+
+test('the ramps join up: walking every route from start to end never leaves the floor, and the pool is big', () => {
+  const S = wreckConfig();
+  for (const side of [-1, 1]) { const nodes = route(S, side); for (let i = 1; i < nodes.length; i++) for (let u = 0; u <= 1; u += 0.02) assert.ok(floorAt(S, nodes[i - 1].s + (nodes[i].s - nodes[i - 1].s) * u, nodes[i - 1].x + (nodes[i].x - nodes[i - 1].x) * u)); }
+  assert.ok(!floorAt(S, 10, 0), 'the runner path is not attacker floor');
+  for (const p of walkways(S).pads) assert.ok(Math.abs(p.x) + p.h + 3 < S.POOL_HALF, 'water all round the platforms');
 });
 
 test('attackers run faster than the runner', () => { const S = wreckConfig(); assert.ok(S.A_RUN > S.RUN_V); });

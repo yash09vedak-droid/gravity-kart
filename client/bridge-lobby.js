@@ -90,8 +90,8 @@ export function initBridgeLobby({ getHat, onStart, onLost, onOpen, unlock = () =
   $('bLeave').onclick = () => { leave(); say(); };
   $('bBack').onclick = () => { leave(); close(); };
   $('bShare').onclick = async () => {
-    if (!room) return; const url = `${location.origin}/bridge#${room.code}`, text = `Join my Bridge Basket Blast room (${room.code}) on Chaos Club`;
-    try { if (navigator.share) { await navigator.share({ title: 'Chaos Club', text, url }); return; } await navigator.clipboard.writeText(url); say('Invite link copied. Send it to your friends.', false); } catch { say(`Room code ${room.code}: friends type it under Play with Friends.`, false); }
+    if (!room) return; const url = `${location.origin}${location.pathname}#${room.code}`, text = `Join my Dunk Dash room (${room.code})`;
+    try { if (navigator.share) { await navigator.share({ title: 'Chaos Club presents Dunk Dash', text, url }); return; } await navigator.clipboard.writeText(url); say('Invite link copied. Send it to your friends.', false); } catch { say(`Room code ${room.code}: friends type it under Play with Friends.`, false); }
   };
 
   function open() { isOpen = true; $('mSetup').style.display = 'none'; $('blobby').style.display = ''; onOpen(true); render(); requestAnimationFrame(() => $('blobby').scrollIntoView({ block: 'start', behavior: 'smooth' })); } // on a phone the panel sits below the title

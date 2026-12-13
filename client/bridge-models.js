@@ -10,19 +10,19 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 export const HAT_NAMES = ['Cap', 'Beanie', 'Crown', 'Propeller', 'Bunny', 'Chef', 'Viking', 'Headphones'];
 let buddySrc = null, props = null;
 
-export async function loadBridgeModels(base = '/models/') {
+export async function loadBridgeModels(base = `${import.meta.env?.BASE_URL || '/'}models/`) {
   const L = new GLTFLoader();
   const [b, p] = await Promise.all([L.loadAsync(base + 'buddy.glb'), L.loadAsync(base + 'bbb-props.glb')]);
   buddySrc = b.scene.getObjectByName('Buddy'); props = p.scene;
   buddySrc.updateMatrixWorld(true); props.updateMatrixWorld(true);
   return true;
 }
-export async function loadBuddy(base = '/models/') { // just the Buddy (Bumpy Karts needs no bridge props)
+export async function loadBuddy(base = `${import.meta.env?.BASE_URL || '/'}models/`) { // just the Buddy (Bumpy Karts needs no bridge props)
   if (buddySrc) return true;
   buddySrc = (await new GLTFLoader().loadAsync(base + 'buddy.glb')).scene.getObjectByName('Buddy'); buddySrc.updateMatrixWorld(true); return true;
 }
 export const buddyReady = () => !!buddySrc;
-export async function loadProps(base = '/models/') { // just the bridge props (the home screen uses them)
+export async function loadProps(base = `${import.meta.env?.BASE_URL || '/'}models/`) { // just the bridge props (the home screen uses them)
   if (props) return true;
   props = (await new GLTFLoader().loadAsync(base + 'bbb-props.glb')).scene; props.updateMatrixWorld(true); return true;
 }

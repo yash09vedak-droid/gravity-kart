@@ -70,7 +70,7 @@ const bannerTex = canvasTex(256, 384, (g, w, h) => { // the event banner on the 
   g.fillStyle = '#ff6a1a'; g.beginPath(); g.moveTo(0, h); g.lineTo(w, h * 0.55); g.lineTo(w, h * 0.72); g.lineTo(0, h); g.fill();
   g.fillStyle = '#ffc21a'; g.beginPath(); g.moveTo(0, h); g.lineTo(w, h * 0.78); g.lineTo(w, h * 0.84); g.fill();
   g.textAlign = 'center'; g.font = '400 50px Bungee, Impact, sans-serif';
-  [['BRIDGE', '#ffffff'], ['BASKET', '#ffb21a'], ['BLAST', '#ffffff']].forEach(([t, c], i) => { g.fillStyle = c; g.fillText(t, w / 2, 90 + i * 62); });
+  [['CHAOS CLUB', '#ffb21a'], ['DUNK', '#ffffff'], ['DASH', '#ffffff']].forEach(([t, c], i) => { g.font = i ? '400 50px Bungee, Impact, sans-serif' : '400 34px Bungee, Impact, sans-serif'; g.fillStyle = c; g.fillText(t, w / 2, 90 + i * 62); });
   g.font = '50px sans-serif'; g.fillText('🎈', w / 2, 300);
 });
 const arrowTex = canvasTex(256, 128, (g, w, h) => { g.fillStyle = '#0b1640'; g.fillRect(0, 0, w, h); g.strokeStyle = '#3fc6ff'; g.lineWidth = 16; g.lineCap = 'round'; g.shadowColor = '#3fc6ff'; g.shadowBlur = 16;
@@ -150,8 +150,9 @@ function buildWorld(cfg) {
   add(new THREE.PlaneGeometry(2 * PH, P1 - P0).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: floorTex }), 0, -2.4, -(P0 + P1) / 2);
   const edges = [];
   for (let s0 = P0; s0 < P1; s0 += 10) { edges.push(mx(PH, 0, -s0)); edges.push(mx(-PH, 0, -(s0 + 10), Math.PI)); }
-  for (const x0 of [-20, -10, 0, 10]) edges.push(mx(x0, 0, -P0, -Math.PI / 2));
-  for (const x0 of [20, 10, 0, -10]) edges.push(mx(x0, 0, -P1, Math.PI / 2));
+  const span = Math.ceil((PH + 9) / 10) * 10; // pool ends: enough 10 m pieces for any pool width (same four as before for the bridge's 11 m)
+  for (let x0 = -span; x0 < span; x0 += 10) edges.push(mx(x0, 0, -P0, -Math.PI / 2));
+  for (let x0 = span; x0 > -span; x0 -= 10) edges.push(mx(x0, 0, -P1, Math.PI / 2));
   g.add(instanceProp('PoolEdge', edges, low()));
   // grass all round (top level with the walkway), with a hole for the pool
   const grass = lam('#67b54e'), gy = WY - 0.51;
@@ -160,17 +161,18 @@ function buildWorld(cfg) {
   // life rings floating in the pool (they bob in draw())
   const rings = []; for (let i = 0; i < 9; i++) { const s0 = P0 + 4 + ((i * 37) % (P1 - P0 - 8)), x = (i % 2 ? 1 : -1) * (3 + ((i * 13) % 7)); rings.push([x, s0, i]); }
   const ringGroup = instanceProp('LifeRing', rings.map(([x, s0]) => mx(x, 0.05, -s0)), low()); g.add(ringGroup);
-  // around the pool: scaffold banner towers, floodlights, tents, flags, trees, far mountains
-  const towersB = [[-21, 4], [21, L * 0.35], [-21, L * 0.7], [21, L + 2]].map(([x, s0]) => ({ x, s0, ry: x < 0 ? -Math.PI / 2 : Math.PI / 2 }));
+  // around the pool: scaffold banner towers, floodlights, tents, flags, trees, far mountains (pushed out when the pool is wider than the bridge's 11 m)
+  const o = (x) => x + Math.sign(x) * (PH - 11);
+  const towersB = [[o(-21), 4], [o(21), L * 0.35], [o(-21), L * 0.7], [o(21), L + 2]].map(([x, s0]) => ({ x, s0, ry: x < 0 ? -Math.PI / 2 : Math.PI / 2 }));
   g.add(instanceProp('BannerTower', towersB.map((t) => mx(t.x, WY, -t.s0, t.ry)), low()));
   const banMat = new THREE.MeshBasicMaterial({ map: bannerTex });
   for (const t of towersB) for (const flip of [0, Math.PI]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 4.6), banMat); b.position.set(t.x, WY + 4.4, -t.s0); b.rotation.y = -t.ry + flip; g.add(b); } // printed on both sides
-  g.add(instanceProp('Tower', [[-17, -12], [17, L * 0.6], [-17, L + 12], [17, -6]].map(([x, s0]) => mx(x, WY, -s0, Math.atan2(x, -(L / 2 - s0)))), low()));
-  g.add(instanceProp('Tent', [[-25, 12], [25, 30], [-25, L - 6], [25, L + 8], [-26, -8]].map(([x, s0], i) => mx(x, WY, -s0, i * 0.4)), low()));
-  g.add(instanceProp('Flag', [[-2.6, L + 1], [2.6, L + 1], [-17.5, 0], [17.5, L * 0.5], [-17.5, L]].map(([x, s0]) => mx(x, Math.abs(x) < 5 ? D : WY, -s0)), low()));
+  g.add(instanceProp('Tower', [[o(-17), -12], [o(17), L * 0.6], [o(-17), L + 12], [o(17), -6]].map(([x, s0]) => mx(x, WY, -s0, Math.atan2(x, -(L / 2 - s0)))), low()));
+  g.add(instanceProp('Tent', [[o(-25), 12], [o(25), 30], [o(-25), L - 6], [o(25), L + 8], [o(-26), -8]].map(([x, s0], i) => mx(x, WY, -s0, i * 0.4)), low()));
+  g.add(instanceProp('Flag', [[-2.6, L + 1], [2.6, L + 1], [o(-17.5), 0], [o(17.5), L * 0.5], [o(-17.5), L]].map(([x, s0]) => mx(x, Math.abs(x) < 5 ? D : WY, -s0)), low()));
   const trees = [], pines = [];
-  for (let i = 0; i < 70; i++) { const side = i % 2 ? 1 : -1, x = side * (27 + ((i * 53) % 40)), s0 = -40 + ((i * 89) % (L + 90)); (i % 3 ? trees : pines).push(mx(x, WY, -s0, i)); }
-  for (let i = 0; i < 24; i++) { const x = -45 + ((i * 41) % 90), s0 = i % 2 ? -32 - ((i * 7) % 20) : L + 32 + ((i * 11) % 20); (i % 3 ? trees : pines).push(mx(x, WY, -s0, i)); }
+  for (let i = 0; i < 70; i++) { const side = i % 2 ? 1 : -1, x = o(side * (27 + ((i * 53) % 40))), s0 = -40 + ((i * 89) % (L + 90)); (i % 3 ? trees : pines).push(mx(x, WY, -s0, i)); }
+  for (let i = 0; i < 24; i++) { const x = o(-45 + ((i * 41) % 90)), s0 = i % 2 ? -32 - ((i * 7) % 20) : L + 32 + ((i * 11) % 20); (i % 3 ? trees : pines).push(mx(x, WY, -s0, i)); }
   g.add(instanceProp('Tree', trees, low())); g.add(instanceProp('Pine', pines, low()));
   const hill = lam('#5f9a63'), hill2 = lam('#7fa6c9');
   for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2, r = 170 + (i % 3) * 30, hgt = 35 + ((i * 37) % 40); const m = new THREE.Mesh(new THREE.ConeGeometry(45 + (i % 4) * 10, hgt, 7), i % 2 ? hill : hill2); m.position.set(Math.cos(a) * r, hgt / 2 - 2, -L / 2 + Math.sin(a) * r); g.add(m); }
@@ -262,6 +264,8 @@ let dots = [], pullHeld = false, camPos = new THREE.Vector3(), camLook = new THR
 const keys = new Set(), touch = { j: false, t: false }, stick = { on: false, id: null, x: 0, y: 0, cx: 0, cy: 0 };
 let myAim = { yaw: 0, pitch: 1, set: false }, aimTouchId = null, aimLast = null;
 const isWreck = () => B?.kind === 'wreck';
+const wcam = { yaw: 0, pitch: 0.35 }; // Wrecking Run attacker: the follow camera, turned with the mouse (sim heading; 0 = toward the finish)
+const myHold = () => isWreck() && B.attackers.some((a) => a.id === me && (a.state === 'hold' || a.state === 'grab'));
 // Wrecking Run (course 2): its gantries, balls and attackers are drawn by client/wrecking-view.js; the runner, HUD and loop stay here
 const wv = createWreckView({ scene, makePerson, animPerson, nameTag, kick, low, players: () => players, me: () => me });
 
@@ -301,7 +305,7 @@ function buildRound() {
   for (const m of ballMeshes.values()) scene.remove(m); ballMeshes.clear(); pullHeld = false; audio.stretch(false);
   if (!dots.length) dots = Array.from({ length: 9 }, () => { const d = new THREE.Mesh(G.dot, M.dot); scene.add(d); return d; });
   const myC = B.cannons.find((c) => c.id === me); myAim = { yaw: myC ? myC.yaw : 0, pitch: myC ? myC.pitch : 1, set: !!myC }; if (!myC && document.pointerLockElement) document.exitPointerLock();
-  if (isWreck()) { wv.build(B); myAim = { yaw: 0, pitch: 1, set: r.id !== me }; } else wv.clear();
+  if (isWreck()) { wv.build(B); myAim = { yaw: 0, pitch: 1, set: r.id !== me }; wcam.yaw = 0; wcam.pitch = 0.35; } else wv.clear();
   camInit = false; $('touch').style.display = isTouch ? 'block' : 'none'; $('touch').classList.toggle('shoot', r.id !== me && !isWreck()); $('tT').style.display = isWreck() && r.id === me ? 'block' : 'none';
 }
 const iRun = () => B && B.runner.id === me;
@@ -311,7 +315,7 @@ function roundIntro() {
   const r = B.runner, name = iRun() ? 'YOU' : esc(players[r.id].name);
   message(`ROUND ${B.round} / ${B.rounds}<small>${name} ${iRun() ? 'RUN' : 'RUNS'}!</small>`, B.cfg.INTRO);
   $('hHint').classList.remove('fade'); void $('hHint').offsetWidth; $('hHint').classList.add('fade'); // shown again for each new role, then fades (phones)
-  $('hHint').textContent = isWreck() ? (iRun() ? (isTouch ? 'Stick to run · fake them out · 😜 taunt · any ball hit = splash' : 'W run · S back · A/D dodge · T taunt · fake them into letting go early!') : (isTouch ? 'Stick: run to a free ball · GRAB · drag to curve · LET GO' : 'W/S run along your side · Space or click: grab / let go · mouse or A/D curves the swing')) :
+  $('hHint').textContent = isWreck() ? (iRun() ? (isTouch ? 'Stick to run · fake them out · 😜 taunt · any ball hit = splash' : 'W run · S back · A/D dodge · T taunt · fake them into letting go early!') : (isTouch ? 'Stick runs · drag turns the camera · GRAB / LET GO (drag curves) · mind the edges!' : 'WASD run · mouse turns · Space/click: grab, let go or jump · holding: mouse or A/D curves · mind the edges!')) :
   iRun() ? (isTouch ? 'Stick to walk or run · JUMP · dodge the water balloons' : 'W run · Shift+W walk · S back · A/D dodge · Space jump · dodge the water balloons') : (isTouch ? 'Drag to aim up/down/left/right · hold PULL to draw · lift to fire' : 'Mouse or WASD to aim · hold left click to draw the band · let go to fire');
 }
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -321,7 +325,9 @@ addEventListener('keydown', (e) => { if (state !== 'play') return; keys.add(e.co
 addEventListener('keyup', (e) => keys.delete(e.code));
 // shooter aim: mouse movement (the pointer is captured on the first click), WASD / arrows, or a finger dragging on the screen
 const AIM_X = 0.0022, AIM_Y = 0.0018;
-function nudgeAim(dyaw, dpitch) { if (!B || iRun() || !myAim.set) return; const S = B.cfg; myAim.yaw += dyaw; if (isWreck()) myAim.yaw = Math.max(-1, Math.min(1, myAim.yaw)); myAim.pitch = Math.max(S.PITCH_MIN, Math.min(S.PITCH_MAX, myAim.pitch + dpitch)); }
+function nudgeAim(dyaw, dpitch) { if (!B || iRun() || !myAim.set) return; const S = B.cfg;
+  if (isWreck() && !myHold()) { wcam.yaw += dyaw * 1.6; wcam.pitch = Math.max(0.05, Math.min(1.1, wcam.pitch - dpitch * 1.6)); return; } // running: the mouse turns the camera
+  myAim.yaw += dyaw; if (isWreck()) myAim.yaw = Math.max(-1, Math.min(1, myAim.yaw)); myAim.pitch = Math.max(S.PITCH_MIN, Math.min(S.PITCH_MAX, myAim.pitch + dpitch)); }
 canvas.addEventListener('pointermove', (e) => {
   if (state !== 'play') return;
   if (e.pointerType === 'mouse') nudgeAim(e.movementX * AIM_X, -e.movementY * AIM_Y);
@@ -362,11 +368,13 @@ function myInput() {
     if (stick.on) { steer = Math.abs(stick.x) > 0.25 ? Math.sign(stick.x) * Math.min(1, (Math.abs(stick.x) - 0.25) / 0.5) : 0; fwd = stick.y > 0.2 ? 1 : stick.y < -0.35 ? -1 : 0; run = stick.y > 0.7; } // small push walks, full push runs
     return { steer, fwd, run, jump: keys.has('Space') || touch.j, taunt: keys.has('KeyT') || touch.t };
   }
-  if (isWreck()) { // attacker: run along your walkway, grab a free ball, let go (the aim curves the swing)
+  if (isWreck()) { // attacker: run where you push (relative to the camera), grab / let go / jump with one button; A/D or the mouse curve a held ball
     if (!B.attackers.some((a) => a.id === me)) return null;
-    let move = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
-    if (stick.on) move = Math.abs(stick.y) > 0.25 ? Math.sign(stick.y) : 0;
-    return { move, act: pullHeld || keys.has('Space') || touch.j, aim: myAim.yaw };
+    let f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0), rt = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+    if (stick.on) { f = Math.abs(stick.y) > 0.2 ? stick.y : 0; rt = Math.abs(stick.x) > 0.2 ? stick.x : 0; }
+    if (myHold()) f = rt = 0; // A/D curve the ball while you hold it
+    const cy = Math.cos(wcam.yaw), sy = Math.sin(wcam.yaw); // forward = (cos, sin) in (s, x); right = (-sin, cos)
+    return { ms: f * cy - rt * sy, mx: f * sy + rt * cy, act: pullHeld || keys.has('Space') || touch.j, aim: myAim.yaw };
   }
   const c = B.cannons.find((q) => q.id === me); if (!c) return null;
   return { yaw: myAim.yaw, pitch: myAim.pitch, pull: pullHeld || keys.has('Space') };
@@ -387,6 +395,9 @@ function onEvents(ev) {
       case 'hit': splash(W(e.s, e.x, e.y), BALLOON_PAL[e.col ?? 0], 24, 4.5); audio.sfx('pop', 1); kick(view.runner.rig, 'hit', Math.sign(B.runner.kx) || 1); if (view.cannons.get(e.by)) kick(view.cannons.get(e.by).who.rig, 'cheer'); audio.sfx('hit'); shake = iRun() ? 0.5 : 0.15; if (e.by === me) message('HIT! +1', 0.7); else if (iRun()) message(`<small>${esc(players[e.by].name)} got you!</small>`, 0.8); break;
       case 'whack': { splash(W(e.s, e.x, e.y), '#ffffff', 30, 5); audio.sfx('hit'); audio.sfx('boing'); shake = iRun() ? 0.7 : 0.2; wv.kickAttacker(e.by, 'cheer'); kick(view.runner.rig, 'hit', Math.sign(B.runner.kx) || 1); break; }
       case 'grab': audio.sfx('hop', e.id === me ? 1 : 0.5); break;
+      case 'afall': audio.sfx('ooh', 0.6); if (e.id === me) message('SPLASH!<small>back to your last platform</small>', 1.4); else message(`<small>${esc(players[e.id].name)} fell in the pool!</small>`, 1); break;
+      case 'asplash': splash(W(e.s, e.x, 0.1), '#ffffff', 30, 6, 3); audio.sfx('splash'); break;
+      case 'ajump': if (e.id === me) audio.sfx('jump'); break;
       case 'release': audio.sfx('whoosh', e.id === me ? 1 : 0.7); wv.kickAttacker(e.id, 'fire'); break;
       case 'taunt': kick(view.runner.rig, 'cheer'); audio.sfx('jump', 0.7); break;
       case 'fall': audio.sfx('ooh'); if (e.by === me) message('KNOCK-OFF! +3', 1.1); else if (iRun()) message(`SPLAT!<small>back to the ${isWreck() ? 'start' : 'checkpoint'}</small>`, 1.3); else if (e.by >= 0) message(`<small>${esc(players[e.by].name)} knocked them off!</small>`, 1.1); break;
@@ -492,7 +503,7 @@ function draw(dt) {
       want = base.clone().add(new THREE.Vector3(0, 3.1, 5.4)); look = base.clone().add(new THREE.Vector3(0, 0.6, -7));
     }
   } else if (isWreck()) {
-    const c = wv.camera(B, myAim.yaw); if (c) ({ want, look } = c); else { want = W(r.s - 6, 8, cfg.DECK + 5); look = W(r.s + 4, 0, cfg.DECK); }
+    const c = wv.camera(B, myAim.yaw, wcam); if (c) ({ want, look } = c); else { want = W(r.s - 6, 8, cfg.DECK + 5); look = W(r.s + 4, 0, cfg.DECK); }
   } else if (myC) {
     // right behind your shooter, looking where you aim (yaw); aiming higher tilts the view up a little
     const m = muzzle(cfg, myC), base = W(m.s, m.x, cfg.WALK_Y), portrait = innerHeight > innerWidth, yaw = myAim.yaw;
@@ -528,9 +539,10 @@ function hud(force) {
   $('hHint').style.opacity = B.phase === 'play' && B.t > 6 ? 0 : 1;
   if (isWreck()) { // attackers: where to run, and what the button does
     const a = B.attackers.find((q) => q.id === me);
-    $('tJ').textContent = !a ? 'JUMP' : a.state === 'hold' ? 'LET GO' : a.state === 'walk' ? 'GRAB' : '…';
     const nf = a && a.state === 'walk' && B.phase === 'play' ? wv.nextFree(B) : null;
-    if (nf) { $('hHint').style.opacity = 1; $('hHint').textContent = nf.d === null ? 'No free balls left on your side' : Math.abs(nf.d) < 0.9 ? 'GRAB IT! (Space / click)' : `Next free ball: ${nf.d > 0 ? '▶' : '◀'} ${Math.abs(nf.d).toFixed(0)} m (${nf.d > 0 ? 'W' : 'S'})`; }
+    $('tJ').textContent = !a ? 'JUMP' : a.state === 'hold' ? 'LET GO' : nf?.here ? 'GRAB' : a.state === 'walk' ? 'JUMP' : '…';
+    if (a?.state === 'swim') { $('hHint').style.opacity = 1; $('hHint').textContent = 'SPLASH! Swimming back to your last platform…'; }
+    else if (nf) { $('hHint').style.opacity = 1; $('hHint').textContent = nf.d === null ? 'No free balls left on your side' : nf.here ? 'GRAB IT! (Space / click)' : `Next free ball: ${Math.abs(nf.d).toFixed(0)} m ${nf.d > 0 ? 'ahead' : 'back'} · mouse turns · WASD runs · Space jumps`; }
   } else $('tJ').textContent = 'JUMP';
 }
 
@@ -613,7 +625,7 @@ function frame(now) {
   if (state === 'menu') { menuCamera(now / 1000, dt); renderer.render(scene, camera); return; }
   if (state === 'play' && B) {
     acc += dt;
-    if (!iRun() && myAim.set) { const k = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0); nudgeAim((k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft')) * 1.2 * dt, (k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown')) * 0.8 * dt); }
+    if (!iRun() && myAim.set && (!isWreck() || myHold())) { const k = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0); nudgeAim((k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft')) * 1.2 * dt, (k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown')) * 0.8 * dt); }
     if (online) { // the server runs the match: show its state a little behind, and tell it what I am doing
       online.step(dt, onEvents); if (state !== 'play') return;
       const myC = B.cannons.find((c) => c.id === me); if (myC && myAim.set) { myC.yaw = myAim.yaw; myC.pitch = myAim.pitch; } // my own aim is shown at once, not after the round trip

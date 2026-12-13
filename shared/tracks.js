@@ -200,6 +200,7 @@ export const TRACKS = [
       ['post', 705, 'out', "DON'T GET HURT"], ['planter', 760, 1], ['tree', 905, -1], ['post', 975, 'out', "DON'T GET HURT"], ['tree', 1040, 'out'], ['planter', 1130, 'out'],
       ['diamond', 1370, -1, 'No TREEsome'], ['tree', 1230, 'out'], ['post', 1525, 'out', "DON'T GET HURT"], ['tree', 1700, 'out'], ['planter', 1810, -1],
     ] },
+  { name: 'Endless Slope', blurb: '10 km dead straight on one constant slope: no bumps, no flats, the speed just keeps building', ctrl: line(10000), grade: () => 0.09, minGrade: 0.05, smooth: 5, abreast: 4, jumps: 0 },
 ];
 export const TRACK_COUNT = TRACKS.length;
 export const ALL_LENGTHS = [1]; // (v1.50: no more length buttons; the plumbing stays so old saves and rooms still load)

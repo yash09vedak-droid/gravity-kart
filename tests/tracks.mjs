@@ -9,10 +9,10 @@ import { TRACKS, TRACK_COUNT } from '../shared/tracks.js';
 const H = 1 / 120;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-test('thirteen tracks with sensible size, sharpness and no self-overlap', () => {
-  assert.equal(TRACK_COUNT, 13);
-  const want = [[1100, 1400], [3000, 3600], [1100, 1400], [1600, 2000], [1400, 1900], [1950, 2300], [1950, 2300], [4050, 4200], [7050, 7200], [5050, 5200], [8050, 8200], [12050, 12200], [2000, 2100]]; // length ranges, m
-  const minR = [20, 45, 14, Infinity, 25, 18, 15, 16, 16, Infinity, Infinity, Infinity, 30];
+test('fourteen tracks with sensible size, sharpness and no self-overlap', () => {
+  assert.equal(TRACK_COUNT, 14);
+  const want = [[1100, 1400], [3000, 3600], [1100, 1400], [1600, 2000], [1400, 1900], [1950, 2300], [1950, 2300], [4050, 4200], [7050, 7200], [5050, 5200], [8050, 8200], [12050, 12200], [2000, 2100], [10050, 10200]]; // length ranges, m
+  const minR = [20, 45, 14, Infinity, 25, 18, 15, 16, 16, Infinity, Infinity, Infinity, 30, Infinity];
   TRACKS.forEach((t, id) => {
     const tr = trackFor(id);
     assert.equal(tr, trackFor(id), 'built once and shared');

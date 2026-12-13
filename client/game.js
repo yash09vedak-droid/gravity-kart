@@ -21,11 +21,14 @@ import { padLink, PAD_URL } from './padlink.js';
 import { unpackPad, PAD_STALE_MS } from '../shared/protocol.js';
 import qrcode from 'qrcode-generator';
 import * as SC from './scenery.js';
+import { drawEmote } from './emotes.js';
+import { buildMisty } from './misty.js';
 import { loadBuddy, makeBuddy, buddyReady, loadProps, propsReady, disposeBuddy } from './bridge-models.js';
 import { createHomeScene, HOME_VIEW } from './home-scene.js';
 import * as AR from './arena-art.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { drawPreview, trackFacts } from './preview.js';
+import { byLength, statLine } from '../shared/trackstats.js';
 import { MISSIONS, TIERS, tierOpen, tierDone, inTier, titleFor, missionProgress, watchRun, tickRun, summarize } from '../shared/missions.js';
 import { getProgress, settleRace, noteAgain } from './progress.js';
 
@@ -230,7 +233,7 @@ function buildWorld() {
     let prevFree = false;
     for (let s = 0; s <= OPEN; s += 2) {
       sample(tr, s, O); worldPos(O, side * (tr.halfW + 0.05), p);
-      const u = -side * s / 10, free = !(tr.edge && tr.edge[Math.min(tr.n - 1, Math.round(s / DSTEP))] === side); // launch maps: no barrier where the curved ramp is
+      const u = -side * s / 10, free = !(tr.edge && tr.edge[Math.min(tr.n - 1, Math.round(s / DSTEP))] === side) && !(tr.bridge && tr.bridge.some(([b0, b1]) => s >= b0 && s <= b1)); // no board on the bridge: the steel railing stands there (v1.50) // launch maps: no barrier where the curved ramp is
       const ext = Math.max(0, wallTopAt(tr, s) - WALL_TOP); // v1.48: taller along the landing of each jump (same height the physics uses); the extra is plain concrete
       pos.push(p.x, p.y - 1.5, p.z, p.x, p.y + 0.9, p.z, p.x, p.y + 0.9, p.z, p.x, p.y + 0.9 + ext, p.z); uv.push(u, 0, u, 1, u, 0.3, u, 0.3); // v1.49.1: the extra height sits ON TOP of the sign as its own plain-concrete strip (v1.48 ran the texture backwards over it: mirrored letters)
       if (row > 0 && free && prevFree) { const a = (row - 1) * 4; idx.push(a, a + 4, a + 1, a + 1, a + 4, a + 5, a + 2, a + 6, a + 3, a + 3, a + 6, a + 7); }
@@ -330,6 +333,7 @@ function buildWorld() {
       const m = new THREE.Mesh(g, mat); m.receiveShadow = true; world.add(m); // each tile is culled on its own when out of view
     }
   }
+  if (tr.scenery || tr.bridge) buildMisty({ tr, world, sample, worldPos, strip, wlam, groundAt, SC, kerbTex, roadTex, worldTex, quality: S.quality }); // v1.50: Misty Pass dressing
   SC.build({ tr, groundAt, world, kind: S.scene, quality: S.quality }); builtQ = S.quality; builtKind = S.scene; // jungle plants, in chunks along the track
   buildTrackside(groundAt);
 }
@@ -850,11 +854,19 @@ const AU = {
 };
 
 // ---------- UI wiring ----------
+// the map buttons come from the track list (v1.50), shortest map first, each with its length, turns and drop
+function buildTrackButtons() {
+  const seg = document.querySelector('.seg[data-k="track"]'); if (!seg || seg.children.length) return;
+  for (const id of byLength()) {
+    const b = document.createElement('button'), c = document.createElement('canvas'), n = document.createElement('b'), st = document.createElement('small');
+    b.dataset.v = id; b.className = 'ktrk'; b.title = TRACKS[id].blurb; c.width = 360; c.height = 190; c.dataset.tp = id; n.textContent = TRACKS[id].name; st.textContent = statLine(id);
+    b.append(c, n, st); seg.append(b);
+  }
+}
+buildTrackButtons();
 function syncSeg() {
-  const lens = lengthsOf(Number(S.track) || 0); if (!lens.includes(+S.length || 1)) { S.length = '1'; save(); } // each track only has the lengths it was designed in
+  if (S.length !== '1') { S.length = '1'; save(); } // the 3x / 5x length buttons are gone: every map is its own fixed length now
   const launch = !!TRACKS[Number(S.track) || 0]?.launch;
-  document.querySelectorAll('.seg[data-k="length"] button').forEach((b) => { b.hidden = !lens.includes(+b.dataset.v); });
-  const lr = document.querySelector('.seg[data-k="length"]')?.closest('.krow'); if (lr) lr.style.display = lens.length < 2 ? 'none' : '';
   const rr = document.querySelector('.seg[data-k="road"]')?.closest('.krow'); if (rr) rr.style.display = launch ? 'none' : '';
   document.querySelectorAll('.seg[data-k]').forEach((seg) => {
     const k = seg.dataset.k;
@@ -1274,6 +1286,19 @@ function partyTick(dt, t) {
 
 // ---------- camera ----------
 let shake = 0, povT = 0;
+const POV_CAM = { up: 0.9, back: -0.3, pitch: 2.0, roll: 0.8, fov: 90 }; // chin camera: height above the road, metres back of the kart's middle, look-down per 10 m, share of the helmet's lean it follows
+// The arms in the rider's own view run from a point behind and below the camera to each glove on the bar. The shoulders of the normal
+// animation lean and bob with the body, which pushed the cut end of the arm into view (v1.49 and before).
+const vArmW = new THREE.Vector3(), vArmG = new THREE.Vector3();
+function povArms(m) {
+  camera.updateMatrixWorld(); m.updateMatrixWorld(true);
+  for (const a of m.userData.arms) {
+    const sx = a.shoulder.x < 0 ? -1 : 1;
+    vArmW.set(sx * 0.34, -0.5, 0.45).applyMatrix4(camera.matrixWorld); m.worldToLocal(vArmW); // behind the lens, below it, level with the shoulder
+    vArmG.copy(a.glove.position).applyMatrix4(m.userData.bar.matrix); // the bar is a child of the kart, so its matrix is already in kart space
+    setLimb(a.arm, vArmW, vArmG);
+  }
+}
 function updCamera(dt, t) {
   if (state === 'sumo' || sumo.demoing()) return; // bumper sumo runs its own camera
   if (homeOn()) { homeTick(t); return; }
@@ -1302,10 +1327,13 @@ function updCamera(dt, t) {
     else { camPos.lerp(want, 1 - Math.exp(-dt * 7)); camLook.lerp(look, 1 - Math.exp(-dt * 12)); }
     camUp.lerp(UP, 1 - Math.exp(-dt * 4));
   } else if (pov) {
+    // v1.50: a GoPro on the chin strap. It sits low and just ahead of the face, looks a little down the road, leans with the helmet,
+    // and is wide (see the fov below). Your hands come in from the bottom corners, as in the real footage.
     povT += ((p.tuck ? 1 : 0) - povT) * Math.min(1, dt * 6);
-    want = vP.clone().addScaledVector(vN, 1.02 - povT * 0.14).addScaledVector(vF, -0.42 - povT * 0.06);
-    look = want.clone().addScaledVector(vF, 10).addScaledVector(vN, -2.2);
-    camPos.copy(want); camLook.copy(look); camUp.copy(vN);
+    want = vP.clone().addScaledVector(vN, POV_CAM.up - povT * 0.12).addScaledVector(vF, POV_CAM.back - povT * 0.05);
+    look = want.clone().addScaledVector(vF, 10).addScaledVector(vN, -POV_CAM.pitch);
+    const roll = (m.userData.upper.rotation.z || 0) * POV_CAM.roll; // the helmet's lean, from the rider animation
+    camPos.copy(want); camLook.copy(look); camUp.copy(vN).multiplyScalar(Math.cos(roll)).addScaledVector(vX, -Math.sin(roll)).normalize();
   } else if (finSeq && !spec) { // finish: a camera off to the side and behind, following the ramp jump and the landing
     const side = vR.clone().multiplyScalar(p.psi >= 0 ? -1 : 1);
     want = vP.clone().addScaledVector(vT, -7).addScaledVector(side, 4.5).addScaledVector(UP, 2.6 + Math.min(2, p.h || 0));
@@ -1335,8 +1363,9 @@ function updCamera(dt, t) {
   shake = Math.max(shake * Math.exp(-dt * 8), Math.max(0, p.v - 18) * 0.0035 + p.bump * 0.03 + p.wallHit * 0.012 + p.tip * 0.05 + boostFx * 0.02 + (p.fallen > 0 ? 0.12 : 0));
   camera.position.copy(camPos); camera.position.x += (Math.random() - 0.5) * shake; camera.position.y += (Math.random() - 0.5) * shake;
   camera.up.copy(camUp); camera.lookAt(camLook);
-  const fov = (pov ? 78 : 70) + Math.min(22, Math.abs(p.v) * 3.6 * 0.17) + p.slip * 6 + boostFx * 12;
+  const fov = (pov ? POV_CAM.fov : 70) + Math.min(pov ? 12 : 22, Math.abs(p.v) * 3.6 * 0.17) + p.slip * 6 + boostFx * 12;
   if (Math.abs(camera.fov - fov) > 0.2) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 4); camera.updateProjectionMatrix(); }
+  if (pov) povArms(m); // after the camera is placed: the arms start behind the lens, so they can never end in view
   const sx = Math.round(vP.x / 0.5) * 0.5, sy = Math.round(vP.y / 0.5) * 0.5, sz = Math.round(vP.z / 0.5) * 0.5; // snapped so shadows do not crawl
   sun.position.set(sx + 70, sy + 95, sz + 45); sun.target.position.set(sx, sy, sz); // lower sun: longer shadows
 }
@@ -1595,13 +1624,12 @@ function updBalloons() {
 const emoTex = [], emoLive = []; let emoLast = -9;
 function emoTexture(i) {
   if (emoTex[i]) return emoTex[i];
-  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
-  g.font = '92px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(EMOTES[i], 64, 70);
-  return (emoTex[i] = new THREE.CanvasTexture(c));
+  const c = document.createElement('canvas'); c.width = c.height = 192; drawEmote(i, c); // v1.50: bright cartoon art instead of the pale system emoji
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return (emoTex[i] = t);
 }
 function showEmote(id, i) {
   const k = race?.karts[id]; if (!k || !EMOTES[i]) return;
-  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: emoTexture(i), transparent: true, depthTest: false })); spr.renderOrder = 20;
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: emoTexture(i), transparent: true, depthTest: false, fog: false, toneMapped: false })); spr.renderOrder = 20;
   scene.add(spr); emoLive.push({ spr, k, t: 0 });
   if (id !== (state === 'online' ? online.myId : player.id)) toast(`${k.name || `Bot ${id + 1}`} ${EMOTES[i]}`, false);
 }
@@ -1620,7 +1648,7 @@ function sendEmote(i) {
   else if (state === 'race' && race) showEmote(player.id, i);
 }
 for (let i = 0; i < EMOTES.length; i++) {
-  const b = document.createElement('button'), n = document.createElement('small'); b.textContent = EMOTES[i]; n.textContent = i + 1; b.append(n);
+  const b = document.createElement('button'), n = document.createElement('small'), ic = document.createElement('canvas'); ic.width = ic.height = 96; drawEmote(i, ic); b.append(ic); n.textContent = i + 1; b.append(n);
   b.setAttribute('aria-label', 'Emote ' + (i + 1)); b.addEventListener('pointerdown', (e) => { e.preventDefault(); sendEmote(i); }); $('emoBar').appendChild(b);
 }
 // ---------- rival bots (solo): names, memory of how you raced them, talk before and during the race ----------

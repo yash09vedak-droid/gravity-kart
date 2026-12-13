@@ -17,8 +17,31 @@ export async function loadModels(base = import.meta.env?.BASE_URL || '/') {
     const buf = (n) => { const b = atob(emb[n]), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a.buffer; };
     const k = await (emb ? L.parseAsync(buf('kart'), '') : L.loadAsync(`${base}models/kart.glb`));
     if (!['Bar', 'Lever', 'Body'].every((n) => k.scene.getObjectByName(n))) throw new Error('model nodes missing');
-    kartSrc = k.scene; return true;
+    stripLegs(k.scene); kartSrc = k.scene; return true;
   } catch (e) { console.warn('3D models unavailable, using the built-in kart', e); kartSrc = null; return false; }
+}
+
+// v1.50: the Blender kart came with a pair of black legs and white boots moulded into it. The rider (Blob Buddy) has its own, so they only
+// got in the way (in the rider's own view they were two huge black tubes). They are separate pieces inside the 'Dark' and 'White' meshes:
+// find each connected piece by its triangles and drop the ones that are legs. Pure geometry work, tested in tests/kart-legs.mjs.
+export function legPieces(pos, index) {
+  const par = new Int32Array(pos.count).map((_, i) => i), find = (x) => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
+  for (let t = 0; t < index.count; t += 3) { const a = find(index.getX(t)); for (const o of [1, 2]) { const b = find(index.getX(t + o)); if (b !== a) par[b] = a; } }
+  const box = new Map();
+  for (let v = 0; v < pos.count; v++) {
+    const r = find(v); let b = box.get(r); if (!b) box.set(r, b = { n: 0, ymin: 1e9, ymax: -1e9, zmin: 1e9, zmax: -1e9 });
+    b.n++; b.ymin = Math.min(b.ymin, pos.getY(v)); b.ymax = Math.max(b.ymax, pos.getY(v)); b.zmin = Math.min(b.zmin, pos.getZ(v)); b.zmax = Math.max(b.zmax, pos.getZ(v));
+  }
+  const isLeg = (name, b) => name.startsWith('Dark') ? b.zmax <= 0.47 && b.ymax >= 0.7 : name.startsWith('White') ? b.zmax < -0.4 && b.ymax < 0.6 && b.n < 20 : false; // thighs, knees and shins rise to 0.7 m; the seat, wing and pelvis do not
+  return { find, drop: (name) => new Set([...box].filter(([, b]) => isLeg(name, b)).map(([r]) => r)) };
+}
+function stripLegs(root) {
+  root.traverse((o) => {
+    if (!o.isMesh || !(o.name.startsWith('Dark') || o.name.startsWith('White')) || !o.geometry.index) return;
+    const g = o.geometry, { find, drop } = legPieces(g.attributes.position, g.index), gone = drop(o.name); if (!gone.size) return;
+    const keep = []; for (let t = 0; t < g.index.count; t += 3) if (!gone.has(find(g.index.getX(t)))) keep.push(g.index.getX(t), g.index.getX(t + 1), g.index.getX(t + 2));
+    g.setIndex(keep);
+  });
 }
 
 // Paint is re-coloured per racer; the rest is shared. Low quality swaps every material for a cheap matte one.

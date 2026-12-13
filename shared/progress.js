@@ -6,7 +6,8 @@ import { MISSION_BY_ID, MISSIONS, WIN_MIN_RIVALS, titleFor } from './missions.js
 export const PROGRESS_V = 1;
 export const MAX_RACE_COINS = 150;   // one race can never pay more than this (missions are paid on top, from the table)
 export const SEEN_KEEP = 200;        // op ids remembered, to ignore a repeat
-export const TRACK_COUNT = 7;
+import { TRACK_COUNT } from './tracks.js';
+export { TRACK_COUNT };
 
 export const newProgress = () => ({
   v: PROGRESS_V, coins: 0, earned: 0, done: {},
@@ -36,10 +37,11 @@ export function cleanProgress(raw) {
 
 // ---------- coins for one race ----------
 // summary: { finished, place, rivals, falls } and awards: how many awards this player won
-export function lengthCoins(length) { return Math.round(10 * Math.pow(Math.max(1, length || 1), 0.85)); }
+export function kmCoins(km) { return Math.round(10 * Math.pow(Math.max(0.5, (km || 1.2) / 1.2), 0.7)); } // v1.50: by distance (10 for a 1.2 km run, 27 for 5 km, 50 for 12 km); this replaced the 3x / 5x length factor
+export const lengthCoins = (length) => kmCoins(1.2 * (length || 1)); // old name, still takes the old length factor
 export function raceCoins(s, awards = 0) {
   if (!s || !s.finished) return { total: 0, parts: [] };
-  const parts = [['Finish', lengthCoins(s.length)]];
+  const parts = [['Finish', kmCoins(s.km)]];
   if (s.rivals >= WIN_MIN_RIVALS) { const b = { 1: 20, 2: 12, 3: 6 }[s.place]; if (b) parts.push([s.place === 1 ? 'Win' : s.place === 2 ? '2nd place' : '3rd place', b]); }
   if (!s.falls) parts.push(['Clean race', 5]);
   if (awards > 0) parts.push([awards === 1 ? 'Award' : awards + ' awards', 5 * awards]);

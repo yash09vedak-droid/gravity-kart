@@ -9,10 +9,10 @@ import { TRACKS, TRACK_COUNT } from '../shared/tracks.js';
 const H = 1 / 120;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-test('seven tracks with sensible size, sharpness and no self-overlap', () => {
-  assert.equal(TRACK_COUNT, 7);
-  const want = [[1100, 1400], [3000, 3600], [1100, 1400], [1600, 2000], [1400, 1900], [1950, 2300], [1950, 2300]]; // length ranges, m
-  const minR = [20, 45, 14, Infinity, 25, 18, 15];
+test('thirteen tracks with sensible size, sharpness and no self-overlap', () => {
+  assert.equal(TRACK_COUNT, 13);
+  const want = [[1100, 1400], [3000, 3600], [1100, 1400], [1600, 2000], [1400, 1900], [1950, 2300], [1950, 2300], [4050, 4200], [7050, 7200], [5050, 5200], [8050, 8200], [12050, 12200], [2000, 2100]]; // length ranges, m
+  const minR = [20, 45, 14, Infinity, 25, 18, 15, 16, 16, Infinity, Infinity, Infinity, 30];
   TRACKS.forEach((t, id) => {
     const tr = trackFor(id);
     assert.equal(tr, trackFor(id), 'built once and shared');
@@ -25,7 +25,7 @@ test('seven tracks with sensible size, sharpness and no self-overlap', () => {
     }
     const onRamp = (i) => tr.jumps.some((j) => i >= j - 8 && i < j); // a jump's take-off ramp rises
     for (let i = 0; i < tr.n; i++) assert.ok(tr.grade[i] > 0 || onRamp(i), `${t.name} always runs downhill, apart from jump ramps`);
-    assert.ok(t.launch || t.jumps === 0 ? tr.jumps.length === 0 : tr.jumps.length >= 1 && tr.jumps.length <= 3, `${t.name}: ${tr.jumps.length} jumps`);
+    assert.ok(t.launch || t.jumps === 0 ? tr.jumps.length === 0 : tr.jumps.length >= 1 && tr.jumps.length <= Math.max(3, Math.ceil(tr.len / 400)), `${t.name}: ${tr.jumps.length} jumps`);
   });
   assert.equal(trackFor(99), trackFor(0), 'an unknown id falls back to the first track');
 });
@@ -41,13 +41,13 @@ test('bots finish every track, in a race-sized time, without piling up falls', (
   TRACKS.forEach((t, id) => {
     const tr = trackFor(id), race = createRace(tr, T, 7, { humans: 1, seed: 7 }), inputs = new Map();
     let time = 0;
-    while (time < 240 && !race.karts.filter((k) => k.isBot).every((k) => k.finished)) { inputs.set(7, { steer: 0, brake: 0, tuck: 1, assist: true }); stepRace(race, tr, T, H, inputs); time += H; }
+    while (time < Math.max(240, tr.len / 9) && !race.karts.filter((k) => k.isBot).every((k) => k.finished)) { inputs.set(7, { steer: 0, brake: 0, tuck: 1, assist: true }); stepRace(race, tr, T, H, inputs); time += H; }
     const bots = race.karts.filter((k) => k.isBot);
     assert.ok(bots.every((k) => k.finished), `${t.name}: all bots finish`);
     const falls = bots.reduce((a, k) => a + k.falls, 0);
-    assert.ok(falls <= (id === 5 ? 24 : 12), `${t.name}: ${falls} falls`);
+    assert.ok(falls <= (id === 5 ? 24 : Math.max(12, Math.round(tr.fin / 300))), `${t.name}: ${falls} falls`);
     const first = Math.min(...bots.map((k) => k.finishTime));
-    assert.ok(first > 55 && first < (id === 5 ? 220 : 170), `${t.name}: winner in ${first.toFixed(0)} s`);
+    assert.ok(first > 55 && first < Math.max(id === 5 ? 220 : 170, tr.fin / 13 + 40), `${t.name}: winner in ${first.toFixed(0)} s`);
   });
 });
 
@@ -68,7 +68,7 @@ test('the host picks the track; others cannot; bad ids are ignored; the start me
     assert.equal(a.last('lobby').settings.track, 0);
     await b.send('settings', { track: 3 });
     assert.equal(a.last('lobby').settings.track, 0, 'only the host');
-    await a.send('settings', { track: 9 }); assert.equal(a.last('lobby').settings.track, 0, 'out of range');
+    await a.send('settings', { track: 99 }); assert.equal(a.last('lobby').settings.track, 0, 'out of range');
     await a.send('settings', { track: 'x' }); assert.equal(a.last('lobby').settings.track, 0);
     await a.send('settings', { track: 2 }); assert.equal(b.last('lobby').settings.track, 2);
     await b.send('ready', { on: true });

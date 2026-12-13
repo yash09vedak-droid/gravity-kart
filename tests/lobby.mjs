@@ -87,6 +87,7 @@ test('only the host sets up and starts, and start waits for ready', () => withSe
   assert.equal(b.lobby.settings.tune.slope, 2.2);
   assert.equal(b.lobby.settings.tune.grip, 1);
   await a.send('start');
+  for (let i = 0; i < 20 && !b.last('start'); i++) await new Promise((r) => setTimeout(r, 25)); // the first race builds its track (about 50 ms): wait for it instead of guessing
   assert.equal(b.last('start').karts.length, 8);
 }));
 

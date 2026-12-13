@@ -133,7 +133,8 @@ function addJumps(kap, grade, n, finI, parts = 3) {
 export function buildTrack(id = 0, { jumps = false, halfW = HALF_W, lanes = 0, length = 1 } = {}) {
   const def = defFor(id, length);
   const pts = def.ctrl.map(([x, z]) => new THREE.Vector3(x, 0, z));
-  const lenBase = new THREE.CatmullRomCurve3(pts.slice(), false, 'centripetal').getLength(); // the track as drawn on the map
+  const baseCurve = new THREE.CatmullRomCurve3(pts.slice(), false, 'centripetal'); if (!LEGACY.coarseSpacing) baseCurve.arcLengthDivisions = 24000; // exact, like the curve below
+  const lenBase = baseCurve.getLength(); // the track as drawn on the map
   if (jumps) { // race tracks: a long straight run-off after the old end, for the finish ramps and landing
     const a = pts[pts.length - 2], b = pts[pts.length - 1], dir = b.clone().sub(a).normalize();
     pts.push(b.clone().addScaledVector(dir, RUNOUT));
@@ -192,7 +193,7 @@ export function buildTrack(id = 0, { jumps = false, halfW = HALF_W, lanes = 0, l
   py[0] = 60;
   for (let i = 1; i < n; i++) py[i] = py[i - 1] - grade[i - 1] * DS;
   return { id, n, len: (n - 1) * DS, px, py, pz, tx, tz, kap, grade, bank, halfW, jumps: jumpAt, narrow: halfW < HALF_W, abreast: def.abreast || 2,
-    fin, ramps: jumps ? makeRamps(fin, halfW) : [], lanes, length, launch: !!def.launch, edge, edgeK };
+    fin, ramps: jumps ? makeRamps(fin, halfW) : [], lanes, length, launch: !!def.launch, edge, edgeK, bridge: def.bridge || null, scenery: def.scenery || null };
 }
 
 export function sample(tr, s, o) {

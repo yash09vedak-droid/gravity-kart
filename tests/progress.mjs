@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newProgress, cleanProgress, applyOp, raceCoins, lengthCoins, bumpTotals, MAX_RACE_COINS, MISSION_COINS_TOTAL } from '../shared/progress.js';
+import { newProgress, cleanProgress, applyOp, raceCoins, kmCoins, bumpTotals, MAX_RACE_COINS, MISSION_COINS_TOTAL } from '../shared/progress.js';
 import { MISSIONS, checkMissions, titleFor, tierOpen, missionProgress, raceConditionsMet, watchRun, tickRun, summarize } from '../shared/missions.js';
 
 const sum = (o = {}) => ({ finished: true, place: 4, rivals: 7, falls: 1, offs: 0, overtakes: 0, maxKmh: 60, maxAir: 0, scrapeT: 5, hardWalls: 0, tuckShare: 0.1, draftT: 0, wallRideT: 0, winGap: Infinity, wasLast: false, hunted: false, track: 0, length: 1, online: false, ...o });
 
 test('coin formula', () => {
-  assert.deepEqual([1, 3, 5, 10].map(lengthCoins), [10, 25, 39, 71]);
+  assert.deepEqual([1.2, 4, 7, 12].map(kmCoins), [10, 23, 34, 50], 'coins by distance'); assert.equal(kmCoins(undefined), 10); assert.equal(kmCoins(0.1), 6, 'a very short run still pays');
   assert.equal(raceCoins(sum({ place: 1, falls: 0 }), 2).total, 10 + 20 + 5 + 10);
   assert.equal(raceCoins(sum({ place: 1, rivals: 2 })).total, 10 + 0, 'no place bonus under 3 rivals (but has falls)');
   assert.equal(raceCoins(sum({ finished: false })).total, 0);
@@ -40,7 +40,7 @@ test('locked tier does not pay', () => {
   assert.ok(!got.some((id) => MISSIONS.find((m) => m.id === id).tier === 4));
 });
 test('totals missions', () => {
-  const t = { tracksDone: [0, 1, 2, 3, 4, 5, 6], tracksWon: [], km: 0 };
+  const t = { tracksDone: [0, 1, 2, 3, 4, 5, 6], tracksWon: [], km: 0 /* seven different tracks */ };
   const done = {}; for (const m of MISSIONS.filter((m) => m.tier === 1)) done[m.id] = 1; for (const id of ['first-win', 'clean', 'overtaker', 'ton-up']) done[id] = 1;
   assert.ok(checkMissions(sum(), done, t).includes('tourist'));
   assert.deepEqual(missionProgress(MISSIONS.find((m) => m.id === 'marathon'), { km: 12.34 }), [12.3, 100]);

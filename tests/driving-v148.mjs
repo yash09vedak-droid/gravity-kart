@@ -8,10 +8,10 @@ const H = 1 / 120;
 const setup = (id, L = 1) => { const tr = trackFor(id, { length: L }), race = createRace(tr, T, 0, { humans: 1, seed: 2, shuffle: false }); race.time = 1; race.started = true; return { tr, race, k: race.karts[0], run(n) { for (let i = 0; i < n; i++) stepRace(race, tr, T, H, new Map()); } }; };
 
 test('eased hairpins: the long Hillside routes keep clear of themselves and stay about the planned length', () => {
-  for (const [L, lo, hi] of [[3, 3400, 4400], [5, 5800, 7500]]) {
-    const tr = trackFor(0, { length: L });
-    assert.ok(tr.fin > lo && tr.fin < hi, `${L}x is ${tr.fin | 0} m`);
-    assert.ok(minSeparation(defFor(0, L).ctrl) >= 26);
+  for (const [id, lo, hi] of [[7, 3950, 4050], [8, 6950, 7050]]) { // Switchback Ridge and Grand Descent (v1.50: their own maps, no more 3x / 5x)
+    const tr = trackFor(id);
+    assert.ok(tr.fin > lo && tr.fin < hi, `map ${id} is ${tr.fin | 0} m`);
+    assert.ok(minSeparation(defFor(id).ctrl) >= 26);
   }
   assert.equal(easeLen(180, 18), 18, 'a spiral is never longer than the radius'); assert.ok(easeLen(180, 40) <= 28);
 });

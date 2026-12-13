@@ -2,7 +2,7 @@
 // A mission is checked against a "race summary" (what happened in one race) and the player's running totals.
 //   race: { ...conditions }   every condition must hold in ONE race (a number means "at least", [a, b] means "between a and b")
 //   total: { key: n }         a running total reached n (shown as progress)
-// Special race conditions: win (1st place against at least 3 rivals), minRivals, minLength, track (list of track ids), soloOnly,
+// Special race conditions: win (1st place against at least 3 rivals), minRivals, minLength, minKm, track (list of track ids), soloOnly,
 // wasLast (was last at some point after 20% of the race), hunted (a rival bot was hunting you).
 
 export const TIERS = [
@@ -22,19 +22,19 @@ export const MISSIONS = [
   { id: 'clean', tier: 2, name: 'Clean Sheet', text: 'Finish with no falls and under 2 s of wall scrape', reward: 80, race: { falls: [0, 0], scrapeT: [0, 2] } },
   { id: 'overtaker', tier: 2, name: 'Overtaker', text: 'Make 5 overtakes in one race', reward: 90, race: { overtakes: 5 } },
   { id: 'ton-up', tier: 2, name: 'Ton Up', text: 'Reach 100 km/h', reward: 75, race: { maxKmh: 100 } },
-  { id: 'tourist', tier: 2, name: 'Tourist', text: 'Finish a race on every track', reward: 120, total: { tracksDone: 7 } },
+  { id: 'tourist', tier: 2, name: 'Tourist', text: 'Finish a race on 7 different tracks', reward: 120, total: { tracksDone: 7 } },
 
   { id: 'razor', tier: 3, name: "Razor's Edge", text: 'Win on Razor with no falls', reward: 200, race: { win: true, track: [2], falls: [0, 0] } },
   { id: 'wall-rider', tier: 3, name: 'Wall Rider', text: 'Ride a bobsleigh wall for 5 s without flying off (Launch Pad or Skyfall)', reward: 150, race: { track: [5, 6], wallRideT: 5, offs: [0, 0] } },
   { id: 'photo', tier: 3, name: 'Photo Finish', text: 'Win by less than 0.2 s', reward: 200, race: { win: true, winGap: [0, 0.2] } },
   { id: 'last-first', tier: 3, name: 'Last to First', text: 'Be last after the first fifth of the race, then win', reward: 250, race: { win: true, wasLast: true } },
-  { id: 'long-haul', tier: 3, name: 'Long Hauler', text: 'Finish a 5x or 10x race', reward: 200, race: { minLength: 5 } },
+  { id: 'long-haul', tier: 3, name: 'Long Hauler', text: 'Finish a race of 4 km or more', reward: 200, race: { minKm: 4 } },
 
-  { id: 'full-field', tier: 4, name: 'Full Field', text: 'Win against 7 rivals on Hillside 3x or 5x', reward: 400, race: { win: true, minRivals: 7, track: [0], minLength: 3 } },
+  { id: 'full-field', tier: 4, name: 'Full Field', text: 'Win against 7 rivals on Switchback Ridge or Grand Descent', reward: 400, race: { win: true, minRivals: 7, track: [7, 8] } },
   { id: 'skyfall', tier: 4, name: 'Untouchable', text: 'Win on Skyfall with no falls and no hard wall hits', reward: 400, race: { win: true, track: [6], falls: [0, 0], hardWalls: [0, 0] } },
   { id: 'grudge', tier: 4, name: 'Grudge Match', text: 'Solo: win while a rival bot is hunting you', reward: 300, race: { win: true, hunted: true, soloOnly: true } },
   { id: 'marathon', tier: 4, name: 'Marathon', text: 'Race 100 km in total', reward: 500, total: { km: 100 } },
-  { id: 'all-rounder', tier: 4, name: 'All-Rounder', text: 'Win on every track', reward: 500, total: { tracksWon: 7 } },
+  { id: 'all-rounder', tier: 4, name: 'All-Rounder', text: 'Win on 7 different tracks', reward: 500, total: { tracksWon: 7 } },
 ];
 export const MISSION_BY_ID = Object.fromEntries(MISSIONS.map((m) => [m.id, m]));
 export const TRACK_TOTAL = 7;
@@ -62,6 +62,7 @@ export function raceConditionsMet(c, s) {
       case 'win': if (spec && !win) return false; break;
       case 'minRivals': if (s.rivals < spec) return false; break;
       case 'minLength': if ((s.length || 1) < spec) return false; break;
+      case 'minKm': if ((s.km || 0) < spec) return false; break; // v1.50: the maps are fixed lengths now, so long races are asked for in kilometres
       case 'track': if (!spec.includes(s.track)) return false; break;
       case 'soloOnly': if (spec && s.online) return false; break;
       case 'wasLast': if (spec && !s.wasLast) return false; break;

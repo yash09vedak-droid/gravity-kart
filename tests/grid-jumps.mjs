@@ -50,7 +50,7 @@ test('every track with jumps has 1-3 on straights; a kart at race speed flies ov
   for (let id = 0; id < TRACKS.length; id++) {
     if (TRACKS[id].launch || TRACKS[id].jumps === 0) continue; // launch maps have a curved ramp at every corner instead; Razor is too slow for jumps
     const tr = trackFor(id);
-    assert.ok(tr.jumps.length >= 1 && tr.jumps.length <= 3, `${TRACKS[id].name}: ${tr.jumps.length} jumps`);
+    assert.ok(tr.jumps.length >= 1 && tr.jumps.length <= Math.max(3, Math.ceil(tr.len / 400)), `${TRACKS[id].name}: ${tr.jumps.length} jumps`);
     for (const j of tr.jumps) {
       for (let i = j - 12; i <= j + 40; i++) assert.ok(Math.abs(tr.kap[i]) <= 0.012, `${TRACKS[id].name}: jump at ${j} is on a bend`);
       const k = makeKart(0, j - 30, 0, false, 1), O = {}; k.v = 22; k.tuck = 1; k.assist = true; let maxH = 0; // assist keeps it on the road through a gentle bend
@@ -74,7 +74,7 @@ test('narrow road: walls are closer, bots still finish every track', () => {
     const tr = trackFor(id, true); assert.equal(tr.halfW, NARROW_W); assert.notEqual(tr, trackFor(id));
     const race = createRace(tr, T, 7, { humans: 1, seed: 7, shuffle: true }), inputs = new Map();
     let t = 0, maxD = 0;
-    while (t < 260 && !race.karts.filter((k) => k.isBot).every((k) => k.finished)) { inputs.set(7, { steer: 0, brake: 0, tuck: 1, assist: true }); stepRace(race, tr, T, H, inputs); t += H; for (const k of race.karts) if (k.s < tr.fin && !k.over && !(k.fallen > 0)) maxD = Math.max(maxD, Math.abs(k.d)); } // past the line they may fly off the ramps; a kart flying over the wall is not on the road any more
+    while (t < Math.max(260, tr.len / 9) && !race.karts.filter((k) => k.isBot).every((k) => k.finished)) { inputs.set(7, { steer: 0, brake: 0, tuck: 1, assist: true }); stepRace(race, tr, T, H, inputs); t += H; for (const k of race.karts) if (k.s < tr.fin && !k.over && !(k.fallen > 0)) maxD = Math.max(maxD, Math.abs(k.d)); } // past the line they may fly off the ramps; a kart flying over the wall is not on the road any more
     assert.ok(race.karts.filter((k) => k.isBot).every((k) => k.finished), `${TRACKS[id].name}: bots finished`);
     assert.ok(maxD <= NARROW_W - 0.55 + 0.01, // a bump can nudge a kart a hair past the wall line (under 1 mm seen): fine
       `${TRACKS[id].name}: kart at ${maxD.toFixed(2)} m from the centre`);

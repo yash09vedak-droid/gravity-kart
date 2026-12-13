@@ -40,3 +40,13 @@ test('wall contact is spread over several ticks: no sudden jump in speed or head
     assert.ok(k.v > v0 * 0.55, `psi ${psi}: kept most of its speed`); assert.ok(k.psi < 0.1, 'left the wall pointing along the road');
   }
 });
+
+test('v1.49.4: a held-key drift away from the walls never takes more than DRIFT_DECEL_MAX off the speed', async () => {
+  const { DRIFT_DECEL_MAX } = await import('../shared/core.js');
+  const { tr, race } = setup(4, 1); const k = race.karts[race.karts.length - 1];
+  Object.assign(k, { s: 600, d: 0, psi: 0, v: 22, h: 0, steer: 1.8 });
+  const inp = new Map([[k.id, { steer: 1, brake: 0, tuck: 1 }]]);
+  let worst = 0, pv = k.v, slid = 0, quiet = 0;
+  for (let i = 0; i < 240; i++) { stepRace(race, tr, T, H, inp); quiet = k.wallHit > 0.01 ? 0 : quiet + 1; if (k.sliding > 0.3 && quiet > 2) { slid++; worst = Math.max(worst, (pv - k.v) * 120); } pv = k.v; }
+  assert.ok(slid > 5, 'the kart drifted'); assert.ok(worst <= DRIFT_DECEL_MAX + 4, `worst loss ${worst.toFixed(1)} m/s^2`);
+});

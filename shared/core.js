@@ -59,7 +59,8 @@ export function trackFor(id = 0, opt = false) {
 }
 // Where the finish line is (race tracks carry a longer run-off after it)
 export const finishS = (tr) => tr.fin ?? tr.len - FINISH_PAD;
-export const LEGACY = { headingLimit: false, heldKeyDrift: true, soft148: true }; // tests only: v1.2's +-1.2 rad heading limit and its drift on any full steering (v1.47 needs the brake too), so the parity test can still prove everything else is unchanged; soft148 false = before v1.48 (the wall bounce in one step, the barrier always 0.55 m)
+export const DRIFT_DECEL_MAX = 4.5; // m/s^2: the most a drift can take off the speed (v1.49.4; it used to bleed 9+ m/s^2 and felt like a sudden stop)
+export const LEGACY = { headingLimit: false, heldKeyDrift: true, soft148: true, driftCap: true }; // tests only: v1.2's +-1.2 rad heading limit and its drift on any full steering (v1.47 needs the brake too), so the parity test can still prove everything else is unchanged; soft148 false = before v1.48 (the wall bounce in one step, the barrier always 0.55 m)
 export const wrapAngle = (a) => a - Math.PI * 2 * Math.floor((a + Math.PI) / (Math.PI * 2)); // to -pi..pi
 
 // Finish ramps: four kickers just after the line, angled outwards on the sides. Where you cross the line picks your ramp.
@@ -295,7 +296,8 @@ export function stepKart(k, tr, tune, dt, o) {
   if (!air && av > 0.5 && Math.abs(yaw) * av > lim) {
     const yl = lim / av; const over = Math.abs(yaw) - yl; const ex = over / Math.abs(yaw);
     yaw = Math.sign(yaw) * (yl + over * 0.5);
-    k.v -= (0.25 * ex + 1.5 * ex * ex) * k.v * dt;
+    const scrub = (0.25 * ex + 1.5 * ex * ex) * Math.abs(k.v) * dt;
+    k.v -= Math.sign(k.v) * (LEGACY.driftCap ? Math.min(scrub, DRIFT_DECEL_MAX * dt) : scrub);
     k.sliding = Math.min(1, ex * 4);
   }
   // Rider balance: lateral load above the tipping limit builds up (inertia) until the kart rolls over
@@ -411,6 +413,7 @@ function offTrack(k) { k.over = false; k.fallen = OFF_TIME; k.fallSide = Math.si
 // v1.48: the bounce is spread over about a tenth of a second (it used to happen in one step: speed and heading changed at once, which
 // showed as a jerk and could cost 60% of the speed). Same total glance as before, only softer: the kart is turned along the wall and
 // leaves it at about 3 degrees; the speed it loses is the same share, taken in a few ticks instead of one.
+const WALL_LOSS = 0.5, WALL_LOSS_MAX = 0.35; // share of speed lost per unit of sin(angle into the wall), and its cap (v1.49.4)
 const WALL_EASE = 25; // 1/s: how fast the heading and speed follow (about 40 ms to settle two thirds of the way)
 function wallHit(k, c, wl, dt = 1 / 120) {
   const side = Math.sign(k.d - c); k.d = c + side * wl;
@@ -418,7 +421,8 @@ function wallHit(k, c, wl, dt = 1 / 120) {
   if ((k.v >= 0 ? sp : -sp) * side > 0) { // moving into the wall (forwards or backwards)
     const imp = Math.abs(sp), f = LEGACY.soft148 ? 1 - Math.exp(-dt * WALL_EASE) : 1;
     k.wallHit = Math.max(k.wallHit, imp * Math.abs(k.v));
-    k.v *= f === 1 ? 1 - Math.min(0.6, imp * 0.9) - 0.01 : 1 - (Math.min(0.6, imp * 0.9) + 0.01) * f;
+    const loss = LEGACY.driftCap ? Math.min(WALL_LOSS_MAX, imp * WALL_LOSS) : Math.min(0.6, imp * 0.9); // v1.49.4: a glance costs about half what it did
+    k.v *= f === 1 ? 1 - loss - 0.01 : 1 - (loss + 0.01) * f;
     let to = Math.abs(k.psi) <= Math.PI / 2 ? -k.psi * 0.35 : -Math.sign(k.psi) * (Math.PI - (Math.PI - Math.abs(k.psi)) * 0.35); // glance off: turned along the wall, the way it was going
     if (LEGACY.soft148 && Math.abs(k.psi) <= Math.PI / 2 && Math.abs(to) < 0.05) to = -Math.sign(k.psi) * 0.05; // always ends up leaving the wall
     k.psi = f === 1 ? to : k.psi + (to - k.psi) * f; // (f is 1 only in the old mode: exactly the old result)

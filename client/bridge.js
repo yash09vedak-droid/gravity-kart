@@ -49,7 +49,9 @@ function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h
 addEventListener('resize', resize);
 
 // world mapping: sim s (along the bridge) -> -z, x -> x, y -> y
-const W = (s, x, y) => new THREE.Vector3(x, y, -s);
+let S_OFF = 0; // v1.55.1 lap: course 2 is built after the bridge in the same world; while it is played, its s starts here
+const W = (s, x, y) => new THREE.Vector3(x, y, -(s + S_OFF));
+const LAP_GAP = 4, LAP_OFF = 60 + LAP_GAP; // the corner between the bridge's finish (60 m) and the start of Wrecking Run
 
 // ---------- textures ----------
 function canvasTex(w, h, draw, repeat) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); } t.anisotropy = 4; return t; }
@@ -126,6 +128,10 @@ function animPerson(p, dt, st) {
   p.group.scale.setScalar(BUDDY_SCALE * P.scale);
 }
 
+// v1.55.1 lap: one world holding the bridge, the corner and Wrecking Run (pool as wide as the bridge's, so the slingshots stay on dry land)
+function buildWorldFor() { S_OFF = 0; buildWorld(B.lap ? { ...B.cfg, L: LAP_OFF + 40 } : B.cfg); }
+let lapPrev = null; // Wrecking Run as it waits for the runner (drawn from the bridge; only its gantries and balls)
+function lapPreview() { if (!lapPrev || lapPrev.players.length !== players.length) lapPrev = createWrecking({ players: players.map((p) => ({ isBot: p.isBot })), seed: 1 }); return lapPrev; }
 // ---------- the world ----------
 let world = null;
 function buildWorld(cfg) {
@@ -267,6 +273,7 @@ const keys = new Set(), touch = { j: false, t: false }, stick = { on: false, id:
 let myAim = { yaw: 0, pitch: 1, set: false }, aimTouchId = null, aimLast = null;
 const isWreck = () => B?.kind === 'wreck';
 const wcam = { yaw: 0, pitch: 0.35 }; // Wrecking Run attacker: the follow camera, turned with the mouse (sim heading; 0 = toward the finish)
+const rcam = { yaw: 0, pitch: 0 }; // v1.55.1 Wrecking Run runner: look around with the mouse (running stays along the path)
 const myHold = () => isWreck() && B.attackers.some((a) => a.id === me && (a.state === 'hold' || a.state === 'grab'));
 // Wrecking Run (course 2): its gantries, balls and attackers are drawn by client/wrecking-view.js; the runner, HUD and loop stay here
 const wv = createWreckView({ scene, makePerson, animPerson, nameTag, kick, low, players: () => players, me: () => me });
@@ -292,7 +299,7 @@ function startOnline(o) {
   B = o.B; enterPlay();
 }
 function enterPlay() {
-  buildWorld(B.cfg); applyQuality(); buildRound();
+  buildWorldFor(); applyQuality(); buildRound();
   state = 'play'; acc = 0; last = performance.now(); camInit = false;
   $('menu').style.display = 'none'; if (camera.view?.enabled) camera.clearViewOffset(); $('res').style.display = 'none'; $('hHint').style.display = ''; $('hud').style.display = 'block'; $('quit').style.display = 'block';
   if (menuBuddy) { scene.remove(menuBuddy.group); menuBuddy = null; }
@@ -308,7 +315,10 @@ function buildRound() {
   for (const m of ballMeshes.values()) scene.remove(m); ballMeshes.clear(); pullHeld = false; audio.stretch(false);
   if (!dots.length) dots = Array.from({ length: 9 }, () => { const d = new THREE.Mesh(G.dot, M.dot); scene.add(d); return d; });
   const myC = B.cannons.find((c) => c.id === me); myAim = { yaw: myC ? myC.yaw : 0, pitch: myC ? myC.pitch : 1, set: !!myC }; if (!myC && document.pointerLockElement) document.exitPointerLock();
-  if (isWreck()) { wv.build(B); myAim = { yaw: 0, pitch: 1, set: r.id !== me }; wcam.yaw = 0; wcam.pitch = 0.35; } else wv.clear();
+  S_OFF = B.lap && B.stage > 0 ? LAP_OFF : 0; rcam.yaw = rcam.pitch = 0;
+  if (isWreck()) { wv.build(B, S_OFF); myAim = { yaw: 0, pitch: 1, set: r.id !== me }; wcam.yaw = 0; wcam.pitch = 0.35; }
+  else if (B.lap) { wv.build(lapPreview(), LAP_OFF, false); wv.draw(lapPreview(), 0, 0); } // the next course, seen ahead from the bridge
+  else wv.clear();
   camInit = false; $('touch').style.display = isTouch ? 'block' : 'none'; $('touch').classList.toggle('shoot', r.id !== me && !isWreck()); $('tT').style.display = isWreck() && r.id === me ? 'block' : 'none';
 }
 const iRun = () => B && B.runner.id === me;
@@ -328,8 +338,10 @@ addEventListener('keydown', (e) => { if (state !== 'play') return; keys.add(e.co
 addEventListener('keyup', (e) => keys.delete(e.code));
 // shooter aim: mouse movement (the pointer is captured on the first click), WASD / arrows, or a finger dragging on the screen
 const AIM_X = 0.0022, AIM_Y = 0.0018;
-function nudgeAim(dyaw, dpitch) { if (!B || iRun() || !myAim.set) return; const S = B.cfg;
-  if (isWreck() && !myHold()) { wcam.yaw += dyaw * 1.6; wcam.pitch = Math.max(0.05, Math.min(1.1, wcam.pitch - dpitch * 1.6)); return; } // running: the mouse turns the camera
+function nudgeAim(dyaw, dpitch) {
+  if (B && iRun() && isWreck()) { rcam.yaw = Math.max(-2.6, Math.min(2.6, rcam.yaw + dyaw * 1.6)); rcam.pitch = Math.max(-0.3, Math.min(0.8, rcam.pitch - dpitch * 1.6)); return; } // runner: look around
+  if (!B || iRun() || !myAim.set) return; const S = B.cfg;
+  if (isWreck()) { wcam.yaw += dyaw * 1.6; wcam.pitch = Math.max(0.05, Math.min(1.1, wcam.pitch - dpitch * 1.6)); return; } // the mouse turns the camera (A/D curve a held ball)
   myAim.yaw += dyaw; if (isWreck()) myAim.yaw = Math.max(-1, Math.min(1, myAim.yaw)); myAim.pitch = Math.max(S.PITCH_MIN, Math.min(S.PITCH_MAX, myAim.pitch + dpitch)); }
 canvas.addEventListener('pointermove', (e) => {
   if (state !== 'play') return;
@@ -337,8 +349,8 @@ canvas.addEventListener('pointermove', (e) => {
   else if (e.pointerId === aimTouchId && aimLast) { nudgeAim((e.clientX - aimLast[0]) * 0.006, -(e.clientY - aimLast[1]) * 0.005); aimLast = [e.clientX, e.clientY]; }
 });
 canvas.addEventListener('pointerdown', (e) => { // mouse: hold to draw the band; touch: drag to aim
-  audio.unlock(); if (state !== 'play' || iRun()) return;
-  if (e.pointerType === 'mouse') { if (e.button !== 0) return; if (!document.pointerLockElement) canvas.requestPointerLock?.(); pullHeld = true; }
+  audio.unlock(); if (state !== 'play' || (iRun() && !isWreck())) return;
+  if (e.pointerType === 'mouse') { if (e.button !== 0) return; if (!document.pointerLockElement) canvas.requestPointerLock?.(); if (!iRun()) pullHeld = true; }
   else { aimTouchId = e.pointerId; aimLast = [e.clientX, e.clientY]; }
 });
 const letGo = (e) => { if (e.pointerType === 'mouse') { if (e.button === 0) pullHeld = false; } else if (e.pointerId === aimTouchId) { aimTouchId = null; aimLast = null; } };
@@ -397,9 +409,10 @@ function onEvents(ev) {
       case 'splash': { splash(W(e.s, e.x, 0.1), '#ffffff', 46, 7, 4); audio.sfx('splash'); break; }
       case 'hit': splash(W(e.s, e.x, e.y), BALLOON_PAL[e.col ?? 0], 24, 4.5); audio.sfx('pop', 1); kick(view.runner.rig, 'hit', Math.sign(B.runner.kx) || 1); if (view.cannons.get(e.by)) kick(view.cannons.get(e.by).who.rig, 'cheer'); audio.sfx('hit'); shake = iRun() ? 0.5 : 0.15; if (e.by === me) message('HIT! +1', 0.7); else if (iRun()) message(`<small>${esc(players[e.by].name)} got you!</small>`, 0.8); break;
       case 'whack': { splash(W(e.s, e.x, e.y), '#ffffff', 30, 5); audio.sfx('hit'); audio.sfx('boing'); shake = iRun() ? 0.7 : 0.2; wv.kickAttacker(e.by, 'cheer'); kick(view.runner.rig, 'hit', Math.sign(B.runner.kx) || 1); break; }
-      case 'grab': audio.sfx('hop', e.id === me ? 1 : 0.5); break;
+      case 'grab': audio.sfx('hop', e.id === me ? 1 : 0.5); if (e.id === me) { const a = B.attackers.find((q) => q.id === me); wcam.yaw = a.side > 0 ? -Math.PI / 2 : Math.PI / 2; wcam.pitch = 0.45; } break; // face the path
       case 'afall': audio.sfx('ooh', 0.6); if (e.id === me) message('SPLASH!<small>back to your last platform</small>', 1.4); else message(`<small>${esc(players[e.id].name)} fell in the pool!</small>`, 1); break;
       case 'asplash': splash(W(e.s, e.x, 0.1), '#ffffff', 30, 6, 3); audio.sfx('splash'); break;
+      case 'aback': wv.kickAttacker(e.id, 'respawn'); break; // v1.55.1: stand up straight again after the swim
       case 'ajump': if (e.id === me) audio.sfx('jump'); break;
       case 'release': audio.sfx('whoosh', e.id === me ? 1 : 0.7); wv.kickAttacker(e.id, 'fire'); break;
       case 'taunt': kick(view.runner.rig, 'cheer'); audio.sfx('jump', 0.7); break;
@@ -412,9 +425,9 @@ function onEvents(ev) {
       case 'checkpoint': if (iRun()) message('<small>✔ checkpoint</small>', 0.8); break;
       case 'finish': audio.sfx('horn'); audio.sfx('cheer'); break;
       case 'roundEnd': { if (!e.finished) audio.sfx('horn'); const p = players[e.runner]; message(`${e.finished ? 'MADE IT!' : 'TIME!'}<small>${esc(e.runner === me ? 'You' : p.name)} +${e.pts} points${e.splits ? ` · lap ${e.total.toFixed(1)} s (${e.splits.map((x) => x.toFixed(1)).join(' + ')})` : ''}</small>`, B.cfg.END - 0.2); break; }
-      case 'round': if (B.lap) { buildWorld(B.cfg); applyQuality(); } buildRound(); buildStrip(); roundIntro(); break;
+      case 'round': if (B.lap) { buildWorldFor(); applyQuality(); } buildRound(); buildStrip(); roundIntro(); break;
       case 'stage': { // v1.55 lap: the corner platform, then the next course
-        buildWorld(B.cfg); applyQuality(); buildRound(); buildStrip(); roundIntro();
+        buildRound(); buildStrip(); roundIntro(); // same world: Wrecking Run is already there, after the corner
         const sp = (x) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`;
         message(`COURSE ${e.stage + 1}: ${e.name.toUpperCase()}<small>corner split ${sp(e.split)} · lap ${sp(e.total)}</small>`, 2.2); audio.sfx('whistle'); break;
       }
@@ -507,8 +520,9 @@ function draw(dt) {
     if (falling) { // watch yourself fall into the pool, from the side
       const at = W(r.s, r.x, r.y), side = Math.sign(r.x) || 1; want = W(r.s - 3.5, r.x + side * 5.5, Math.max(r.y + 3.5, 3.5)); look = at.clone().add(new THREE.Vector3(0, 0.4, 0)); // out to the side, so the bridge never hides you
     } else {
-      const base = W(r.s, r.x * 0.5, cfg.DECK);
-      want = base.clone().add(new THREE.Vector3(0, 3.1, 5.4)); look = base.clone().add(new THREE.Vector3(0, 0.6, -7));
+      const base = W(r.s, r.x * 0.5, cfg.DECK), a = rcam.yaw, p = rcam.pitch; // rcam: Wrecking Run runner looking around (0 = straight down the path)
+      want = base.clone().add(new THREE.Vector3(5.4 * Math.sin(a), 3.1 + 4 * p, 5.4 * Math.cos(a))); look = base.clone().add(new THREE.Vector3(-7 * Math.sin(a), 0.6 - 3 * p, -7 * Math.cos(a)));
+      if (isWreck() && keys.has('KeyW') && !document.pointerLockElement) rcam.yaw *= Math.exp(-dt * 0.8); // running without the mouse: the view drifts back behind you
     }
   } else if (isWreck()) {
     const c = wv.camera(B, myAim.yaw, wcam); if (c) ({ want, look } = c); else { want = W(r.s - 6, 8, cfg.DECK + 5); look = W(r.s + 4, 0, cfg.DECK); }
@@ -638,7 +652,8 @@ function frame(now) {
   if (state === 'menu') { menuCamera(now / 1000, dt); renderer.render(scene, camera); return; }
   if (state === 'play' && B) {
     acc += dt;
-    if (!iRun() && myAim.set && (!isWreck() || myHold())) { const k = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0); nudgeAim((k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft')) * 1.2 * dt, (k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown')) * 0.8 * dt); }
+    if (myHold()) { const k = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0); myAim.yaw = Math.max(-1, Math.min(1, myAim.yaw + ((k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft')) * 1.2 + (stick.on ? stick.x * 1.5 : 0)) * dt)); } // the curve: A/D (phone: stick)
+    else if (!iRun() && myAim.set && !isWreck()) { const k = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0); nudgeAim((k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft')) * 1.2 * dt, (k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown')) * 0.8 * dt); }
     if (online) { // the server runs the match: show its state a little behind, and tell it what I am doing
       online.step(dt, onEvents); if (state !== 'play') return;
       const myC = B.cannons.find((c) => c.id === me); if (myC && myAim.set) { myC.yaw = myAim.yaw; myC.pitch = myAim.pitch; } // my own aim is shown at once, not after the round trip

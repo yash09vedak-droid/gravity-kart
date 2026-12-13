@@ -50,3 +50,12 @@ test('v1.49.4: a held-key drift away from the walls never takes more than DRIFT_
   for (let i = 0; i < 240; i++) { stepRace(race, tr, T, H, inp); quiet = k.wallHit > 0.01 ? 0 : quiet + 1; if (k.sliding > 0.3 && quiet > 2) { slid++; worst = Math.max(worst, (pv - k.v) * 120); } pv = k.v; }
   assert.ok(slid > 5, 'the kart drifted'); assert.ok(worst <= DRIFT_DECEL_MAX + 4, `worst loss ${worst.toFixed(1)} m/s^2`);
 });
+
+test('v1.49.5: every route is evenly spaced, so the kart moves through the world as fast as its speedometer says', () => {
+  for (const [id, L] of [[0, 1], [0, 3], [1, 1], [2, 1], [3, 1], [4, 1], [5, 1], [6, 1]]) {
+    const tr = trackFor(id, { length: L }); const steps = [];
+    for (let i = 0; i < tr.n - 1; i++) steps.push(Math.hypot(tr.px[i + 1] - tr.px[i], tr.pz[i + 1] - tr.pz[i]));
+    steps.sort((a, b) => a - b);
+    assert.ok(steps[0] > 0.8 && steps.at(-1) < 1.2, `${TRACKS[id].name} ${L}x: steps ${steps[0].toFixed(2)}..${steps.at(-1).toFixed(2)} m`);
+  }
+});

@@ -60,7 +60,7 @@ export function trackFor(id = 0, opt = false) {
 // Where the finish line is (race tracks carry a longer run-off after it)
 export const finishS = (tr) => tr.fin ?? tr.len - FINISH_PAD;
 export const DRIFT_DECEL_MAX = 4.5; // m/s^2: the most a drift can take off the speed (v1.49.4; it used to bleed 9+ m/s^2 and felt like a sudden stop)
-export const LEGACY = { headingLimit: false, heldKeyDrift: true, soft148: true, driftCap: true }; // tests only: v1.2's +-1.2 rad heading limit and its drift on any full steering (v1.47 needs the brake too), so the parity test can still prove everything else is unchanged; soft148 false = before v1.48 (the wall bounce in one step, the barrier always 0.55 m)
+export const LEGACY = { headingLimit: false, heldKeyDrift: true, soft148: true, driftCap: true, coarseSpacing: false }; // tests only: v1.2's +-1.2 rad heading limit and its drift on any full steering (v1.47 needs the brake too), so the parity test can still prove everything else is unchanged; soft148 false = before v1.48 (the wall bounce in one step, the barrier always 0.55 m)
 export const wrapAngle = (a) => a - Math.PI * 2 * Math.floor((a + Math.PI) / (Math.PI * 2)); // to -pi..pi
 
 // Finish ramps: four kickers just after the line, angled outwards on the sides. Where you cross the line picks your ramp.
@@ -139,6 +139,7 @@ export function buildTrack(id = 0, { jumps = false, halfW = HALF_W, lanes = 0, l
     pts.push(b.clone().addScaledVector(dir, RUNOUT));
   }
   const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+  if (!LEGACY.coarseSpacing) curve.arcLengthDivisions = 24000; // v1.49.5: three.js's default table has 200 entries, so on a long or twisty route the 'evenly spaced' points were 0.15-5.8 m apart and the kart's real speed through the world swung -30%..+25% against its speedometer
   const len0 = curve.getLength();
   const N = Math.floor(len0 / DS);
   const sp = curve.getSpacedPoints(N);

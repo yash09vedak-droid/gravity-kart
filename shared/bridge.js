@@ -104,7 +104,7 @@ function ballGap(S, r, b) {
 
 // ---------- runner ----------
 function runnerCanBeHit(r) { return r.fall <= 0 && !r.done && r.grace <= 0; }
-function moveRunner(B, r, inp, dt, ev) {
+export function moveRunner(B, r, inp, dt, ev) {
   const S = B.cfg;
   if (r.done) return;
   if (r.fall > 0) { // tumbling into the pool (splash, sink, bob up), then back at the checkpoint

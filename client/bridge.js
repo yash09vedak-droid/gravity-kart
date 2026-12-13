@@ -10,12 +10,14 @@ import { ROSTER } from '../shared/rivals.js';
 import { COLORS } from '../shared/protocol.js';
 import { createBridgeAudio } from './bridge-audio.js';
 import { initBridgeLobby } from './bridge-lobby.js';
+import { createWrecking, stepWrecking } from '../shared/wrecking.js';
+import { createWreckView } from './wrecking-view.js';
 
 const H = 1 / 120, $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
 
 // ---------- settings (shared gk-settings, so rider, graphics and volumes match the other games) ----------
-const DEF = { wbHat: 3, quality: isTouch ? 'low' : 'high', music: 60, sfx: 100, wbBots: 4, wbDiff: 'normal', wbLen: 'short' };
+const DEF = { wbHat: 3, quality: isTouch ? 'low' : 'high', music: 60, sfx: 100, wbBots: 4, wbDiff: 'normal', wbLen: 'short', wbCourse: 'bridge' };
 const readS = () => { try { return { ...DEF, ...(JSON.parse(localStorage.getItem('gk-settings') || 'null') || {}) }; } catch (e) { return { ...DEF }; } };
 let S = readS();
 const save = (patch) => { S = { ...readS(), ...patch }; try { localStorage.setItem('gk-settings', JSON.stringify(S)); } catch (e) {} };
@@ -257,8 +259,11 @@ function stepSplashes(dt) {
 let online = null, B = null, me = 0, view = null, players = [], acc = 0, last = 0, state = 'menu', msgT = 0, lastHud = 0;
 const ballMeshes = new Map();
 let dots = [], pullHeld = false, camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), camInit = false, shake = 0;
-const keys = new Set(), touch = { j: false }, stick = { on: false, id: null, x: 0, y: 0, cx: 0, cy: 0 };
+const keys = new Set(), touch = { j: false, t: false }, stick = { on: false, id: null, x: 0, y: 0, cx: 0, cy: 0 };
 let myAim = { yaw: 0, pitch: 1, set: false }, aimTouchId = null, aimLast = null;
+const isWreck = () => B?.kind === 'wreck';
+// Wrecking Run (course 2): its gantries, balls and attackers are drawn by client/wrecking-view.js; the runner, HUD and loop stay here
+const wv = createWreckView({ scene, makePerson, animPerson, nameTag, kick, low, players: () => players, me: () => me });
 
 function setupPlayers() {
   const nb = Math.max(1, Math.min(5, +S.wbBots || 4)), mine = (+S.wbHat || 0) % 8; // char = which hat
@@ -269,7 +274,8 @@ function setupPlayers() {
 
 function startMatch() {
   S = readS(); setupPlayers(); me = 0; online = null;
-  B = createBridge({ players, seed: (Math.random() * 1e9) | 0, options: { length: S.wbLen, difficulty: S.wbDiff } });
+  const seed = (Math.random() * 1e9) | 0;
+  B = S.wbCourse === 'wreck' ? createWrecking({ players, seed, options: { difficulty: S.wbDiff } }) : createBridge({ players, seed, options: { length: S.wbLen, difficulty: S.wbDiff } });
   enterPlay();
 }
 // an online match: the server runs it, B is the mirror of its state (client/bridge-net.js)
@@ -295,7 +301,8 @@ function buildRound() {
   for (const m of ballMeshes.values()) scene.remove(m); ballMeshes.clear(); pullHeld = false; audio.stretch(false);
   if (!dots.length) dots = Array.from({ length: 9 }, () => { const d = new THREE.Mesh(G.dot, M.dot); scene.add(d); return d; });
   const myC = B.cannons.find((c) => c.id === me); myAim = { yaw: myC ? myC.yaw : 0, pitch: myC ? myC.pitch : 1, set: !!myC }; if (!myC && document.pointerLockElement) document.exitPointerLock();
-  camInit = false; $('touch').style.display = isTouch ? 'block' : 'none'; $('touch').classList.toggle('shoot', r.id !== me);
+  if (isWreck()) { wv.build(B); myAim = { yaw: 0, pitch: 1, set: r.id !== me }; } else wv.clear();
+  camInit = false; $('touch').style.display = isTouch ? 'block' : 'none'; $('touch').classList.toggle('shoot', r.id !== me && !isWreck()); $('tT').style.display = isWreck() && r.id === me ? 'block' : 'none';
 }
 const iRun = () => B && B.runner.id === me;
 
@@ -304,7 +311,8 @@ function roundIntro() {
   const r = B.runner, name = iRun() ? 'YOU' : esc(players[r.id].name);
   message(`ROUND ${B.round} / ${B.rounds}<small>${name} ${iRun() ? 'RUN' : 'RUNS'}!</small>`, B.cfg.INTRO);
   $('hHint').classList.remove('fade'); void $('hHint').offsetWidth; $('hHint').classList.add('fade'); // shown again for each new role, then fades (phones)
-  $('hHint').textContent = iRun() ? (isTouch ? 'Stick to walk or run · JUMP · dodge the water balloons' : 'W run · Shift+W walk · S back · A/D dodge · Space jump · dodge the water balloons') : (isTouch ? 'Drag to aim up/down/left/right · hold PULL to draw · lift to fire' : 'Mouse or WASD to aim · hold left click to draw the band · let go to fire');
+  $('hHint').textContent = isWreck() ? (iRun() ? (isTouch ? 'Stick to run · fake them out · 😜 taunt · any ball hit = splash' : 'W run · S back · A/D dodge · T taunt · fake them into letting go early!') : (isTouch ? 'Stick: run to a free ball · GRAB · drag to curve · LET GO' : 'W/S run along your side · Space or click: grab / let go · mouse or A/D curves the swing')) :
+  iRun() ? (isTouch ? 'Stick to walk or run · JUMP · dodge the water balloons' : 'W run · Shift+W walk · S back · A/D dodge · Space jump · dodge the water balloons') : (isTouch ? 'Drag to aim up/down/left/right · hold PULL to draw · lift to fire' : 'Mouse or WASD to aim · hold left click to draw the band · let go to fire');
 }
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -313,7 +321,7 @@ addEventListener('keydown', (e) => { if (state !== 'play') return; keys.add(e.co
 addEventListener('keyup', (e) => keys.delete(e.code));
 // shooter aim: mouse movement (the pointer is captured on the first click), WASD / arrows, or a finger dragging on the screen
 const AIM_X = 0.0022, AIM_Y = 0.0018;
-function nudgeAim(dyaw, dpitch) { if (!B || iRun() || !myAim.set) return; const S = B.cfg; myAim.yaw += dyaw; myAim.pitch = Math.max(S.PITCH_MIN, Math.min(S.PITCH_MAX, myAim.pitch + dpitch)); }
+function nudgeAim(dyaw, dpitch) { if (!B || iRun() || !myAim.set) return; const S = B.cfg; myAim.yaw += dyaw; if (isWreck()) myAim.yaw = Math.max(-1, Math.min(1, myAim.yaw)); myAim.pitch = Math.max(S.PITCH_MIN, Math.min(S.PITCH_MAX, myAim.pitch + dpitch)); }
 canvas.addEventListener('pointermove', (e) => {
   if (state !== 'play') return;
   if (e.pointerType === 'mouse') nudgeAim(e.movementX * AIM_X, -e.movementY * AIM_Y);
@@ -329,6 +337,10 @@ canvas.addEventListener('pointerup', letGo); canvas.addEventListener('pointercan
 { // PULL button (phones): hold to draw, lift to fire
   const el = $('tPull'); el.addEventListener('pointerdown', (e) => { e.preventDefault(); audio.unlock(); pullHeld = true; el.setPointerCapture(e.pointerId); });
   for (const ev of ['pointerup', 'pointercancel']) el.addEventListener(ev, () => { pullHeld = false; });
+}
+{ // taunt button (Wrecking Run runner)
+  const el = $('tT'); el.addEventListener('pointerdown', (e) => { e.preventDefault(); touch.t = true; el.setPointerCapture(e.pointerId); });
+  for (const ev of ['pointerup', 'pointercancel']) el.addEventListener(ev, () => { touch.t = false; });
 }
 { // JUMP button
   const el = $('tJ'); el.addEventListener('pointerdown', (e) => { e.preventDefault(); audio.unlock(); touch.j = true; el.setPointerCapture(e.pointerId); });
@@ -348,7 +360,13 @@ function myInput() {
     const F = keys.has('KeyW') || keys.has('ArrowUp'), Bk = keys.has('KeyS') || keys.has('ArrowDown'), walk = keys.has('ShiftLeft') || keys.has('ShiftRight');
     let steer = (R ? 1 : 0) - (L ? 1 : 0), fwd = (F ? 1 : 0) - (Bk ? 1 : 0), run = !walk;
     if (stick.on) { steer = Math.abs(stick.x) > 0.25 ? Math.sign(stick.x) * Math.min(1, (Math.abs(stick.x) - 0.25) / 0.5) : 0; fwd = stick.y > 0.2 ? 1 : stick.y < -0.35 ? -1 : 0; run = stick.y > 0.7; } // small push walks, full push runs
-    return { steer, fwd, run, jump: keys.has('Space') || touch.j };
+    return { steer, fwd, run, jump: keys.has('Space') || touch.j, taunt: keys.has('KeyT') || touch.t };
+  }
+  if (isWreck()) { // attacker: run along your walkway, grab a free ball, let go (the aim curves the swing)
+    if (!B.attackers.some((a) => a.id === me)) return null;
+    let move = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+    if (stick.on) move = Math.abs(stick.y) > 0.25 ? Math.sign(stick.y) : 0;
+    return { move, act: pullHeld || keys.has('Space') || touch.j, aim: myAim.yaw };
   }
   const c = B.cannons.find((q) => q.id === me); if (!c) return null;
   return { yaw: myAim.yaw, pitch: myAim.pitch, pull: pullHeld || keys.has('Space') };
@@ -367,7 +385,11 @@ function onEvents(ev) {
       case 'pop': { const at = W(e.s, e.x, e.y + 0.1); splash(at, BALLOON_PAL[e.col ?? 0], e.on === 'water' ? 10 : 18, e.on === 'water' ? 3 : 4.5, e.on === 'water' ? 1.6 : 0); audio.sfx(e.on === 'water' ? 'plop' : 'pop', nearness(e.s, e.x)); break; }
       case 'splash': { splash(W(e.s, e.x, 0.1), '#ffffff', 46, 7, 4); audio.sfx('splash'); break; }
       case 'hit': splash(W(e.s, e.x, e.y), BALLOON_PAL[e.col ?? 0], 24, 4.5); audio.sfx('pop', 1); kick(view.runner.rig, 'hit', Math.sign(B.runner.kx) || 1); if (view.cannons.get(e.by)) kick(view.cannons.get(e.by).who.rig, 'cheer'); audio.sfx('hit'); shake = iRun() ? 0.5 : 0.15; if (e.by === me) message('HIT! +1', 0.7); else if (iRun()) message(`<small>${esc(players[e.by].name)} got you!</small>`, 0.8); break;
-      case 'fall': audio.sfx('ooh'); if (e.by === me) message('KNOCK-OFF! +3', 1.1); else if (iRun()) message('SPLAT!<small>back to the checkpoint</small>', 1.3); else if (e.by >= 0) message(`<small>${esc(players[e.by].name)} knocked them off!</small>`, 1.1); break;
+      case 'whack': { splash(W(e.s, e.x, e.y), '#ffffff', 30, 5); audio.sfx('hit'); audio.sfx('boing'); shake = iRun() ? 0.7 : 0.2; wv.kickAttacker(e.by, 'cheer'); kick(view.runner.rig, 'hit', Math.sign(B.runner.kx) || 1); break; }
+      case 'grab': audio.sfx('hop', e.id === me ? 1 : 0.5); break;
+      case 'release': audio.sfx('whoosh', e.id === me ? 1 : 0.7); wv.kickAttacker(e.id, 'fire'); break;
+      case 'taunt': kick(view.runner.rig, 'cheer'); audio.sfx('jump', 0.7); break;
+      case 'fall': audio.sfx('ooh'); if (e.by === me) message('KNOCK-OFF! +3', 1.1); else if (iRun()) message(`SPLAT!<small>back to the ${isWreck() ? 'start' : 'checkpoint'}</small>`, 1.3); else if (e.by >= 0) message(`<small>${esc(players[e.by].name)} knocked them off!</small>`, 1.1); break;
       case 'jump': if (iRun()) audio.sfx('jump'); break;
       case 'dive': audio.sfx('whoosh', iRun() ? 1 : 0.6); break;
       case 'slide': kick(view.runner.rig, 'land'); audio.sfx('slide', iRun() ? 1 : 0.6); break;
@@ -459,6 +481,7 @@ function draw(dt) {
   waterTex.offset.x += dt * 0.012; waterTex.offset.y += dt * 0.02; arrowTex.offset.x -= dt * 0.8;
   if (world.ringGroup) { const t = performance.now() / 1000; world.rings.forEach(([x, s0, i]) => { const mx = world.mx(x, 0.05 + Math.sin(t * 1.3 + i) * 0.06, -s0, t * 0.1 + i); world.ringGroup.children.forEach((im) => im.setMatrixAt(i, mx)); }); world.ringGroup.children.forEach((im) => (im.instanceMatrix.needsUpdate = true)); }
   stepSplashes(dt);
+  if (isWreck()) wv.draw(B, dt, myAim.yaw);
   // camera
   let want, look;
   if (iRun()) {
@@ -468,6 +491,8 @@ function draw(dt) {
       const base = W(r.s, r.x * 0.5, cfg.DECK);
       want = base.clone().add(new THREE.Vector3(0, 3.1, 5.4)); look = base.clone().add(new THREE.Vector3(0, 0.6, -7));
     }
+  } else if (isWreck()) {
+    const c = wv.camera(B, myAim.yaw); if (c) ({ want, look } = c); else { want = W(r.s - 6, 8, cfg.DECK + 5); look = W(r.s + 4, 0, cfg.DECK); }
   } else if (myC) {
     // right behind your shooter, looking where you aim (yaw); aiming higher tilts the view up a little
     const m = muzzle(cfg, myC), base = W(m.s, m.x, cfg.WALK_Y), portrait = innerHeight > innerWidth, yaw = myAim.yaw;
@@ -476,7 +501,7 @@ function draw(dt) {
     look = base.clone().addScaledVector(fwd, 14).add(new THREE.Vector3(0, 1.0 + (myAim.pitch - cfg.PITCH_MIN) * 8, 0)); // aim higher, look higher: you see the arc start
   }
   if (!camInit) { camPos.copy(want); camLook.copy(look); camInit = true; }
-  const aiming = !iRun() && !!myC, k = Math.min(1, dt * (aiming ? 14 : 5)); camPos.lerp(want, k); camLook.lerp(look, Math.min(1, dt * (aiming ? 18 : 7))); // the aim camera follows the mouse tightly
+  const aiming = !iRun() && (!!myC || isWreck()), k = Math.min(1, dt * (aiming ? 14 : 5)); camPos.lerp(want, k); camLook.lerp(look, Math.min(1, dt * (aiming ? 18 : 7))); // the aim camera follows the mouse tightly
   camera.position.copy(camPos); if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake * 0.4; camera.position.y += (Math.random() - 0.5) * shake * 0.4; shake = Math.max(0, shake - dt * 2); }
   camera.lookAt(camLook);
   if (sun.castShadow) { sun.target.position.copy(W(r.s, 0, cfg.DECK)); sun.position.copy(sun.target.position).add(new THREE.Vector3(-20, 30, -40)); }
@@ -494,13 +519,19 @@ function hud(force) {
   const now = performance.now(); if (!force && now - lastHud < 100) return; lastHud = now;
   const cfg = B.cfg, left = Math.max(0, B.phase === 'play' ? cfg.TIME - B.t : B.phase === 'end' ? cfg.TIME - Math.min(B.t, cfg.TIME) : cfg.TIME);
   $('hRound').innerHTML = `ROUND <em>${B.round}</em> / ${B.rounds}`;
-  const tl = Math.ceil(left); $('hTime').textContent = `⏱ 00:${String(Math.min(99, tl)).padStart(2, '0')}`; $('hTime').classList.toggle('low', tl <= 10 && B.phase === 'play');
+  const tl = Math.ceil(left); $('hTime').textContent = `⏱ ${String(Math.floor(tl / 60)).padStart(2, '0')}:${String(tl % 60).padStart(2, '0')}`; $('hTime').classList.toggle('low', tl <= 10 && B.phase === 'play');
   $('hProg').firstChild.style.width = `${Math.min(100, (B.runner.s / cfg.L) * 100)}%`;
   for (const el of $('hStrip').querySelectorAll('.s')) el.textContent = B.players[+el.dataset.i].score;
   const myC = B.cannons.find((c) => c.id === me), rl = $('hReload');
   rl.style.display = myC && B.phase === 'play' ? 'block' : 'none';
   if (myC) { const pulling = myC.pulling; rl.firstChild.style.width = `${Math.round((pulling ? myC.pull : 1 - Math.max(0, myC.reload) / cfg.RELOAD) * 100)}%`; rl.firstChild.style.background = pulling ? (myC.pull >= 1 ? '#3ddc84' : '#ffb21a') : '#3fa9ff'; } // orange while drawing, green when ready to let go
   $('hHint').style.opacity = B.phase === 'play' && B.t > 6 ? 0 : 1;
+  if (isWreck()) { // attackers: where to run, and what the button does
+    const a = B.attackers.find((q) => q.id === me);
+    $('tJ').textContent = !a ? 'JUMP' : a.state === 'hold' ? 'LET GO' : a.state === 'walk' ? 'GRAB' : '…';
+    const nf = a && a.state === 'walk' && B.phase === 'play' ? wv.nextFree(B) : null;
+    if (nf) { $('hHint').style.opacity = 1; $('hHint').textContent = nf.d === null ? 'No free balls left on your side' : Math.abs(nf.d) < 0.9 ? 'GRAB IT! (Space / click)' : `Next free ball: ${nf.d > 0 ? '▶' : '◀'} ${Math.abs(nf.d).toFixed(0)} m (${nf.d > 0 ? 'W' : 'S'})`; }
+  } else $('tJ').textContent = 'JUMP';
 }
 
 // ---------- results ----------
@@ -508,7 +539,7 @@ function showResults() {
   state = 'results'; audio.music(true); audio.sfx('cheer'); if (document.pointerLockElement) document.exitPointerLock();
   const order = [...B.players].sort((a, b) => b.score - a.score), champ = players[B.champion];
   $('rTitle').textContent = B.champion === me ? 'YOU WIN!' : `${champ.name.toUpperCase()} WINS!`;
-  $('rSub').textContent = `${B.rounds} rounds · bridge ${B.cfg.L} m · ${B.cfg.difficulty} bots`;
+  $('rSub').textContent = `${B.rounds} rounds · ${isWreck() ? 'Wrecking Run' : `bridge ${B.cfg.L} m`} · ${B.cfg.difficulty} bots`;
   const head = document.createElement('tr'); head.innerHTML = '<td></td><td>Player</td><td class="n">Run</td><td class="n">Hits</td><td class="n">KO</td><td class="n">Total</td>';
   $('rTable').replaceChildren(head, ...order.map((p, i) => {
     const tr = document.createElement('tr'), cells = [`${i + 1}`, p.id === me ? 'You' : players[p.id].name, `${p.run?.pts ?? 0}${p.run?.finished ? ' ✔' : ''}`, p.hits, p.kos, p.score];
@@ -522,6 +553,7 @@ function toMenu(leave = true) {
   online = null;
   if (document.pointerLockElement) document.exitPointerLock();
   if (view) { scene.remove(view.runner.group); view.cannons.forEach((c) => scene.remove(c.group)); view = null; }
+  wv.clear();
   for (const m of ballMeshes.values()) scene.remove(m); ballMeshes.clear(); dots.forEach((d) => (d.visible = false)); pullHeld = false; audio.stretch(false);
   refreshMenuBuddy();
   state = 'menu'; $('hud').style.display = 'none'; $('res').style.display = 'none'; $('quit').style.display = 'none'; $('touch').style.display = 'none'; $('menu').style.display = 'flex';
@@ -541,6 +573,7 @@ function menu() {
   $('mName').addEventListener('input', (e) => { try { const p = JSON.parse(localStorage.getItem('gk-profile') || '{}'); p.name = e.target.value.slice(0, 12); localStorage.setItem('gk-profile', JSON.stringify(p)); } catch (err) {} });
   seg('mRider', HAT_NAMES.map((_, i) => String(i)), 'wbHat', HAT_NAMES);
   seg('mBots', [1, 2, 3, 4, 5], 'wbBots'); seg('mDiff', ['easy', 'normal', 'hard'], 'wbDiff', ['Easy', 'Normal', 'Hard']);
+  seg('mCourse', ['bridge', 'wreck'], 'wbCourse', ['Bridge', 'Wrecking Run']);
   seg('mLen', ['short', 'long'], 'wbLen', ['Short 60 m', 'Long 100 m']); seg('mQual', ['low', 'high'], 'quality', ['Low (phones)', 'High']);
   $('mPlay').onclick = () => { audio.unlock(); startMatch(); };
   $('mFriends').onclick = () => { audio.unlock(); audio.sfx('click'); lobby.open(); };
@@ -587,7 +620,7 @@ function frame(now) {
       online.sendInput(myInput());
     } else while (acc >= H) {
       const inputs = new Map(), inp = myInput(); if (inp) inputs.set(me, inp);
-      onEvents(stepBridge(B, H, inputs)); acc -= H; if (state !== 'play') break;
+      onEvents((isWreck() ? stepWrecking : stepBridge)(B, H, inputs)); acc -= H; if (state !== 'play') break;
     }
   }
   if (B && view) { draw(dt); hud(); }

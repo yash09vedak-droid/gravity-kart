@@ -95,6 +95,7 @@ a.back{color:#9cc6ff;font-weight:700;text-decoration:none}
 #touch button{pointer-events:auto;position:absolute;bottom:max(70px,calc(env(safe-area-inset-bottom) + 60px));width:78px;height:78px;border-radius:50%;border:3px solid rgba(255,255,255,.55);background:rgba(10,20,48,.55);color:#fff;font:400 15px Bungee,sans-serif;touch-action:none}
 #tJ{right:22px;width:92px!important;height:92px!important;background:rgba(255,122,26,.7)!important}
 #tPull{right:22px;width:104px!important;height:104px!important;background:rgba(61,220,132,.65)!important;display:none}#touch.shoot #tPull{display:block}#touch.shoot #tJ,#touch.shoot #tStick{display:none}
+#tT{right:126px;width:60px!important;height:60px!important;font-size:26px!important;display:none}
 #tStick{pointer-events:auto;position:absolute;left:22px;bottom:max(60px,calc(env(safe-area-inset-bottom) + 50px));width:132px;height:132px;border-radius:50%;border:3px solid rgba(255,255,255,.45);background:rgba(10,20,48,.45);touch-action:none}
 #tKnob{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:rgba(255,255,255,.8);box-shadow:0 2px 8px rgba(0,0,0,.4)}
 /* results */
@@ -147,12 +148,14 @@ a.back{color:#9cc6ff;font-weight:700;text-decoration:none}
       <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.4 0-8 2.2-8 5v3h16v-3c0-2.8-3.6-5-8-5z"/></svg><label class="klbl" for="mName">Your name</label><input id="mName" type="text" maxlength="12" placeholder="rookie"></div>
       <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg><span class="klbl">Bots</span><div id="mBots" class="seg"></div></div>
       <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a1.5 1.5 0 0 1 .8 2.8V6h5.2A3 3 0 0 1 21 9v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3h5.2V4.8A1.5 1.5 0 0 1 12 2zM8.5 10.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg><span class="klbl">Bot skill</span><div id="mDiff" class="seg"></div></div>
+      <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 2h2v5.1a5 5 0 1 1-2 0zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg><span class="klbl">Course</span><div id="mCourse" class="seg"></div></div>
       <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11h14.2l-3.6-3.6L15 6l6 6-6 6-1.4-1.4 3.6-3.6H3z"/></svg><span class="klbl">Bridge</span><div id="mLen" class="seg"></div></div>
       <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-6v2h3v2H7v-2h3v-2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg><span class="klbl">Graphics</span><div id="mQual" class="seg"></div></div>
       <button id="mPlay" class="kgo" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>Play</button>
       <button id="mFriends" class="kgo kfr" type="button">Play with Friends</button>
       <details class="kmore"><summary>How to play</summary>
         <p><b>Runner:</b> W run, Shift walk, S back, A/D dodge, Space jump, <b>double-tap Space to dive</b> (phone: stick + JUMP, double-tap JUMP). No warning rings: watch the balloons.</p>
+        <p><b>Wrecking Run</b> (new, solo vs bots): everyone else holds a heavy foam wrecking ball and lets go <b>once</b>. One touch and you fly into the pool and start again. Fake them out (step in and back, <b>T</b> to taunt) so they waste their ball, then dash. Attackers: <b>W/S</b> run along your side, <b>Space or click</b> grabs a free ball and lets it go, <b>mouse or A/D</b> curves the swing (the orange ring shows where it will cross). Used balls are gone: run to the next free one before the runner gets past it.</p>
         <p><b>Slingshot:</b> always full power. Aim <b>left/right and up/down</b> with the mouse (or WASD), <b>hold left click</b> to draw the band, let go to fire. Aim higher for close targets (lob), lower for far ones (phone: drag to aim, hold PULL). Hit = 1 point, knock-off = 3. Everyone runs once; most points wins.</p>
       </details>
     </aside>
@@ -190,7 +193,7 @@ a.back{color:#9cc6ff;font-weight:700;text-decoration:none}
   <div id="hStrip"></div>
 </div>
 <button id="quit" title="Back to menu">✕</button>
-<div id="touch"><div id="tStick"><i id="tKnob"></i></div><button id="tJ">JUMP</button><button id="tPull">PULL</button></div>
+<div id="touch"><div id="tStick"><i id="tKnob"></i></div><button id="tJ">JUMP</button><button id="tPull">PULL</button><button id="tT" aria-label="Taunt">😜</button></div>
 
 <div id="res" class="panel">
   <h2 id="rTitle">RESULTS</h2>

@@ -4,7 +4,7 @@
 // Output: dist-cg/<game>/ with index.html at the top. Zip the CONTENTS of that folder (not the folder) and upload.
 // The games talk to our server for online rooms: SERVER below (or set GAME_SERVER=https://... when running this).
 import { build } from 'vite';
-import { rm, rename, readdir, stat } from 'node:fs/promises';
+import { rm, rename, readdir, stat, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -27,6 +27,8 @@ for (const g of games) {
   await build({ configFile: path.join(ROOT, 'vite.config.js'), logLevel: 'warn' });
   const out = path.join(ROOT, 'dist-cg', g);
   if (g === 'dunk') await rename(path.join(out, 'bridge.html'), path.join(out, 'index.html'));
+  // v1.54: the CrazyGames SDK goes in the head of each CrazyGames build only (our own site never loads it)
+  const html = path.join(out, 'index.html'); await writeFile(html, (await readFile(html, 'utf8')).replace('<head>', '<head>\n<script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>'));
   for (const f of DROP[g]) await rm(path.join(out, f), { recursive: true, force: true });
   const { bytes, files } = await sizeOf(out);
   console.log(`Chaos Club presents ${NAME[g]}: dist-cg/${g}/  ${(bytes / 1048576).toFixed(2)} MB, ${files} files (CrazyGames limits: 50 MB first download, 1500 files)`);

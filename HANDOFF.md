@@ -1,14 +1,15 @@
-# Chaos Club (Gravity Kart repo): handoff (as of v1.53.0 built, deploy commands given, push NOT confirmed, 13 Dec 2026)
+# Chaos Club (Gravity Kart repo): handoff (as of v1.54.0 built, deploy commands given, push NOT confirmed, 13 Dec 2026)
 
 Paste this whole file into a new Claude chat to continue. It is written to be enough on its own. Per-version detail is in `claude/changelog-v*.md` in the Project "Chaos Club Party Game" (v1.48.0 to v1.50.0 are there).
 
 ## 0. Read first: what is on GitHub and what to ask Yash
-- **On `main` (checked 13 Dec 21:00 IST): v1.51.0** (`57d48fd`, Wrecking Run). Yash played it: Bridge good; Wrecking Run needed free-moving attackers, a foam look and a bigger pool.
-- **v1.52.0 and v1.53.0 are built but not confirmed pushed.** Zip `chaos-v1.53.0.zip` (cumulative, made against `57d48fd`). Ask Yash whether he pushed it.
-- **Big change (13 Dec):** the pack is now **three separate games** for CrazyGames, each "Chaos Club presents …": **Gravity Karts** (`/`), **Bumpy Karts** (`/bumpy`), **Dunk Dash** (`/bridge`, formerly Bridge Basket Blast). No Chaos Club home page. `npm run pack` makes `dist-cg/<game>/` for upload. **Ads are now allowed, through the CrazyGames SDK only** (still no loot boxes or paid items). Gravity Karts is published first. Next: **v1.54.0 = CrazyGames SDK in all three** (events, midgame ads between rounds, rewarded double coins in Gravity Karts, happy time, mute, disableChat, instant multiplayer, invite links). The server must be always-on for public play (Render free sleeps): Yash to decide hosting.
+- **On `main` (checked 13 Dec 22:10 IST): v1.53.0** (`fc8e429`): three separate games.
+- **v1.54.0 (CrazyGames SDK + ads) is built but not confirmed pushed.** Zip `chaos-v1.54.0.zip` (made against `fc8e429`).
+- **Decided 13 Dec:** keep ONE repo and ONE Render service for all three games (Claude's advice, Yash agreed); split later only if a game needs its own team/engine. One paid always-on server when going public.
+- **Big change (13 Dec):** the pack is now **three separate games** for CrazyGames, each "Chaos Club presents …": **Gravity Karts** (`/`), **Bumpy Karts** (`/bumpy`), **Dunk Dash** (`/bridge`, formerly Bridge Basket Blast). No Chaos Club home page. `npm run pack` makes `dist-cg/<game>/` for upload. **Ads are now allowed, through the CrazyGames SDK only** (still no loot boxes or paid items). Gravity Karts is published first. v1.54.0 added the CrazyGames SDK in all three (`client/crazy.js`). Next: upload Gravity Karts to the CrazyGames Developer Portal and test with their QA tool; then "land directly in gameplay" for Full Launch. The server must be always-on for public play (Render free sleeps): Yash to decide hosting.
 - **Not seen yet on a real screen:** Render deploy of v1.50.3 (16 maps), Razor/Slalom jerks, Misty Pass, map picker, chin cam, emotes, and now Wrecking Run on phone/PC with a real GPU.
 - Workspace clone: re-clone `yash09vedak-droid/gravity-kart` (public) to `/home/claude/yash09vedak-droid/gravity-kart`. Claude cannot reach `gravity-kart.onrender.com`. A local headless Chrome + Playwright works for screenshots (see section 3).
-- Build in ONE chat at a time. **Next version: v1.53.1 for fixes, v1.54.0 (CrazyGames SDK) next** (shared progress moved to a later number).
+- Build in ONE chat at a time. **Next version: v1.54.1 for fixes, v1.55.0 next** (shared progress moved to a later number).
 
 ## 0b. Current direction: the Hexagon Gauntlet (Bridge Basket Blast)
 Six courses round a hexagon over the pool; one runner, everyone else attacks; whole lap timed. Docs in the Project: `claude/ninja-course-design.md`, `claude/course2-wrecking-run.md`, `claude/raft-escape-design.md`, `claude/council-hexagon-courses-4-6.md`.
@@ -39,9 +40,9 @@ Build order (council): course 2 (done) → join bridge + course 2 as the start o
 - **Deploy routine:** Claude builds and tests in the cloud workspace, zips every changed file (cumulative: an incomplete zip once broke a Render deploy) and sends it with `SendUserFile`. Yash runs these **from the repo folder**, ONE LINE AT A TIME:
 ```
 cd "C:\YASH VEDAK\Game development\GKO\Claude downloads\gravity-kart-v1.7\gravity-kart"
-Expand-Archive "C:\Users\Yash Vedak\Downloads\chaos-v1.53.0.zip" -DestinationPath . -Force
+Expand-Archive "C:\Users\Yash Vedak\Downloads\chaos-v1.54.0.zip" -DestinationPath . -Force
 git add -A
-git commit -m "v1.53.0: three separate games (Chaos Club presents), CrazyGames packages"
+git commit -m "v1.54.0: CrazyGames SDK and ads in all three games"
 git push
 ```
   If stray `.blend`/`.blend1` files show up, use an explicit `git add <file list>` instead of `-A`. "LF will be replaced by CRLF" warnings are harmless.
@@ -67,6 +68,7 @@ tests/   about 47 files; new/changed in v1.50.0: kart-legs.mjs (new), lengths.mj
 - **Track data flow:** `TRACKS[id]` (name, blurb, ctrl, grade fn, minGrade, smooth, jumps, abreast, launch, **bridge**, **scenery**) -> `trackFor(id)` builds the centreline (`getSpacedPoints`, 1 m steps, exact arc length) and returns `tr` including `tr.bridge` and `tr.scenery`. The server and client clamp track ids by `TRACK_COUNT` (16). The old `length` plumbing is dormant: `lengthsOf` returns `[1]`, `ALL_LENGTHS=[1]`.
 
 ## 4. Recent versions (newest first; details in the changelogs)
+- **v1.54.0:** CrazyGames SDK v3 in all three games via `client/crazy.js` (no-op off CrazyGames): loading/gameplay events, happy time on wins, midgame ads only on results buttons, rewarded double coins in Gravity Karts (progress op `bonus`), muteAudio/disableChat, updateRoom/leftRoom/invite links/instant multiplayer. SDK script added by `tools/pack.mjs` only. Details: `changelog-v1.54.0.md`.
 - **v1.53.0:** split into three games (`client/which-game.js` picks the game; one game per page and per room; "Chaos Club presents" branding; `tools/pack.mjs` CrazyGames builds with relative paths and per-game files; server URL baked in via `VITE_SERVER`). Details: `changelog-v1.53.0.md`.
 - **v1.52.0:** Wrecking Run attackers move freely (WASD camera-relative, mouse camera, jump, one action button) on narrow multicolour-foam ramps and platforms over a big pool (`POOL_HALF` 18); slipping off = splash, 3 s swim, back on your last platform. Sim: `route`/`walkways`/`floorAt` in `shared/wrecking.js`. Details: `changelog-v1.52.0.md`.
 - **v1.51.0:** Wrecking Run (course 2), solo vs bots, greybox. `shared/wrecking.js` (sim), `client/wrecking-view.js` (look), menu row Course: Bridge | Wrecking Run, `tests/wrecking.mjs`. `moveRunner` exported from `shared/bridge.js`. Timer shows mm:ss. Details: `changelog-v1.51.0.md`.

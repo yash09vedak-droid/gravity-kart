@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { SUMO, createArena, stepArena } from '../shared/arena.js';
 import * as AR from './arena-art.js';
+import { crazy } from './crazy.js';
 
 const H = 1 / 120;
 export function floorTex(icy) { // the painted arena floor (also used by the home screen's little rink)
@@ -152,6 +153,7 @@ export function createSumo(ctx) {
         ctx.toast(txt, e.id === me); ctx.sfx('fall', e.id === me); stadium?.cheer(0.9); if (e.by >= 0) ctx.sfx('cheer', e.by === me ? 0.8 : 0.45, 0.3);
       } else if (e.type === 'roundEnd') {
         ctx.sfx('bell', 1); stadium?.cheer(1); ctx.sfx('cheer', e.champion !== null && e.champion !== undefined ? 1 : 0.6, 0.2);
+        if (!demo && e.champion === me) crazy.happy();
         if (e.champion !== null && e.champion !== undefined) banner(e.champion === me ? 'You win the match! 🏆' : `${info[e.champion].name} wins the match`, 3.4);
         else banner(e.winner === null ? 'Nobody left: no winner' : e.winner === me ? 'You win the round!' : `${info[e.winner].name} wins round ${e.round}`, 3);
       }

@@ -15,7 +15,8 @@ export function createBridgeAudio({ music = 60, sfx = 100 } = {}) {
     return true;
   }
   // must be called from a tap or click (browsers only start audio from a gesture)
-  const unlock = () => { if (init() && C.state === 'suspended') C.resume(); };
+  let muted = false;
+  const unlock = () => { if (init() && !muted && C.state === 'suspended') C.resume(); };
 
   // ---------- small building blocks ----------
   function tone(t, f0, f1, dur, type, level, dest = fx, attack = 0.005) {
@@ -94,5 +95,7 @@ export function createBridgeAudio({ music = 60, sfx = 100 } = {}) {
     if (on && !playing) { playing = true; clearInterval(timer); step = 0; nextT = C.currentTime + 0.08; tick(); timer = setInterval(tick, 40); mus.gain.setTargetAtTime(0.55 * vol.music / 100, C.currentTime, 0.2); }
     if (!on && playing) { playing = false; mus.gain.setTargetAtTime(0, C.currentTime, 0.12); const tm = timer; setTimeout(() => { if (!playing) clearInterval(tm); }, 500); }
   }
-  return { unlock, sfx: sfxPlay, music: musicOn, stretch, get ready() { return !!C; } };
+  // v1.54: silence everything (during a CrazyGames ad, or when CrazyGames says mute)
+  const setMuted = (on) => { muted = !!on; if (!C) return; if (on && C.state === 'running') C.suspend(); else if (!on && C.state === 'suspended') C.resume(); };
+  return { unlock, sfx: sfxPlay, music: musicOn, stretch, setMuted, get ready() { return !!C; } };
 }

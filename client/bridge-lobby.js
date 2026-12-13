@@ -2,6 +2,7 @@
 // bots, bridge length and bot skill, then start. The match itself is run by the server (server/bridge.js) and drawn by bridge.js.
 import { connect } from './net.js';
 import { OnlineBridge } from './bridge-net.js';
+import { crazy } from './crazy.js';
 import { COLORS, C2S, S2C, BRIDGE_MAX, cleanName, cleanCode } from '../shared/protocol.js';
 
 const $ = (id) => document.getElementById(id);
@@ -25,7 +26,7 @@ export function initBridgeLobby({ getHat, onStart, onLost, onOpen, unlock = () =
 
   function onMessage(m) {
     if (m.t === S2C.WELCOME) { me = m.you; store.set('gk-token', m.token); }
-    else if (m.t === S2C.LOBBY) { if (!room || room.code !== m.code) say(); room = m; setHash(m.code); render(); }
+    else if (m.t === S2C.LOBBY) { if (!room || room.code !== m.code) say(); room = m; setHash(m.code); render(); crazy.inRoom(m.code); }
     else if (m.t === S2C.ERR) { say(m.msg); render(); }
     else if (m.t === S2C.START) { if (m.game !== 'bridge') return; online = new OnlineBridge(m, me, net); say(); document.activeElement?.blur(); close(true); onStart(online); }
     else online?.onMessage(m); // snapshots, events, results
@@ -49,7 +50,7 @@ export function initBridgeLobby({ getHat, onStart, onLost, onOpen, unlock = () =
   const create = () => request(() => net.send(C2S.CREATE, {}));
   const join = (code) => { code = cleanCode(code || $('bCode').value); if (code.length < 4) return say('Type the 4-letter room code.'); request(() => net.send(C2S.JOIN, { code })); };
   const settings = (patch) => { if (net && amHost()) net.send(C2S.SETTINGS, patch); };
-  const leave = () => { if (net) { net.send(C2S.LEAVE, {}); net.close(); } net = null; room = null; me = null; online?.close(); online = null; setHash(''); render(); };
+  const leave = () => { if (net) { net.send(C2S.LEAVE, {}); net.close(); } net = null; room = null; me = null; online?.close(); online = null; setHash(''); render(); crazy.leftRoom(); };
 
   // ---------- drawing the panel ----------
   function seg(el, opts, cur, labels, onPick, enabled) {
@@ -90,7 +91,7 @@ export function initBridgeLobby({ getHat, onStart, onLost, onOpen, unlock = () =
   $('bLeave').onclick = () => { leave(); say(); };
   $('bBack').onclick = () => { leave(); close(); };
   $('bShare').onclick = async () => {
-    if (!room) return; const url = `${location.origin}${location.pathname}#${room.code}`, text = `Join my Dunk Dash room (${room.code})`;
+    if (!room) return; const url = crazy.inviteLink(room.code) || `${location.origin}${location.pathname}#${room.code}`, text = `Join my Dunk Dash room (${room.code})`;
     try { if (navigator.share) { await navigator.share({ title: 'Chaos Club presents Dunk Dash', text, url }); return; } await navigator.clipboard.writeText(url); say('Invite link copied. Send it to your friends.', false); } catch { say(`Room code ${room.code}: friends type it under Play with Friends.`, false); }
   };
 
@@ -104,5 +105,8 @@ export function initBridgeLobby({ getHat, onStart, onLost, onOpen, unlock = () =
     inMatch: () => !!online,
     // an invite link (/bridge#ABCD) opens the lobby and joins at once
     autoJoin() { if (hash.length === 4) { open(); $('bCode').value = hash; join(hash); } },
+    // CrazyGames: a friend's invite joins that room; instant multiplayer makes a room straight away
+    joinCode(code) { if (room?.code === code) return; if (room) leave(); open(); $('bCode').value = code; join(code); },
+    instant() { open(); create(); },
   };
 }

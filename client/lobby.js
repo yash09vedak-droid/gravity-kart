@@ -6,6 +6,7 @@ import { drawPreview, trackFacts } from './preview.js';
 import { byLength, statLine } from '../shared/trackstats.js';
 import { CHAR_NAMES } from './models.js';
 import { GAME, GAME_NAME } from './which-game.js';
+import { crazy } from './crazy.js';
 const MY_GAME = GAME === 'bumpy' ? 'bumpy' : 'kart'; // v1.53: each page hosts one game only (room setting name)
 
 const $ = (id) => document.getElementById(id);
@@ -31,7 +32,7 @@ export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = ()
 
   function onMessage(m) {
     if (m.t === S2C.WELCOME) { me = m.you; store.set('gk-token', m.token); }
-    else if (m.t === S2C.LOBBY) { if (!room || room.code !== m.code) say(); room = m; setHash(m.code); pickGame(); render(); }
+    else if (m.t === S2C.LOBBY) { if (!room || room.code !== m.code) say(); room = m; setHash(m.code); pickGame(); render(); crazy.inRoom(m.code); } // CrazyGames shows the room to friends
     else if (m.t === S2C.ERR) { say(m.msg); render(); }
     else if (m.t === S2C.NOTICE) say(m.msg, false);
     else if (m.t === S2C.KICKED) { online = null; room = null; setHash(''); render(); $('lChat').replaceChildren(); say('The host removed you from the room.'); popKick(); }
@@ -77,7 +78,7 @@ export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = ()
 
   function leaveRoom() {
     if (net && room) net.send(C2S.LEAVE);
-    online = null; room = null; setHash(''); say(); render(); $('lChat').replaceChildren();
+    online = null; room = null; setHash(''); say(); render(); $('lChat').replaceChildren(); crazy.leftRoom();
   }
   // Opened from the Bumpy Karts menu: a room we create starts as a Bumpy Karts room, with our solo menu choices
   function pickGame() {
@@ -200,7 +201,7 @@ export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = ()
   });
   $('lMode').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { say(); settings({ mode: b.dataset.mode }); } });
   $('lCopy').addEventListener('click', async () => {
-    const text = `Come play ${GAME_NAME} with me! Room ${room.code}: ${location.origin}${location.pathname}#${room.code}`;
+    const text = `Come play ${GAME_NAME} with me! Room ${room.code}: ${crazy.inviteLink(room.code) || `${location.origin}${location.pathname}#${room.code}`}`;
     const box = $('lLink');
     try { await navigator.clipboard.writeText(text); box.hidden = true; say('Copied. Paste it into WhatsApp.', false); }
     catch { box.hidden = false; box.value = text; box.focus(); box.select(); say('Copy the text above and paste it into WhatsApp.', false); } // no clipboard on plain http
@@ -217,15 +218,22 @@ export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = ()
   // Rematch: straight back to the room with the same settings; guests are marked ready, so the host only has to press Start
   const rematch = () => { showRoom(); if (net && room && me !== room.host) net.send(C2S.READY, { on: true }); };
   // ---------- room chat ----------
+  // CrazyGames' disableChat setting turns room chat off (typed messages only; the preset emotes stay)
+  const chatRule = () => { const off = crazy.disableChat; $('lChatF').hidden = off; $('lChat').hidden = off; };
+  chatRule();
   function chatLine(m) { // names and text come from other players: text nodes only
+    if (crazy.disableChat) return;
     const row = document.createElement('div'), b = document.createElement('b');
     b.textContent = (m.id === me ? 'You' : m.name) + ' '; b.style.color = COLORS[m.color] || '#fff';
     row.append(b, document.createTextNode(m.text)); $('lChat').appendChild(row);
     while ($('lChat').children.length > 30) $('lChat').firstChild.remove();
     $('lChat').scrollTop = $('lChat').scrollHeight;
   }
-  const sendChat = (raw) => { const text = cleanChat(raw); if (!text || !net || !room) return false; net.send(C2S.CHAT, { text }); return true; };
+  const sendChat = (raw) => { const text = cleanChat(raw); if (!text || !net || !room || crazy.disableChat) return false; net.send(C2S.CHAT, { text }); return true; };
   $('lChatIn').maxLength = CHAT_MAX;
   $('lChatF').addEventListener('submit', (e) => { e.preventDefault(); if (sendChat($('lChatIn').value)) $('lChatIn').value = ''; });
-  return { open, game: () => room?.settings.game, isOpen: () => isOpen && !online, openFromLink: fromHash, showRoom, rematch, quit, sendChat, inRoom: () => !!room };
+  // CrazyGames: join a friend's room from an invite, or make a room at once (instant multiplayer)
+  const joinCode = (code) => { if (room?.code === code) return; if (room) leaveRoom(); open(code); request(C2S.JOIN, { code }); };
+  const instant = () => { open(); request(C2S.CREATE); };
+  return { joinCode, instant, chatRule, open, game: () => room?.settings.game, isOpen: () => isOpen && !online, openFromLink: fromHash, showRoom, rematch, quit, sendChat, inRoom: () => !!room };
 }

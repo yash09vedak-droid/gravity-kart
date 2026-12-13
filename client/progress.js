@@ -36,6 +36,8 @@ export function settleRace(summary, awards = 0) {
   if (!push(op)) return { coins: 0, parts: [], missions: [], total: 0 };
   sessionCounted = true;
   const bonus = got.reduce((a, id) => a + MISSION_BY_ID[id].reward, 0);
-  return { coins: c.total, parts: c.parts, missions: got, bonus, total: c.total + bonus };
+  return { coins: c.total, parts: c.parts, missions: got, bonus, total: c.total + bonus, raceId: op.id };
 }
+// v1.54: the race's coins again, after a rewarded ad (CrazyGames). Pays once per race.
+export function doubleCoins(raceId, coins) { return !!raceId && coins > 0 && push({ id: 'x2' + raceId, t: 'bonus', coins }); }
 export function noteAgain() { push({ id: newOpId(), t: 'again' }); }

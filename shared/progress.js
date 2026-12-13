@@ -66,6 +66,7 @@ export const newOpId = () => Date.now().toString(36) + Math.random().toString(36
 // ---------- ops ----------
 // race:  { id, t:'race', coins, missions:[ids], track, won, km, at, newSession }
 // again: { id, t:'again' }
+// bonus: { id: 'x2' + raceOpId, t:'bonus', coins }  (v1.54: coins from a rewarded ad on CrazyGames; once per race, because the id repeats)
 // Returns { data, ok, why }. data is a new object; the old one is never changed. A repeat of a seen id is ok:false why:'seen' and changes nothing.
 export function applyOp(data, op) {
   const p = cleanProgress(data);
@@ -73,6 +74,7 @@ export function applyOp(data, op) {
   if (p.seen.includes(op.id)) return { data: p, ok: false, why: 'seen' };
   const done = () => { p.seen = [...p.seen, op.id].slice(-SEEN_KEEP); p.title = titleFor(p.done); return { data: p, ok: true }; };
   if (op.t === 'again') { p.totals.again++; return done(); }
+  if (op.t === 'bonus') { const coins = Math.floor(num(op.coins, 0, MAX_RACE_COINS)); p.coins += coins; p.earned += coins; return done(); }
   if (op.t === 'race') {
     let coins = Math.floor(num(op.coins, 0, MAX_RACE_COINS));
     const at = num(op.at, 0, 1e15, Date.now());

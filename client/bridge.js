@@ -12,6 +12,7 @@ import { createBridgeAudio } from './bridge-audio.js';
 import { initBridgeLobby } from './bridge-lobby.js';
 import { createWrecking, stepWrecking } from '../shared/wrecking.js';
 import { createWreckView } from './wrecking-view.js';
+import { initCrazy, crazy } from './crazy.js';
 
 const H = 1 / 120, $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -549,6 +550,7 @@ function hud(force) {
 // ---------- results ----------
 function showResults() {
   state = 'results'; audio.music(true); audio.sfx('cheer'); if (document.pointerLockElement) document.exitPointerLock();
+  if (B.champion === me) crazy.happy();
   const order = [...B.players].sort((a, b) => b.score - a.score), champ = players[B.champion];
   $('rTitle').textContent = B.champion === me ? 'YOU WIN!' : `${champ.name.toUpperCase()} WINS!`;
   $('rSub').textContent = `${B.rounds} rounds · ${isWreck() ? 'Wrecking Run' : `bridge ${B.cfg.L} m`} · ${B.cfg.difficulty} bots`;
@@ -571,8 +573,11 @@ function toMenu(leave = true) {
   state = 'menu'; $('hud').style.display = 'none'; $('res').style.display = 'none'; $('quit').style.display = 'none'; $('touch').style.display = 'none'; $('menu').style.display = 'flex';
   audio.music(true);
 }
-$('rAgain').onclick = () => { audio.unlock(); if (online) { toMenu(false); lobby.showRoom(); } else startMatch(); };
-$('rMenu').onclick = () => { audio.unlock(); toMenu(); };
+// v1.54: on CrazyGames a short ad may play between matches (never during one); sound is off while it plays
+let adMute = false; const applyMute = () => audio.setMuted(adMute || crazy.muteAudio);
+const afterAd = (fn) => async () => { await crazy.midgame((on) => { adMute = on; applyMute(); }); fn(); };
+$('rAgain').onclick = afterAd(() => { audio.unlock(); if (online) { toMenu(false); lobby.showRoom(); } else startMatch(); });
+$('rMenu').onclick = afterAd(() => { audio.unlock(); toMenu(); });
 $('quit').onclick = () => toMenu();
 
 // ---------- menu ----------
@@ -621,6 +626,7 @@ const lobby = initBridgeLobby({
 // ---------- main loop ----------
 function frame(now) {
   requestAnimationFrame(frame);
+  crazy.playing(state === 'play' && !!B); // tells CrazyGames when someone is actually playing
   const dt = Math.min(0.1, (now - last) / 1000 || 0); last = now;
   if (state === 'menu') { menuCamera(now / 1000, dt); renderer.render(scene, camera); return; }
   if (state === 'play' && B) {
@@ -644,9 +650,12 @@ function frame(now) {
 (async () => {
   applyQuality(); menu();
 initFullscreen();
+  await initCrazy(); crazy.loadingStart(); crazy.onSettings(applyMute); // CrazyGames builds only
   try { await loadBridgeModels(); } catch (e) { $('load').textContent = 'Could not load the models. Check your connection and refresh.'; return; }
   buildWorld(createBridge({ players: [{}, {}], seed: 1 }).cfg); refreshMenuBuddy();
   globalThis.__bbbInfo = () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles });
-  $('load').style.display = 'none'; last = performance.now(); requestAnimationFrame(frame);
+  $('load').style.display = 'none'; crazy.loadingStop(); last = performance.now(); requestAnimationFrame(frame);
   lobby.autoJoin();
+  if (crazy.inviteRoom) lobby.joinCode(crazy.inviteRoom); else if (crazy.instantMultiplayer) lobby.instant();
+  crazy.onJoinRoom((code) => lobby.joinCode(code));
 })();

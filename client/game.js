@@ -30,8 +30,9 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { drawPreview, trackFacts } from './preview.js';
 import { byLength, statLine } from '../shared/trackstats.js';
 import { MISSIONS, TIERS, tierOpen, tierDone, inTier, titleFor, missionProgress, watchRun, tickRun, summarize } from '../shared/missions.js';
-import { getProgress, settleRace, noteAgain } from './progress.js';
+import { getProgress, settleRace, noteAgain, doubleCoins } from './progress.js';
 import { GAME, GAME_NAME } from './which-game.js';
+import { initCrazy, crazy } from './crazy.js';
 
 try { await Promise.race([Promise.all([document.fonts.load('400 56px Bungee'), document.fonts.load('700 36px Barlow')]), new Promise((r) => setTimeout(r, 2500))]); } catch (e) {}
 const $ = (id) => document.getElementById(id);
@@ -815,7 +816,7 @@ const AU = {
   },
   toggle() { this.muted = !this.muted; this.levels(); },
   levels() { // the Music and Sound sliders, and M to mute both
-    if (!this.ctx) return; const m = this.muted || document.hidden ? 0 : 1; // and silence while the tab is hidden
+    if (!this.ctx) return; const m = this.muted || document.hidden || this.adMute || crazy.muteAudio ? 0 : 1; // and silence while the tab is hidden, during an ad, or when CrazyGames says mute
     this.master.gain.setTargetAtTime(0.7 * m * (S.sfx ?? 100) / 100, this.ctx.currentTime, 0.05); this.music.setVolume(m * (S.music ?? 60) / 100);
   },
   score() { // which music fits the screen: menus have music, races and matches have only game sounds
@@ -920,8 +921,11 @@ $('padCopy').addEventListener('click', () => { navigator.clipboard?.writeText($(
 $('botR').addEventListener('input', (e) => { S.tune.bots = +e.target.value; $('botN').textContent = S.tune.bots; save(); buildTune(); });
 $('start').addEventListener('click', newRace);
 const leaveRace = () => (state === 'online' ? lobby.quit() : toMenu());
-$('again').addEventListener('click', () => { noteAgain(); if (state === 'online') lobby.rematch(); else newRace(); });
-$('toMenu').addEventListener('click', leaveRace);
+// v1.54: on CrazyGames a short ad may play between races (never during one); the SDK decides how often
+const adPause = (on) => { AU.adMute = on; AU.levels(); };
+const afterAd = (fn) => async () => { await crazy.midgame(adPause); fn(); };
+$('again').addEventListener('click', afterAd(() => { noteAgain(); if (state === 'online') lobby.rematch(); else newRace(); }));
+$('toMenu').addEventListener('click', afterAd(leaveRace));
 $('bMenu').addEventListener('click', leaveRace);
 $('bRestart').addEventListener('click', newRace);
 $('bView').addEventListener('click', toggleView);
@@ -995,6 +999,7 @@ function setTrack(id, opt = roadOpt()) {
   tr = t; buildWorld(); buildMini();
 }
 function trackText() { $('menuTrack').textContent = `Downhill racing · ${TRACKS[tr.id].name}`; $('menuBlurb').textContent = TRACKS[tr.id].name; $('pvMenuInfo').textContent = trackFacts(tr.id, tr.length); drawPreview($('pvMenu'), tr.id, tr.length); }
+await initCrazy(); crazy.loadingStart(); crazy.onSettings(() => { AU.levels(); lobby?.chatRule?.(); }); // CrazyGames builds only (does nothing elsewhere)
 await Promise.race([Promise.all([SC.load(), GAME === 'bumpy' ? AR.load() : false, loadBuddy().catch(() => {}), loadProps().catch(() => {})]), new Promise((r) => setTimeout(r, 6000))]); // the jungle props (157 KB) and the stadium props (68 KB); without them the world and the arena draw bare
 buildWorld(); buildMini(); trackText();
 function drawMini() {
@@ -1156,6 +1161,7 @@ function showResults() {
   if (run && !run.settled) {
     const order = standings(race), fin = order.filter((k) => k.finished), place = fin.indexOf(player) + 1;
     run.settled = true;
+    if (place === 1 && race.karts.length > 1) crazy.happy(); // a win: confetti moment on CrazyGames
     if (player.finished && !race.lanes) {
       const winGap = place === 1 && fin[1] ? fin[1].finishTime - player.finishTime : Infinity;
       showCoins(settleRace(summarize(run, { finished: true, place, rivals: race.karts.length - 1, falls: player.falls, overtakes: player.overtakes, time: player.finishTime, winGap, track: tr.id, length: tr.length, km: finishS(tr) / 1000, online: false }), awards.filter((a) => a.id === player.id).length));
@@ -1186,6 +1192,15 @@ function showCoins(r) {
   box.replaceChildren();
   const top = document.createElement('div'); const b = document.createElement('b'); b.textContent = `+${r.total} coins`; top.append(b, document.createTextNode(`  ${lines}`)); box.append(top);
   for (const id of r.missions) { const m = MISSIONS.find((x) => x.id === id), d = document.createElement('div'); d.className = 'mm'; d.textContent = `Mission done: ${m.name} +${m.reward}`; box.append(d); }
+  if (crazy.on && r.coins > 0 && r.raceId) { // v1.54: optional rewarded ad (CrazyGames only): the race's coins again
+    const b = document.createElement('button'); b.className = 'btn x2'; b.type = 'button'; b.textContent = `▶ Watch an ad: double your race coins (+${r.coins})`;
+    b.onclick = async () => {
+      b.disabled = true; b.textContent = 'Loading ad…';
+      const ok = await crazy.rewarded(adPause);
+      if (ok && doubleCoins(r.raceId, r.coins)) { b.textContent = `Doubled! +${r.coins} coins 🎉`; refreshCoins(); } else { b.textContent = 'No ad right now. Try again after the next race.'; }
+    };
+    box.append(b);
+  }
   box.hidden = false;
 }
 function refreshCoins() { const p = getProgress(); $('gCoins').textContent = p.coins; $('misCoins').textContent = p.coins; $('misTitle').textContent = p.title ? 'Title: ' + p.title : 'Finish a whole tier to earn a title'; }
@@ -1941,6 +1956,7 @@ function lagCheck(ms) { // Low is still too slow after the automatic resolution 
 }
 function frame(now) {
   requestAnimationFrame(frame);
+  crazy.playing(((state === 'race' || state === 'online') && race && player && $('res').style.display !== 'flex') || (state === 'sumo' && $('suEnd').hidden)); // tells CrazyGames when someone is actually playing
   if (S.quality === 'lite' && S.fps !== 'max' && now - lastDraw < 29) return; lastDraw = now; // Lite: 30 fps by default (the 120 Hz simulation is unaffected)
   renderer.info.reset();
   const real = Math.max(0, Math.min(0.25, (now - last) / 1000)); // online must make 120 inputs a second even at low frame rates
@@ -2109,8 +2125,8 @@ function exitSumo() {
   leaveSumoView(); toMenu(); showSection('bump'); // back to the Bumpy Karts menu
 }
 $('bPlay').addEventListener('click', startSumo);
-$('suExit').addEventListener('click', exitSumo); $('suMenu').addEventListener('click', exitSumo);
-$('suAgain').addEventListener('click', () => { if (sumo.online()) { leaveSumoView(); lobby.rematch(); } else sumo.again(); }); // online: back to the room, marked ready
+$('suExit').addEventListener('click', exitSumo); $('suMenu').addEventListener('click', afterAd(exitSumo));
+$('suAgain').addEventListener('click', afterAd(() => { if (sumo.online()) { leaveSumoView(); lobby.rematch(); } else sumo.again(); })); // online: back to the room, marked ready
 
 // ---------- home page: Gravity Karts or Bumpy Karts ----------
 function showSection(which) {
@@ -2159,7 +2175,10 @@ showSection(GAME === 'bumpy' ? 'bump' : 'menu'); document.title = `Chaos Club pr
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => AU.init(), { once: true, capture: true }); // browsers only allow sound after a first tap or key: the home music starts then
 
 syncSeg(); buildTune(); applyQuality();
-$('load').style.display = 'none';
+$('load').style.display = 'none'; crazy.loadingStop();
 lobby.openFromLink();
+// CrazyGames: a friend's invite link joins that room; "play with friends" from their site makes a room straight away
+if (crazy.inviteRoom) lobby.joinCode(crazy.inviteRoom); else if (crazy.instantMultiplayer) lobby.instant();
+crazy.onJoinRoom((code) => lobby.joinCode(code));
 requestAnimationFrame(frame);
 globalThis.__gkInfo = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, fps: Math.round(1000 / ftEma), quality: S.quality, ...SC.stats() }); // for the browser checks

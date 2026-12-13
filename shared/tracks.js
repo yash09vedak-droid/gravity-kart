@@ -201,6 +201,8 @@ export const TRACKS = [
       ['diamond', 1370, -1, 'No TREEsome'], ['tree', 1230, 'out'], ['post', 1525, 'out', "DON'T GET HURT"], ['tree', 1700, 'out'], ['planter', 1810, -1],
     ] },
   { name: 'Endless Slope', blurb: '10 km dead straight on one constant slope: no bumps, no flats, the speed just keeps building', ctrl: line(10000), grade: () => 0.09, minGrade: 0.05, smooth: 5, abreast: 4, jumps: 0 },
+  { name: 'Endless Plunge', blurb: '10 km dead straight on one constant steep slope: a 2,000 m fall, speed building all the way', ctrl: line(10000), grade: () => 0.2, minGrade: 0.05, smooth: 5, abreast: 4, jumps: 0 },
+  { name: 'Cliff Run', blurb: '8 km dead straight on one constant 50% slope: a 4,000 m fall', ctrl: line(8000), grade: () => 0.5, minGrade: 0.05, smooth: 5, abreast: 4, jumps: 0 },
 ];
 export const TRACK_COUNT = TRACKS.length;
 export const ALL_LENGTHS = [1]; // (v1.50: no more length buttons; the plumbing stays so old saves and rooms still load)

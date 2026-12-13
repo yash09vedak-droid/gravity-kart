@@ -4,6 +4,10 @@
 
 **Endless Slope (map 14, last in the list): 10,000 m dead straight on one constant 9% slope** (900 m drop, no jumps, no bumps, 4 abreast). Bots finish it in about 4:40 with no falls. Speed rises quickly to about 130 km/h in the first minute, then levels off near 139 km/h because air drag catches up with gravity; a steeper slope raises that ceiling (`grade: () => 0.09` in `shared/tracks.js`).
 
+**Endless Plunge (map 15, last): the same 10,000 m straight but on a constant 20% slope: a 2,000 m fall.** Bots finish in about 3:07 with no falls; top speed about 211 km/h, reached after roughly a minute (`grade: () => 0.2`).
+
+**Cliff Run (map 16, last): 8,000 m straight on a constant 50% slope: a 4,000 m fall.** Bots finish in about 2:10, no falls, top speed about 251 km/h (`grade: () => 0.5`). Name is a placeholder.
+
 **Maps are fixed lengths.** The 3x / 5x / 10x buttons are gone (menu and lobby). Dedicated maps instead: Hillside 1,184 m (unchanged), Switchback Ridge 4,000 m, Grand Descent 7,000 m, Sheer Drop 5,000 m, Free Fall 8,000 m, Terminal Velocity 12,000 m (the last three dead straight, in chapters of different slopes). Names are placeholders: rename in `shared/tracks.js`.
 
 **Map buttons show length, turns and drop** (e.g. `1,184 m · 4 turns · ↓100 m`), shortest first. Turns = separate bends of 35 degrees or more tighter than a 125 m radius (`shared/trackstats.js`).

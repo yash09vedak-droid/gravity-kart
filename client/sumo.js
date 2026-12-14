@@ -188,11 +188,12 @@ export function createSumo(ctx) {
       return;
     }
     // camera: behind your car; once you are out, a high view of the ring
-    const c = A.cars[me], f = new THREE.Vector3(Math.sin(c.h), 0, Math.cos(c.h));
+    const c = A.cars[me], f = new THREE.Vector3(Math.sin(c.h), 0, Math.cos(c.h)), ml = ctx.mouse?.() || { yaw: 0, pitch: 0, moving: () => false };
+    if (ml.yaw) f.applyAxisAngle(new THREE.Vector3(0, 1, 0), -ml.yaw); // v1.59: the mouse swings the camera round your car (GTA style)
     let want, look;
-    if (!c.out || c.fall < 0.6) { want = new THREE.Vector3(c.x, 0, c.z).addScaledVector(f, -7.5).add(new THREE.Vector3(0, 5.2, 0)); look = new THREE.Vector3(c.x, 0.8, c.z).addScaledVector(f, 3); }
+    if (!c.out || c.fall < 0.6) { want = new THREE.Vector3(c.x, 0, c.z).addScaledVector(f, -7.5).add(new THREE.Vector3(0, 5.2 - ml.pitch * 4, 0)); look = new THREE.Vector3(c.x, 0.8 + ml.pitch * 3, c.z).addScaledVector(f, 3); }
     else { const a = t * 0.15; want = new THREE.Vector3(Math.sin(a) * R0 * 1.25, R0 * 1.5, Math.cos(a) * R0 * 1.25); look = new THREE.Vector3(0, 0, 0); }
-    const k = camInit ? 1 - Math.exp(-dt * 5) : 1; camPos.lerp(want, k); camLook.lerp(look, camInit ? 1 - Math.exp(-dt * 8) : 1); camInit = true;
+    const k = camInit ? 1 - Math.exp(-dt * (ml.moving() ? 12 : 5)) : 1; camPos.lerp(want, k); camLook.lerp(look, camInit ? 1 - Math.exp(-dt * 8) : 1); camInit = true;
     shake = Math.max(0, shake - dt * 1.2);
     camera.position.copy(camPos).add(new THREE.Vector3((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, 0)); camera.up.set(0, 1, 0); camera.lookAt(camLook);
     if (Math.abs(camera.fov - 62) > 0.5) { camera.fov = 62; camera.updateProjectionMatrix(); }

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { initFullscreen } from './fullscreen.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mouseDelta } from './mouselook.js';
 import { loadBridgeModels, makeBuddy, makeSling, makeProp, instanceProp, HAT_NAMES } from './bridge-models.js';
 import { createRig, stepRig, kick } from './buddy-physics.js';
 import { createBridge, stepBridge, platform, platformCount, muzzle, spotNodes, tubeCross } from '../shared/bridge.js';
@@ -20,7 +21,7 @@ const H = 1 / 120, $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
 
 // ---------- settings (shared gk-settings, so rider, graphics and volumes match the other games) ----------
-const DEF = { wbHat: 3, quality: isTouch ? 'low' : 'high', music: 60, sfx: 100, wbBots: 4, wbDiff: 'normal', wbLen: 'short', wbCourse: 'bridge' };
+const DEF = { mouseInv: 'off', mouseSpd: 'normal', wbHat: 3, quality: isTouch ? 'low' : 'high', music: 60, sfx: 100, wbBots: 4, wbDiff: 'normal', wbLen: 'short', wbCourse: 'bridge' };
 const readS = () => { try { return { ...DEF, ...(JSON.parse(localStorage.getItem('gk-settings') || 'null') || {}) }; } catch (e) { return { ...DEF }; } };
 let S = readS();
 const save = (patch) => { S = { ...readS(), ...patch }; try { localStorage.setItem('gk-settings', JSON.stringify(S)); } catch (e) {} };
@@ -351,13 +352,13 @@ addEventListener('keyup', (e) => keys.delete(e.code));
 // shooter aim: mouse movement (the pointer is captured on the first click), WASD / arrows, or a finger dragging on the screen
 const AIM_X = 0.0022, AIM_Y = 0.0018;
 function nudgeAim(dyaw, dpitch) {
-  if (B && iRun() && isWreck()) { rcam.yaw = Math.max(-2.6, Math.min(2.6, rcam.yaw + dyaw * 1.6)); rcam.pitch = Math.max(-0.3, Math.min(0.8, rcam.pitch - dpitch * 1.6)); return; } // runner: look around
+  if (B && iRun() && isWreck()) { rcam.yaw = Math.max(-2.6, Math.min(2.6, rcam.yaw - dyaw * 1.6)); /* v1.59: mouse right looks right (it was reversed) */ rcam.pitch = Math.max(-0.3, Math.min(0.8, rcam.pitch - dpitch * 1.6)); return; } // runner: look around
   if (!B || iRun() || !myAim.set) return; const S = B.cfg;
   if (isWreck()) { wcam.yaw += dyaw * 1.6; wcam.pitch = Math.max(0.05, Math.min(1.1, wcam.pitch - dpitch * 1.6)); return; } // the mouse turns the camera (A/D curve a held ball)
   myAim.yaw += dyaw; if (isWreck()) myAim.yaw = Math.max(-1, Math.min(1, myAim.yaw)); myAim.pitch = Math.max(S.PITCH_MIN, Math.min(S.PITCH_MAX, myAim.pitch + dpitch)); }
 canvas.addEventListener('pointermove', (e) => {
   if (state !== 'play') return;
-  if (e.pointerType === 'mouse') nudgeAim(e.movementX * AIM_X, -e.movementY * AIM_Y);
+  if (e.pointerType === 'mouse') { const d = mouseDelta(e, S, AIM_X); nudgeAim(d.yaw, d.pitch); } // v1.59: GTA style, with the shared Mouse look / Mouse speed settings
   else if (e.pointerId === aimTouchId && aimLast) { nudgeAim((e.clientX - aimLast[0]) * 0.006, -(e.clientY - aimLast[1]) * 0.005); aimLast = [e.clientX, e.clientY]; }
 });
 canvas.addEventListener('pointerdown', (e) => { // mouse: hold to draw the band; touch: drag to aim
@@ -647,6 +648,7 @@ function menu() {
   seg('mBots', [1, 2, 3, 4, 5], 'wbBots'); seg('mDiff', ['easy', 'normal', 'hard'], 'wbDiff', ['Easy', 'Normal', 'Hard']);
   seg('mCourse', ['bridge', 'wreck', 'lap'], 'wbCourse', ['Bridge', 'Wrecking', 'Lap']);
   seg('mLen', ['short', 'long'], 'wbLen', ['Short 60 m', 'Long 100 m']); seg('mQual', ['low', 'high'], 'quality', ['Low (phones)', 'High']);
+  seg('mMouse', ['off', 'on'], 'mouseInv', ['Normal', 'Invert up/down']); seg('mMSpd', ['slow', 'normal', 'fast'], 'mouseSpd', ['Slow', 'Normal', 'Fast']); // v1.59: shared with the kart games
   $('mPlay').onclick = () => { audio.unlock(); startMatch(); };
   $('mFriends').onclick = () => { audio.unlock(); audio.sfx('click'); lobby.open(); };
   document.addEventListener('pointerdown', () => { audio.unlock(); if (state === 'menu') audio.music(true); }, { once: true });

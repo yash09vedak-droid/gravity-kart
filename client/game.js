@@ -21,6 +21,7 @@ import { padLink, PAD_URL } from './padlink.js';
 import { unpackPad, PAD_STALE_MS } from '../shared/protocol.js';
 import qrcode from 'qrcode-generator';
 import * as SC from './scenery.js';
+import { createOrbit } from './mouselook.js';
 import { drawEmote } from './emotes.js';
 import { buildMisty } from './misty.js';
 import { loadBuddy, makeBuddy, buddyReady, loadProps, propsReady, disposeBuddy } from './bridge-models.js';
@@ -37,7 +38,7 @@ import { initCrazy, crazy } from './crazy.js';
 try { await Promise.race([Promise.all([document.fonts.load('400 56px Bungee'), document.fonts.load('700 36px Barlow')]), new Promise((r) => setTimeout(r, 2500))]); } catch (e) {}
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-const DEF = { track: 0, road: 'normal', ghost: 'off', length: '1', view: 'chase', mirror: 'on', quality: isTouch ? 'low' : 'high', scene: 'jungle', fps: '30', assist: isTouch ? 'on' : 'off', tilt: 'off', tiltRange: 40, tiltDead: 2, tiltSm: 'normal', tiltInv: 'off', char: '3', rivals: 'on', bSize: 'medium', bShrink: 'on', bRounds: '2', bFloor: 'normal', bDiff: 'normal', bBots: 5, music: 60, sfx: 100, others: 'ahead', tune: { ...TUNE_DEFAULT } };
+const DEF = { track: 0, road: 'normal', ghost: 'off', length: '1', view: 'chase', mirror: 'on', quality: isTouch ? 'low' : 'high', scene: 'jungle', fps: '30', assist: isTouch ? 'on' : 'off', tilt: 'off', tiltRange: 40, tiltDead: 2, tiltSm: 'normal', tiltInv: 'off', mouseInv: 'off', mouseSpd: 'normal', char: '3', rivals: 'on', bSize: 'medium', bShrink: 'on', bRounds: '2', bFloor: 'normal', bDiff: 'normal', bBots: 5, music: 60, sfx: 100, others: 'ahead', tune: { ...TUNE_DEFAULT } };
 let S = DEF;
 try { const j = JSON.parse(localStorage.getItem('gk-settings') || 'null'); if (j) S = { ...DEF, ...j, tune: { ...TUNE_DEFAULT, ...(j.tune || {}) } }; } catch (e) {}
 const save = () => { try { localStorage.setItem('gk-settings', JSON.stringify(S)); } catch (e) {} };
@@ -1342,6 +1343,8 @@ function povArms(m) {
     setLimb(a.arm, vArmW, vArmG);
   }
 }
+// v1.59: GTA-style mouse camera for both kart games (client/mouselook.js): click the game view to capture the mouse, move to look round.
+const mouseCam = createOrbit(canvas, () => S, () => (state === 'race' || state === 'online' || (state === 'sumo' && !sumo.demoing())) && !!(race || state === 'sumo') && !finSeq);
 // Browser checks only (URL has ?peek): __gkPeek(s, side, up, back, yawDeg) parks the camera at a point of the track. Off for players.
 let peek = null;
 if (/[?&]peek\b/.test(location.search)) globalThis.__gkPeek = (s, side = 0, up = 6, back = 12, yaw = 0) => {
@@ -1382,7 +1385,7 @@ function updCamera(dt, t) {
     // and is wide (see the fov below). Your hands come in from the bottom corners, as in the real footage.
     povT += ((p.tuck ? 1 : 0) - povT) * Math.min(1, dt * 6);
     want = vP.clone().addScaledVector(vN, POV_CAM.up - povT * 0.12).addScaledVector(vF, POV_CAM.back - povT * 0.05);
-    look = want.clone().addScaledVector(vF, 10).addScaledVector(vN, -POV_CAM.pitch);
+    look = want.clone().addScaledVector(mouseCam.yaw ? vF.clone().applyAxisAngle(vN, -mouseCam.yaw) : vF, 10).addScaledVector(vN, -POV_CAM.pitch + mouseCam.pitch * 8); // v1.59: the mouse turns your head
     const roll = (m.userData.upper.rotation.z || 0) * POV_CAM.roll; // the helmet's lean, from the rider animation
     camPos.copy(want); camLook.copy(look); camUp.copy(vN).multiplyScalar(Math.cos(roll)).addScaledVector(vX, -Math.sin(roll)).normalize();
   } else if (finSeq && !spec) { // finish: a camera off to the side and behind, following the ramp jump and the landing
@@ -1393,7 +1396,8 @@ function updCamera(dt, t) {
   } else {
     const ap = Math.abs(p.psi), ca = p.psi * (ap < Math.PI / 2 ? 0.5 + 0.5 * (ap / (Math.PI / 2)) ** 2 : 1); // behind the kart: half its angle when it points downhill, all of it once it turns round
     const back = vT.clone().multiplyScalar(Math.cos(ca)).addScaledVector(vR, Math.sin(ca)).normalize();
-    want = vP.clone().addScaledVector(back, -4.8).addScaledVector(UP, 1.9);
+    if (mouseCam.yaw) back.applyAxisAngle(UP, -mouseCam.yaw); // v1.59: the mouse swings the camera round the kart (GTA style)
+    want = vP.clone().addScaledVector(back, -4.8).addScaledVector(UP, 1.9 - mouseCam.pitch * 2.4);
     if (tr.edge) { // riding a bobsleigh wall: keep the camera inside the run (behind the kart it would end up outside the wall), a little above it
       wallAt(tr, p.s, p.d, WAc);
       if (WAc.side && WAc.side === Math.sign(p.d)) {
@@ -1401,12 +1405,12 @@ function updCamera(dt, t) {
         if (pull > 0) { sample(tr, p.s, O); want.x += WAc.side * O.tz * pull; want.z -= WAc.side * O.tx * pull; want.y += pull * 0.25; }
       }
     }
-    look = vP.clone().addScaledVector(vF, 3).addScaledVector(UP, 0.6);
+    look = vP.clone().addScaledVector(mouseCam.yaw ? vF.clone().applyAxisAngle(UP, -mouseCam.yaw) : vF, 3).addScaledVector(UP, 0.6 + mouseCam.pitch * 3);
     // v1.48: put back on the road after a fall: the kart is turned straight and moved, so the camera glides to its new place (about 0.9 s)
     // at a gentle pace that picks up again, instead of whipping round at the normal follow speed
     const fell = p.fallen > 0; if (fellWas && !fell) camEase = 0.9; fellWas = fell; camEase = Math.max(0, camEase - dt);
     const eased = camEase > 0 ? 1 - camEase / 0.9 : 1; // 0 right after the respawn, 1 when it has settled
-    const f = camInit ? 1 - Math.exp(-dt * (2.5 + 4.5 * eased * eased)) : 1;
+    const f = camInit ? 1 - Math.exp(-dt * (mouseCam.moving() ? 12 : 2.5 + 4.5 * eased * eased)) : 1; // a moving mouse is followed tightly
     camPos.lerp(want, f); camLook.lerp(look, camInit ? 1 - Math.exp(-dt * (4 + 8 * eased * eased)) : 1);
     camUp.lerp(vN.clone().multiplyScalar(0.35).addScaledVector(UP, 0.65).normalize(), 1 - Math.exp(-dt * 4));
   }
@@ -2022,7 +2026,7 @@ function frame(now) {
   } else if (state === 'replay') replayFrame(dt, t);
   else if (state === 'sumo' || sumo.demoing()) { sumo.frame(dt); AU.update(null); } // a match, or the bots' match behind the Bumpy Karts menu
   else AU.update(null);
-  phone.tick(); AU.score(); updCamera(dt, t); updSky(dt); SC.tickSea(dt); SC.update(camera.position, dt, race && player ? Math.abs(player.v) : 0, !!race && (state === 'race' || state === 'online')); updEmotes(dt); updSays(dt); callerTick(dt);
+  phone.tick(); AU.score(); updCamera(dt, t); updSky(dt); mouseCam.tick(dt); SC.tickSea(dt); SC.update(camera.position, dt, race && player ? Math.abs(player.v) : 0, !!race && (state === 'race' || state === 'online')); updEmotes(dt); updSays(dt); callerTick(dt);
   renderer.render(scene, camera);
   if (state !== 'replay' && state !== 'sumo' && !sumo.demoing()) drawMirror();
 }
@@ -2131,6 +2135,7 @@ function seatedBuddy(color, hat = 3) { // the mascot in the racer's colour and c
 const sumo = createSumo({ scene, camera, $, toast, input: sumoInput, racers: sumoRacers, sfx: (name, ...a) => AU.play(name, ...a),
   riderFor: (char, color) => null, // riders are Blob Buddies now (buddyFor)
   buddyFor: seatedBuddy,
+  mouse: () => mouseCam, // v1.59: GTA-style mouse camera behind your bumper car
 
   bumper: (color) => buildBumperModel(color, !shiny()),
   quality: () => S.quality, look: sumoLook,
@@ -2216,4 +2221,4 @@ lobby.openFromLink();
 if (crazy.inviteRoom) lobby.joinCode(crazy.inviteRoom); else if (crazy.instantMultiplayer) lobby.instant();
 crazy.onJoinRoom((code) => lobby.joinCode(code));
 requestAnimationFrame(frame);
-globalThis.__gkInfo = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, fps: Math.round(1000 / ftEma), quality: S.quality, ...SC.stats() }); // for the browser checks
+globalThis.__gkInfo = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, fps: Math.round(1000 / ftEma), quality: S.quality, mouse: [+mouseCam.yaw.toFixed(2), +mouseCam.pitch.toFixed(2)], ...SC.stats() }); // for the browser checks

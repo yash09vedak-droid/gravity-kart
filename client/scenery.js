@@ -1,4 +1,4 @@
-// Gravity Karts scenery (v1.40.0): Jungle and Snow Jungle. Client only; the simulation never sees any of this.
+// Gravity Karts scenery (v1.40.0): Jungle and Snow Jungle; v1.58: Coast (sea and beach on one side, mountains on the other, finish on the sand). Client only; the simulation never sees any of this.
 //   models/gk-jungle.glb (art/gk_jungle.py) -> every prop is baked into ONE vertex-coloured geometry and drawn as instanced meshes.
 //   The vegetation is cut into 96 m chunks along the track, so only the stretch you can see is drawn (three.js cannot skip single instances).
 //   Each quality tier (lite / low / medium / high) has its own density, draw distance, fog and snow.
@@ -7,7 +7,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sample, worldPos } from '../shared/core.js';
 
-export const SCENES = ['jungle', 'snow'];
+export const SCENES = ['jungle', 'snow', 'coast'];
 let src = null;
 export const ready = () => !!src;
 export async function load(base = import.meta.env?.BASE_URL || '/') {
@@ -21,6 +21,9 @@ export const LOOK = {
     ground: ['#2b5b28', '#4a4a2a', '#1b411f'], soil: '#4b3a28', crowns: ['#1a5a2a', '#23702f', '#2f8438', '#17501f'] },
   snow: { top: '#7fa6c9', mid: '#c9dcea', hor: '#e6eef4', fog: '#dde8f0', hemiSky: '#eaf2ff', hemiGround: '#8e9aa6', hemi: 1.25, sun: '#fff3e6', sunI: 2.0, floor: '#e8f0f5',
     ground: ['#e9f0f5', '#d3dfe8', '#b9c9d6'], soil: '#b7aea0', crowns: ['#5f8f78', '#6fa28a', '#7bb095', '#4e7f69'] },
+  coast: { top: '#1f86dd', mid: '#86cdf3', hor: '#eaf7ff', fog: '#c4e8f6', hemiSky: '#fff6e2', hemiGround: '#6f8f4a', hemi: 1.2, sun: '#fff0cc', sunI: 2.5, floor: '#1fa6dd',
+    ground: ['#5cbf47', '#9aa35a', '#3f9a3a'], soil: '#e6cf94', crowns: ['#2f9a3f', '#3fb24a', '#57c25a', '#24803a'],
+    sea: '#1fb0e6', seaFar: '#2a8fd0', sand: '#f3dfa6', rock: '#8f8679', rockHi: '#b5ab9c', fogK: 1.5 },
 };
 // dens: near / mid / far plants; range: draw distance of each band (m); fog [near, far]; snow: flakes; scale: render scale of the screen
 // (anything past the fog is invisible, so no band is drawn further than its fog allows)
@@ -97,7 +100,10 @@ export function build(ctx) {
     for (let i = 0; i < count; i++) {
       const s = R() * tr.len, side = R() < 0.5 ? -1 : 1, off = sp.off[0] + R() * (sp.off[1] - sp.off[0]), k = sp.sc[0] + R() * (sp.sc[1] - sp.sc[0]);
       sample(tr, s, o); worldPos(o, side * (tr.halfW + off), p); const x = p.x, z = p.z, g = groundAt(x, z); if (g.d < tr.halfW + 1.4) continue; // not on another stretch of road
+      if (ctx.seaY !== undefined && g.y < ctx.seaY + 0.4) continue; // coast: nothing grows under the sea
+      if (g.coast === 'sea' && (sp.band === 2 || R() < 0.8)) continue; // coast: the sea side stays open (a few plants and palms), so you see the water
       let name = sp.n[Math.floor(R() * sp.n.length)];
+      if (curKind === 'coast' && sp.band > 0 && !/Palm/.test(name) && R() < 0.8) name = 'Palm_A'; // coast: mostly palms
       if (sp.band === 1 && !T.full && !/_Lite$|Thin|Palm/.test(name)) name += '_Lite'; // lite: simple trees only
       const rot = R() * 6.283; put(sp.band, s, name, x, g.y - (sp.band === 0 ? 0.05 : 0.2), z, k, rot, side);
       if (sp.vine && R() < sp.vine * dens) { const a = R() * 6.283; put(1, s, 'Vine_A', x + Math.cos(a) * 1.6 * k, g.y + 6.6 * k, z + Math.sin(a) * 1.6 * k, 1, R() * 6.283, side); }
@@ -178,7 +184,34 @@ export function shadeTexture() {
 
 // ---------- sky, backdrop, light, fog ----------
 let skyG = null, bands = [], snow = null, snowN = 0;
+// Coast: one painting round the whole circle (repeat 1): the sea and its horizon across one arc (centred at u = 0.5), mountain ranges
+// everywhere else (bluish far range, greener near range), stepping down to low headlands at the sea's edge. `eye` is the canvas row at eye level.
+function coastTex(far) {
+  const L = LOOK.coast, W = 2048, H = 256, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), r = rng(far ? 17 : 13);
+  const eye = far ? 150 : 139, haze = new THREE.Color(L.fog), col = (hex, m) => `#${new THREE.Color(hex).lerp(haze, m).getHexString()}`;
+  const seaW = 0.36, land = (u) => { const d = Math.abs(u - 0.5); return Math.min(1, Math.max(0, (d - seaW / 2) / 0.12)); }; // 0 over the sea, 1 inland
+  // sea: from the horizon down, lighter near the horizon
+  const gr = g.createLinearGradient(0, eye, 0, H); gr.addColorStop(0, col(L.seaFar, far ? 0.22 : 0.12)); gr.addColorStop(1, col(L.sea, 0.05));
+  g.fillStyle = gr; g.fillRect(0, eye, W, H - eye);
+  if (far) { g.fillStyle = col('#ffffff', 0.2); for (let i = 0; i < 60; i++) { const x = W * (0.3 + r() * 0.4), y = eye + 4 + r() * 90; g.fillRect(x, y, 10 + r() * 30, 1.5); } }
+  // mountain ridge: a jagged line whose height fades to nothing over the sea arc
+  const ridge = (base, amp, colr, snowCap) => {
+    g.fillStyle = colr; g.beginPath(); g.moveTo(0, H); let peaks = [];
+    for (let x = 0; x <= W; x += 8) {
+      const u = x / W, k = land(u), n = Math.sin(u * 37 + (far ? 1 : 4)) * 0.35 + Math.sin(u * 91 + 2) * 0.2 + Math.sin(u * 13) * 0.45;
+      const h = k * (amp * (0.55 + 0.45 * n)) + k * 6; g.lineTo(x, eye - h + base); if (snowCap && h > amp * 0.82) peaks.push([x, eye - h + base]);
+    }
+    g.lineTo(W, H); g.closePath(); g.fill();
+    if (snowCap) { g.fillStyle = col('#ffffff', 0.25); for (const [x, y] of peaks) { g.beginPath(); g.moveTo(x - 7, y + 9); g.lineTo(x, y); g.lineTo(x + 7, y + 9); g.fill(); } }
+  };
+  if (far) { ridge(6, 110, col('#5f7fa8', 0.22), true); ridge(14, 70, col('#4f7a7f', 0.18), false); }
+  else { ridge(10, 60, col('#3a7a46', 0.12), false); ridge(18, 34, col('#4c9a48', 0.06), false); }
+  // a couple of small islands out at sea (far band)
+  if (far) for (const u of [0.42, 0.57]) { g.fillStyle = col('#4f8f5a', 0.5); g.beginPath(); g.ellipse(u * W, eye + 3, 26, 9, 0, Math.PI, 2 * Math.PI); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.repeat.set(1, 1); return t;
+}
 function backdropTex(kind, far) {
+  if (kind === 'coast') return coastTex(far);
   const L = LOOK[kind], c = document.createElement('canvas'); c.width = 1024; c.height = 256; const g = c.getContext('2d'), r = rng(far ? 7 : 3), haze = new THREE.Color(L.fog), mix = far ? 0.62 : 0.36;
   const col = (hex) => `#${new THREE.Color(hex).lerp(haze, mix).getHexString()}`;
   g.fillStyle = col(L.crowns[3]); g.fillRect(0, 150, 1024, 106);
@@ -203,15 +236,39 @@ const fogCol = new THREE.Color();
 // ctx: { scene, SKY, hemi, sun, floor (mesh), dome (mesh) }
 export function applyLook(ctx, kind, quality) {
   const L = LOOK[kind], T = tier(quality); curKind = kind; curQ = quality;
-  ctx.SKY.set(L.fog); ctx.scene.fog.color.copy(ctx.SKY); const k = kind === 'snow' ? 0.85 : 1; ctx.scene.fog.near = T.fog[0] * k; ctx.scene.fog.far = T.fog[1] * k;
+  ctx.SKY.set(L.fog); ctx.scene.fog.color.copy(ctx.SKY); const k = kind === 'snow' ? 0.85 : L.fogK || 1; ctx.scene.fog.near = T.fog[0] * k; ctx.scene.fog.far = T.fog[1] * k;
   ctx.hemi.color.set(L.hemiSky); ctx.hemi.groundColor.set(L.hemiGround); ctx.hemi.intensity = L.hemi; ctx.sun.color.set(L.sun); ctx.sun.intensity = L.sunI;
   ctx.floor.material.color.set(L.floor);
   const pos = ctx.dome.geometry.attributes.position, cols = ctx.dome.geometry.attributes.color, top = new THREE.Color(L.top), mid = new THREE.Color(L.mid), hor = new THREE.Color(L.hor), c = new THREE.Color();
   for (let i = 0; i < pos.count; i++) { const h = Math.max(0, pos.getY(i) / 850); if (h < 0.25) c.copy(hor).lerp(mid, h / 0.25); else c.copy(mid).lerp(top, Math.min(1, (h - 0.25) / 0.6)); cols.setXYZ(i, c.r, c.g, c.b); }
   cols.needsUpdate = true;
-  for (const b of bands) { b.material.map?.dispose(); b.material.map = backdropTex(kind, b.userData.far); b.material.needsUpdate = true; b.visible = T.range[2] > 0 || true; }
+  for (const b of bands) { b.material.map?.dispose(); b.material.map = backdropTex(kind, b.userData.far); b.material.needsUpdate = true; b.visible = T.range[2] > 0 || true; b.rotation.y = kind === 'coast' ? bandYaw : 0; }
   snowN = Math.min(450, T.snow); if (snow) snow.geometry.setDrawRange(0, snowN);
   if (snow && snowN) { const a = snow.geometry.attributes.position.array; for (let i = 0; i < 450; i++) { a[i * 3] = (Math.random() - 0.5) * 18; a[i * 3 + 1] = Math.random() * 12 - 5; a[i * 3 + 2] = -(2 + Math.random() * 36); } snow.geometry.attributes.position.needsUpdate = true; }
+}
+// Coast: which way the sea lies. w = unit [x, z] toward the sea; the painted sea arc (texture u = 0.5, the band's local -z) is turned to face it.
+let bandYaw = 0;
+export function orientCoast(w) { bandYaw = Math.atan2(-w[0], -w[1]); for (const b of bands) b.rotation.y = curKind === 'coast' ? bandYaw : 0; }
+// Coast: the sea itself (a big flat plane at sea level, gently scrolling ripples) and the sand texture for the beach finish
+let seaMesh = null, seaTexture = null, sandTexture = null;
+function rippleTex() {
+  if (seaTexture) return seaTexture;
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), r = rng(31);
+  g.fillStyle = LOOK.coast.sea; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 70; i++) { g.strokeStyle = `rgba(255,255,255,${0.25 + r() * 0.35})`; g.lineWidth = 2 + r() * 2; g.lineCap = 'round'; const x = r() * 256, y = r() * 256; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 9, y - 5, x + 18, y); g.stroke(); }
+  seaTexture = new THREE.CanvasTexture(c); seaTexture.colorSpace = THREE.SRGBColorSpace; seaTexture.wrapS = seaTexture.wrapT = THREE.RepeatWrapping; seaTexture.repeat.set(120, 120); return seaTexture;
+}
+export function sea(world, x, z, y, size = 6000) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: rippleTex() }));
+  m.position.set(x, y, z); m.receiveShadow = false; world.add(m); seaMesh = m; return m;
+}
+export function tickSea(dt) { if (seaTexture && seaMesh?.parent) { seaTexture.offset.x += dt * 0.004; seaTexture.offset.y += dt * 0.007; } }
+export function sandTex() {
+  if (sandTexture) return sandTexture;
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), r = rng(41);
+  g.fillStyle = LOOK.coast.sand; g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 500; i++) { g.fillStyle = r() < 0.5 ? 'rgba(200,160,90,.35)' : 'rgba(255,250,230,.6)'; g.fillRect(r() * 128, r() * 128, 2, 2); }
+  sandTexture = new THREE.CanvasTexture(c); sandTexture.colorSpace = THREE.SRGBColorSpace; sandTexture.wrapS = sandTexture.wrapT = THREE.RepeatWrapping; return sandTexture;
 }
 // the colours the terrain tiles use for each scene
 export const groundColors = (kind) => LOOK[kind].ground.map((h) => new THREE.Color(h));

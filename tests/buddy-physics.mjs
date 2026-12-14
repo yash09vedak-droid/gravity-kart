@@ -55,7 +55,7 @@ test('buddy.glb has every part the game moves, 8 hats, the Paint material, and s
   const j = glb('buddy.glb'), names = new Set(j.nodes.map((n) => n.name));
   for (const n of ['Buddy', 'Body', 'Belly', 'EyeL', 'EyeR', 'PupilL', 'PupilR', 'ArmL', 'ArmR', 'LegL', 'LegR', 'HatAnchor', 'Prop', ...Array.from({ length: 8 }, (_, i) => 'Hat' + i)]) assert.ok(names.has(n), n);
   assert.ok(j.materials.some((m) => m.name === 'Paint'));
-  const kb = statSync(new URL('../client/public/models/buddy.glb', import.meta.url)).size / 1024; assert.ok(kb < 350, `${kb.toFixed(0)} KB`);
+  const kb = statSync(new URL('../client/public/models/buddy.glb', import.meta.url)).size / 1024; assert.ok(kb < 500, `${kb.toFixed(0)} KB`); // v1.57: the Chaos Club mascot (shirt print, backpack, wigs) is about 480 KB
 });
 test('bbb-props.glb has the bridge, the slingshot (band tips and Band colour), pool walkway, gate, towers, rings, tents, trees, and stays small', () => {
   const j = glb('bbb-props.glb'), names = new Set(j.nodes.map((n) => n.name));

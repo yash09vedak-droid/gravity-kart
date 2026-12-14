@@ -3,7 +3,7 @@ import { GAME } from './which-game.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-export const CHAR_NAMES = ['Rex', 'Mochi', 'Zippy', 'Koa', 'Blaze', 'Pixie', 'Finn', 'Pom'];
+export const CHAR_NAMES = ['Cap', 'Beanie', 'Crown', 'Propeller', 'Bunny', 'Curly wig', 'Pigtails', 'Afro']; // v1.57: the mascot's head items (same list as HAT_NAMES in bridge-models.js)
 let kartSrc = null, bumperSrc = null;
 // Blender numbers repeated names (Upper, Upper001, ...), so look nodes up by prefix
 const byPrefix = (root, prefix) => { let f = null; root.traverse((o) => { if (!f && o !== root && o.name.startsWith(prefix) && !o.isMesh) f = o; }); return f; };

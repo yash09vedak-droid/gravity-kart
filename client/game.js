@@ -37,7 +37,7 @@ import { initCrazy, crazy } from './crazy.js';
 try { await Promise.race([Promise.all([document.fonts.load('400 56px Bungee'), document.fonts.load('700 36px Barlow')]), new Promise((r) => setTimeout(r, 2500))]); } catch (e) {}
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-const DEF = { track: 0, road: 'normal', ghost: 'off', length: '1', view: 'chase', mirror: 'on', quality: isTouch ? 'low' : 'high', scene: 'jungle', fps: '30', assist: isTouch ? 'on' : 'off', tilt: 'off', tiltRange: 40, tiltDead: 2, tiltSm: 'normal', tiltInv: 'off', char: '0', rivals: 'on', bSize: 'medium', bShrink: 'on', bRounds: '2', bFloor: 'normal', bDiff: 'normal', bBots: 5, music: 60, sfx: 100, others: 'ahead', tune: { ...TUNE_DEFAULT } };
+const DEF = { track: 0, road: 'normal', ghost: 'off', length: '1', view: 'chase', mirror: 'on', quality: isTouch ? 'low' : 'high', scene: 'jungle', fps: '30', assist: isTouch ? 'on' : 'off', tilt: 'off', tiltRange: 40, tiltDead: 2, tiltSm: 'normal', tiltInv: 'off', char: '3', rivals: 'on', bSize: 'medium', bShrink: 'on', bRounds: '2', bFloor: 'normal', bDiff: 'normal', bBots: 5, music: 60, sfx: 100, others: 'ahead', tune: { ...TUNE_DEFAULT } };
 let S = DEF;
 try { const j = JSON.parse(localStorage.getItem('gk-settings') || 'null'); if (j) S = { ...DEF, ...j, tune: { ...TUNE_DEFAULT, ...(j.tune || {}) } }; } catch (e) {}
 const save = () => { try { localStorage.setItem('gk-settings', JSON.stringify(S)); } catch (e) {} };
@@ -288,7 +288,7 @@ function buildWorld() {
   function gateAt(s, text, color, finish) { sample(tr, s, O); const a = new THREE.Vector3(), b = new THREE.Vector3(); worldPos(O, -tr.halfW - 0.4, a); worldPos(O, tr.halfW + 0.4, b); const r = SC.gate(world, finish, a, b, tr.halfW, text, color); if (r) worldTex.push(r.tex); return r; }
   if (!gateAt(36.6, 'START', '#0f6b45', false)) banner(36.6, 'START', '#0f6b45'); // the old flat banner is the fallback if the models fail to load
   if (!gateAt(FIN + 1, 'FINISH', '#c0261a', true)) banner(FIN + 1, 'FINISH', '#c0261a');
-  strip(0, OPEN, -tr.halfW, tr.halfW, 0.012, 1 / 30, wlam({ map: SC.shadeTexture(), transparent: true, opacity: S.scene === 'snow' ? 0.5 : 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 2); // sun through the leaves
+  strip(0, OPEN, -tr.halfW, tr.halfW, 0.012, 1 / 30, wlam({ map: SC.shadeTexture(), transparent: true, opacity: S.scene === 'snow' ? 0.5 : S.scene === 'coast' ? 0.3 : 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 2); // sun through the leaves
   
   // terrain
   minX = 1e9; maxX = -1e9; minZ = 1e9; maxZ = -1e9;
@@ -310,10 +310,24 @@ function buildWorld() {
     if (bi < 0) { for (let i = 0; i < tr.n; i += 9) { const ex = tr.px[i] - x, ez = tr.pz[i] - z, d = ex * ex + ez * ez; if (d < bd) { bd = d; bi = i; } } }
     return { d: Math.sqrt(bd), i: bi };
   }
+  // v1.58 Coast: the sea lies to one side of the start-to-finish line (fixed in the world, so hairpins do not swap it) and beyond the
+  // finish; that side falls away to the sea, the other side climbs into mountains. Sea level is just under the finish line.
+  const coast = S.scene === 'coast', iF = Math.min(tr.n - 1, Math.round(FIN / DSTEP)), seaY = tr.py[iF] - 1.3;
+  const fdx = tr.px[iF] - tr.px[0], fdz = tr.pz[iF] - tr.pz[0], fl = Math.hypot(fdx, fdz) || 1, seaW = [-fdz / fl, fdx / fl]; // left of the overall run
+  const iF2 = Math.max(0, iF - 10), tfx = tr.px[iF] - tr.px[iF2], tfz = tr.pz[iF] - tr.pz[iF2], tfl = Math.hypot(tfx, tfz) || 1; // direction of travel at the finish
   function groundAt(x, z) {
     const { d, i: bi } = nearest(x, z), by = tr.py[bi];
     if (tr.ramps.length && bi * DSTEP > FIN && d < LAND_W + 4) return { d: 0, y: by - 0.4 }; // under the landing area
     const rise = Math.max(0, d - tr.halfW - 4) * 0.22;
+    if (coast) {
+      const e = Math.max(0, d - tr.halfW - 4), base = by - 1, bump = Math.sin(x * 0.05) * Math.cos(z * 0.04) * Math.min(1, e / 4);
+      const seaward = (x - tr.px[bi]) * seaW[0] + (z - tr.pz[bi]) * seaW[1] > 0, past = bi >= iF - 2 && ((x - tr.px[iF]) * tfx + (z - tr.pz[iF]) * tfz) / tfl > 4;
+      if (seaward || past) { // down to the sea: a gentle beach near sea level, a steep cliff higher up; never more than 50 m below the road
+        const above = base - seaY, drop = e * (0.05 + 0.55 * Math.min(1, Math.max(0, (above - 2) / 18))) + (past ? e * 0.08 : 0);
+        return { d, y: Math.max(seaY - 4, base - Math.min(drop, 50, above + 4)) + bump * 0.6, coast: 'sea', by };
+      }
+      return { d, y: base + Math.min(e * 0.42, 170) + bump * 4 + Math.sin(x * 0.011 + z * 0.017) * Math.min(1, e / 30) * 12, coast: 'land', by };
+    }
     return { d, y: by - 1 + Math.min(rise, 30) + Math.sin(x * 0.05) * Math.cos(z * 0.04) * Math.min(1, rise / 4) * 3 };
   }
   // terrain: 400 m tiles, only where the track passes (a long track gets more tiles, not coarser ones)
@@ -321,6 +335,7 @@ function buildWorld() {
     const TILE = 400, SEG = 50, tiles = new Set();
     for (let i = 0; i < tr.n; i += 20) for (const ox of [-180, 0, 180]) for (const oz of [-180, 0, 180]) tiles.add(`${Math.floor((tr.px[i] + ox) / TILE)},${Math.floor((tr.pz[i] + oz) / TILE)}`);
     const [c1, c2, c3] = SC.groundColors(S.scene), soil = SC.soilColor(S.scene), c = new THREE.Color(); // the scene's ground colours; soil by the road
+    const cSand = new THREE.Color(SC.LOOK.coast.sand), cWet = new THREE.Color('#c9b07a'), cRock = new THREE.Color(SC.LOOK.coast.rock), cRockHi = new THREE.Color(SC.LOOK.coast.rockHi);
     const mat = wlam({ vertexColors: true, map: SC.groundTexture(S.scene) });
     for (const t of tiles) {
       const [tx, tz] = t.split(',').map(Number), g = new THREE.PlaneGeometry(TILE, TILE, SEG, SEG); g.rotateX(-Math.PI / 2);
@@ -329,6 +344,12 @@ function buildWorld() {
         const x = pa.getX(i) + (tx + 0.5) * TILE, z = pa.getZ(i) + (tz + 0.5) * TILE; const r = groundAt(x, z);
         const patch = Math.sin(x * 0.013 + z * 0.007) * Math.cos(z * 0.011 - x * 0.004); // big soft patches, so the hills are not one flat colour
         pa.setXYZ(i, x, r.y, z); c.copy(c1).lerp(c2, Math.min(1, Math.max(0, (r.d - 8) / 40)) * 0.45 + Math.max(0, patch) * 0.35 + Math.random() * 0.1).lerp(c3, Math.max(0, -patch) * 0.5); c.lerp(soil, Math.max(0, 1 - Math.max(0, r.d - tr.halfW) / 5) * 0.8);
+        if (coast) { // sand by the sea, bare rock high on the mountains
+          const high = r.y - (r.by - 1);
+          if (r.y < seaY + 2.2) c.copy(cSand).lerp(cWet, Math.max(0, Math.min(1, (seaY + 0.6 - r.y) / 1.2)) * 0.6);
+          else if (r.y < seaY + 4) c.lerp(cSand, (seaY + 4 - r.y) / 1.8);
+          if (r.coast === 'land' && high > 18) c.lerp(cRock, Math.min(0.85, (high - 18) / 30)).lerp(cRockHi, Math.max(0, Math.min(0.6, (high - 60) / 60)));
+        }
         cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
       }
       g.setAttribute('color', new THREE.BufferAttribute(cols, 3)); g.computeVertexNormals(); g.computeBoundingSphere();
@@ -336,7 +357,13 @@ function buildWorld() {
     }
   }
   if (tr.scenery || tr.bridge) buildMisty({ tr, world, sample, worldPos, strip, wlam, groundAt, SC, kerbTex, roadTex, worldTex, quality: S.quality }); // v1.50: Misty Pass dressing
-  SC.build({ tr, groundAt, world, kind: S.scene, quality: S.quality }); builtQ = S.quality; builtKind = S.scene; // jungle plants, in chunks along the track
+  if (coast) { // the sea, the road turning to sand for the beach finish, and the backdrop's sea arc turned to face the sea
+    SC.sea(world, tr.px[iF], tr.pz[iF], seaY, 7000); SC.orientCoast(seaW);
+    const sandM = (o) => wlam({ map: SC.sandTex(), transparent: true, opacity: o, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
+    strip(Math.max(0, FIN - 70), Math.max(0, FIN - 35), -tr.halfW - 0.2, tr.halfW + 0.2, 0.02, 1 / 6, sandM(0.45), 1);
+    strip(Math.max(0, FIN - 35), L, -tr.halfW - 0.2, tr.halfW + 0.2, 0.022, 1 / 6, sandM(0.97), 1);
+  }
+  SC.build({ tr, groundAt, world, kind: S.scene, quality: S.quality, seaY: coast ? seaY : undefined }); builtQ = S.quality; builtKind = S.scene; // jungle plants, in chunks along the track
   buildTrackside(groundAt);
 }
 
@@ -476,11 +503,11 @@ function bake(parts) {
   });
   const out = mergeGeometries(list); list.forEach((g) => g.dispose()); return out;
 }
-// The rider (v1.42.0): the helmeted Blob Buddy in the racer's colour, sitting in the seat with its legs forward under the hood.
+// The rider (v1.42.0; v1.57: the Chaos Club mascot wearing the racer's chosen head item): in the racer's colour, sitting in the seat with its legs forward under the hood.
 // It sits inside `upper`, so the spring, lean and tuck animation below moves it like the old rider; its own arms are hidden and the kart's arms reach the bar.
 const RIDE = { scale: 0.8, y: -0.36, z: 0.02, leg: Math.PI / 2 };
-function buddyRider(col) {
-  const b = makeBuddy(col, 8, !shiny(), !lowQ());
+function buddyRider(col, hat = 3) {
+  const b = makeBuddy(col, hat, !shiny(), !lowQ());
   for (const l of b.legs) l.rotation.x += RIDE.leg;
   for (const a of b.arms) a.visible = false;
   b.root.scale.setScalar(RIDE.scale); b.root.position.set(0, RIDE.y, RIDE.z);
@@ -491,7 +518,7 @@ function buddyRider(col) {
 const dropKart = (m) => { scene.remove(m); if (m.userData.buddy) disposeBuddy(m.userData.buddy); }; // the Buddy's meshes are its own
 // The same kart built from the Blender models. Pieces keep the names and positions the animation below relies on (upper, bar, lever, pupils).
 function glbKart(k, i, player, col) {
-  const g = new THREE.Group(), m = buildKartModel(charOf(k, i, player), col, !shiny()), r = buddyRider(col);
+  const ch = charOf(k, i, player), g = new THREE.Group(), m = buildKartModel(ch, col, !shiny()), r = buddyRider(col, ch);
   m.parts.forEach((p) => g.add(p)); g.add(r.upper); g.userData.buddy = r.buddy;
   const plate = new THREE.Mesh(geo.plate, numberPlate(i + 1)); plate.position.set(0, 0.36, -0.94); plate.rotation.set(-0.5, Math.PI, 0); g.add(plate);
   const armGeo = bake([[geo.limb2, col, 0, 0, 0]]);
@@ -1315,7 +1342,15 @@ function povArms(m) {
     setLimb(a.arm, vArmW, vArmG);
   }
 }
+// Browser checks only (URL has ?peek): __gkPeek(s, side, up, back, yawDeg) parks the camera at a point of the track. Off for players.
+let peek = null;
+if (/[?&]peek\b/.test(location.search)) globalThis.__gkPeek = (s, side = 0, up = 6, back = 12, yaw = 0) => {
+  if (!tr) return false; sample(tr, Math.max(0, Math.min(tr.len, s)), O); const at = new THREE.Vector3(); worldPos(O, side, at);
+  const f = new THREE.Vector3(O.tx, 0, O.tz).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), (yaw * Math.PI) / 180);
+  peek = { pos: at.clone().addScaledVector(f, -back).add(new THREE.Vector3(0, up, 0)), look: at.clone().addScaledVector(f, 30) }; return true;
+};
 function updCamera(dt, t) {
+  if (peek) { camera.position.copy(peek.pos); camera.lookAt(peek.look); return; }
   if (state === 'sumo' || sumo.demoing()) return; // bumper sumo runs its own camera
   if (homeOn()) { homeTick(t); return; }
   if (partyOn()) { partyTick(dt, t); return; }
@@ -1987,7 +2022,7 @@ function frame(now) {
   } else if (state === 'replay') replayFrame(dt, t);
   else if (state === 'sumo' || sumo.demoing()) { sumo.frame(dt); AU.update(null); } // a match, or the bots' match behind the Bumpy Karts menu
   else AU.update(null);
-  phone.tick(); AU.score(); updCamera(dt, t); updSky(dt); SC.update(camera.position, dt, race && player ? Math.abs(player.v) : 0, !!race && (state === 'race' || state === 'online')); updEmotes(dt); updSays(dt); callerTick(dt);
+  phone.tick(); AU.score(); updCamera(dt, t); updSky(dt); SC.tickSea(dt); SC.update(camera.position, dt, race && player ? Math.abs(player.v) : 0, !!race && (state === 'race' || state === 'online')); updEmotes(dt); updSays(dt); callerTick(dt);
   renderer.render(scene, camera);
   if (state !== 'replay' && state !== 'sumo' && !sumo.demoing()) drawMirror();
 }
@@ -2085,9 +2120,9 @@ function callerTick(dt) {
 }
 function placeAt(obj, s, d, psi, h) { kartFrame({ s, d, psi, h: 0, vy: 0, v: 1 }); obj.position.copy(vP).addScaledVector(vN, h); obj.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(vX, vN, vF.clone().negate())); }
 
-function seatedBuddy(color) { // the helmeted Blob Buddy, in the racer's colour, sitting in the seat: legs forward under the hood, hands on the wheel
+function seatedBuddy(color, hat = 3) { // the mascot in the racer's colour and chosen head item, sitting in the seat: legs forward under the hood, hands on the wheel
   if (!buddyReady()) return null;
-  const b = makeBuddy(color, 8, !shiny(), false);
+  const b = makeBuddy(color, hat, !shiny(), false);
   for (const l of b.legs) l.rotation.x += BUDDY_SIT.leg;
   b.arms.forEach((a, i) => { a.rotation.x += BUDDY_SIT.arm; a.rotation.z += (i ? -1 : 1) * BUDDY_SIT.armIn; });
   b.root.scale.setScalar(BUDDY_SIT.scale); b.root.position.y = BUDDY_SIT.drop;

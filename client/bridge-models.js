@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-export const HAT_NAMES = ['Cap', 'Beanie', 'Crown', 'Propeller', 'Bunny', 'Chef', 'Viking', 'Headphones'];
+export const HAT_NAMES = ['Cap', 'Beanie', 'Crown', 'Propeller', 'Bunny', 'Curly wig', 'Pigtails', 'Afro']; // v1.57: head items for the Chaos Club mascot (Propeller = the full mascot look)
 let buddySrc = null, props = null;
 
 export async function loadBridgeModels(base = `${import.meta.env?.BASE_URL || '/'}models/`) {

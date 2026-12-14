@@ -26,7 +26,7 @@ export const BRIDGE = {
   POOL_HALF: 11,                                // the pool: water (y = 0) between x = -11 and 11; the walkway (WALK_Y) beyond
   MOVE_TIME: 1.5, RANGE: 25,                    // (old leapfrog move time, unused since v1.56); furthest a shooter can aim along the bridge from its spot
   TUB: 6, MARK: 2,                              // v1.56: balloons in each slingshot's tub; range marker on the deck this far past the slingshot: once the runner crosses it, move on
-  TUBE_X: 15.5, TUBE_Y: 2.2, TUBE_UNDER: -1.4, TUBE_V: 14, TUBE_IN: 0.35, // tube slides: side channels at x = +-TUBE_X and height TUBE_Y, crossings under the pool at s = 5, 15, 25...; slide speed; time to jump in
+  TUBE_UNDER: -1.4, TUBE_V: 24, TUBE_IN: 0.35,  // tube slides (v1.56.1: through the pool): depth under the water, slide speed (m/s), time to jump in
   INTRO: 2, COUNTDOWN: 3, END: 3,               // seconds: "X is running!", 3-2-1, round result
   PTS_FINISH: 10, PTS_HIT: 1, PTS_KO: 3,
 };
@@ -65,16 +65,25 @@ export function startRound(B) {
   });
 }
 
-// ---------- tube slides (v1.56) ----------
-// The route from a slingshot to another: jump into the tube mouth behind you, slide along your side's channel, and if the new spot is on
-// the other side, dive under the pool at the nearest crossing (s = 5, 15, 25 ...) and come up the far channel. Points are [s, x, y].
-export const tubeCross = (s) => 10 * Math.floor(s / 10) + 5;
-export function tubeRoute(S, from, to) {
-  const a = Math.sign(from.x) || 1, b = Math.sign(to.x) || 1, Y = S.TUBE_Y, X = S.TUBE_X, U = S.TUBE_UNDER, E = S.POOL_HALF - 0.6;
-  const pts = [[from.s, from.x, S.WALK_Y], [from.s, a * X, Y]];
-  if (a === b) pts.push([to.s, a * X, Y]);
-  else { const c = tubeCross((from.s + to.s) / 2); pts.push([c, a * X, Y], [c, a * E, U], [c, -a * E, U], [c, b * X, Y], [to.s, b * X, Y]); }
-  pts.push([to.s, to.x, S.WALK_Y]); return pts;
+// ---------- tube slides (v1.56.1: through the pool) ----------
+// A chain of see-through tubes zig-zags through the pool: from each slingshot's tube mouth, over the pool edge, down under the water and
+// diagonally across to the next slingshot on the other side, passing under the bridge between two piers (piers stand at s = 0, 10, 20 ...,
+// footings leave too little room under them). A trip of several spots follows the chain through the spots in between. Points are [s, x, y].
+export const PIER_GAP = 10, PIER_CLEAR = 2;           // bridge piers every 10 m; the tube passes at least 2 m from one
+export function spotNodes(S, k) {                      // the mouth beside slingshot k, the bend over the pool edge, the bottom under water
+  const p = platform(S, k), a = Math.sign(p.x) || 1, s = p.s - 1.3;
+  return { M: [s, a * (S.POOL_HALF + 0.9), S.WALK_Y + 0.3], O: [s, a * (S.POOL_HALF - 0.3), S.WALK_Y + 0.2], D: [s, a * (S.POOL_HALF - 0.6), S.TUBE_UNDER] };
+}
+export function tubeCross(S, k) {                     // where the tube from spot k to spot k+1 passes under the bridge (x = 0)
+  const a = spotNodes(S, k).D[0], b = spotNodes(S, k + 1).D[0]; let c = (a + b) / 2;
+  const d = c - PIER_GAP * Math.round(c / PIER_GAP); if (Math.abs(d) < PIER_CLEAR) c += (d < 0 ? -1 : 1) * (PIER_CLEAR - Math.abs(d)) + (d === 0 ? PIER_CLEAR : 0);
+  return Math.min(b - 0.5, Math.max(a + 0.5, c));
+}
+export function tubeRoute(S, k, j, from = null) {     // spot k to spot j (j > k); from = where the shooter stands (default: spot k)
+  const f = from || platform(S, k), t = platform(S, j), n0 = spotNodes(S, k);
+  const pts = [[f.s, f.x, S.WALK_Y], n0.M, n0.O, n0.D];
+  for (let q = k; q < j; q++) { pts.push([tubeCross(S, q), 0, S.TUBE_UNDER], spotNodes(S, q + 1).D); }
+  const n1 = spotNodes(S, j); pts.push(n1.O, n1.M, [t.s, t.x, S.WALK_Y]); return pts;
 }
 export const routeLength = (pts) => pts.reduce((L, p, i) => (i ? L + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1], p[2] - pts[i - 1][2]) : 0), 0);
 export function alongRoute(pts, d) {
@@ -89,15 +98,15 @@ export function alongRoute(pts, d) {
 export function freeSpot(B, c) {
   const S = B.cfg, n = platformCount(S), r = B.runner;
   for (let k = c.k + 1; k < n; k++) {
-    const to = platform(S, k), T = S.TUBE_IN + routeLength(tubeRoute(S, c, to)) / S.TUBE_V; // still in front of the runner when you get there
-    if (to.s > r.s + S.MARK + Math.max(0, r.vs) * T && !B.cannons.some((o) => o !== c && o.k === k)) return k;
+    const to = platform(S, k), T = S.TUBE_IN + routeLength(tubeRoute(S, c.k, k, c)) / S.TUBE_V; // still in front of the runner when you get there
+    if (to.s > r.s + S.MARK + Math.max(r.vs, S.RUN_V) * T && !B.cannons.some((o) => o !== c && o.k === k)) return k;
   }
   return -1;
 }
 function boardTube(B, c, ev) {
   const S = B.cfg, k = freeSpot(B, c);
   if (k < 0) { if (!(c.fullAt > B.t - 1)) { c.fullAt = B.t; ev.push({ type: 'tubeFull', id: c.id }); } return false; }
-  const to = platform(S, k); c.from = { s: c.s, x: c.x }; c.route = tubeRoute(S, c.from, to); c.k = k;
+  const to = platform(S, k); c.from = { s: c.s, x: c.x }; c.route = tubeRoute(S, c.k, k, c.from); c.k = k;
   c.moveTot = c.move = S.TUBE_IN + routeLength(c.route) / S.TUBE_V; c.pulling = false; c.pull = 0; c.go = false; c.goT = 0;
   ev.push({ type: 'hop', id: c.id, k }); return true;
 }

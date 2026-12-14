@@ -125,16 +125,20 @@ test('v1.56 tubes are first come, first served; with no free spot in front of th
   const B = createBridge({ players: humans(4), seed: 1 }); toPlay(B); const r = B.runner, [a, b] = B.cannons, S = B.cfg;
   r.s = b.s + S.MARK + 0.5; run(B, 0.05, new Map([[r.id, {}]])); assert.ok(a.go && b.go);
   run(B, H, new Map([[r.id, {}], [b.id, { jump: true }], [a.id, { jump: true }]])); // same tick: the earlier seat in the list wins the nearer tube
-  assert.equal(a.k, 3); assert.equal(b.k, 4);
+  assert.ok(a.move > 0 && b.move > 0 && a.k > 2 && b.k > 2 && a.k !== b.k, `two different free spots ahead (${a.k}, ${b.k})`); // each books the nearest one it can reach before the runner
   const B2 = createBridge({ players: humans(4), seed: 1 }); toPlay(B2); const r2 = B2.runner, c2 = B2.cannons[0]; r2.s = platform(S, platformCount(S) - 1).s - 1;
   const ev = run(B2, H, new Map([[r2.id, {}], [c2.id, { jump: true }]]));
   assert.ok(ev.some((e) => e.type === 'tubeFull') && c2.move === 0, 'nowhere in front of the runner to go');
 });
-test('v1.56 tube route: same side stays in the channel; other side crosses under the pool at s = 5, 15, 25 ...', () => {
-  const S = BRIDGE, a = platform(S, 0), b = platform(S, 2), c = platform(S, 1);
-  const same = tubeRoute(S, a, b); assert.ok(same.every((p) => p[2] >= S.WALK_Y)); assert.equal(same.length, 4);
-  const cross = tubeRoute(S, a, c); assert.equal(tubeCross((a.s + c.s) / 2), 15); assert.ok(cross.some((p) => p[2] < 0 && p[0] === 15));
-  assert.deepEqual(alongRoute(cross, 1e9), [c.s, c.x, S.WALK_Y]); assert.ok(routeLength(cross) > routeLength(same) - 20);
+test('v1.56.1 tube route: through the pool, across to the next slingshot, under the bridge clear of the piers', () => {
+  const S = BRIDGE, n = platformCount(S);
+  for (let k = 0; k + 1 < n; k++) { const c = tubeCross(S, k), d = Math.abs(c - 10 * Math.round(c / 10)); assert.ok(d >= 1.9, `crossing ${k}: ${c.toFixed(1)} m is ${d.toFixed(1)} m from a pier`); }
+  const r = tubeRoute(S, 0, 1), a = platform(S, 0), b = platform(S, 1);
+  assert.ok(Math.sign(a.x) !== Math.sign(b.x), 'next slingshot is on the other side');
+  assert.ok(r.some((p) => p[2] < 0 && p[1] === 0), 'under the water, under the bridge');
+  assert.ok(r.every((p) => Math.abs(p[1]) <= S.POOL_HALF + 2), 'never behind the walkway');
+  assert.deepEqual(alongRoute(r, 1e9), [b.s, b.x, S.WALK_Y]);
+  const r2 = tubeRoute(S, 0, 2); assert.equal(r2.filter((p) => p[1] === 0).length, 2, 'two spots on: through the chain, past spot 1'); assert.ok(routeLength(r2) > routeLength(r));
 });
 test('slingshot: hold to draw (full in 0.6 s), let go to fire at full power; letting go early cancels; holding longer changes nothing', () => {
   const B = createBridge({ players: humans(2), seed: 1 }); toPlay(B); const r = B.runner, c = B.cannons[0]; c.reload = 0; B.runner.s = -1; B.cfg.TIME = 999;

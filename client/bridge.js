@@ -5,7 +5,7 @@ import { initFullscreen } from './fullscreen.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { loadBridgeModels, makeBuddy, makeSling, makeProp, instanceProp, HAT_NAMES } from './bridge-models.js';
 import { createRig, stepRig, kick } from './buddy-physics.js';
-import { createBridge, stepBridge, platform, platformCount, muzzle, tubeRoute, tubeCross } from '../shared/bridge.js';
+import { createBridge, stepBridge, platform, platformCount, muzzle, spotNodes, tubeCross } from '../shared/bridge.js';
 import { ROSTER } from '../shared/rivals.js';
 import { COLORS } from '../shared/protocol.js';
 import { createBridgeAudio } from './bridge-audio.js';
@@ -154,7 +154,7 @@ function buildWorld(cfg) {
   const fin2 = fin.clone(); fin2.position.z = fz - 0.24; fin2.rotation.y = Math.PI; g.add(fin2);
   // the pool: water, a tiled floor you can see through it, Blender walkways all round (wall, coping, lamps, yellow railing)
   const P0 = -15, P1 = L + 15, PH = cfg.POOL_HALF, WY = cfg.WALK_Y;
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(2 * PH, P1 - P0).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: waterTex, color: '#ffffff', roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.86 }));
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(2 * PH, P1 - P0).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: waterTex, color: '#ffffff', roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.86, depthWrite: false })); // v1.56.1: no depth, so the tubes under it show
   water.position.set(0, 0, -(P0 + P1) / 2); water.receiveShadow = sh; g.add(water);
   add(new THREE.PlaneGeometry(2 * PH, P1 - P0).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: floorTex }), 0, -2.4, -(P0 + P1) / 2);
   const edges = [];
@@ -183,25 +183,20 @@ function buildWorld(cfg) {
   buildTubes(g, { ...cfg, L: cfg.tubeL ?? L });
   bakeStatic(g); scene.add(g); world = { group: g, water, rings, ringGroup, mx, beach };
 }
-// v1.56 tube slides: a see-through channel along each side, a crossing under the pool at s = 5, 15, 25 ... and a mouth behind every slingshot.
-// Same points as tubeRoute() in shared/bridge.js, so a shooter sliding along the sim's route stays inside the tube.
-const tubeMat = new THREE.MeshLambertMaterial({ color: '#7fe6ff', transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
-const mouthMat = new THREE.MeshLambertMaterial({ color: '#ff4f9a' }), postMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+// v1.56.1 tube slides through the pool: from each slingshot's mouth over the pool edge, under the water and diagonally across to the next
+// slingshot on the other side (between two bridge piers). Same points as tubeRoute() in shared/bridge.js, so a sliding shooter stays inside.
+const tubeMat = new THREE.MeshLambertMaterial({ color: '#b8f6ff', emissive: '#1a6f8a', transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide });
+const mouthMat = new THREE.MeshLambertMaterial({ color: '#ff4f9a' });
 function buildTubes(g, S) {
   const n = platformCount(S), lo = low(), seg = lo ? 8 : 14, Rr = 0.55, V = (p) => new THREE.Vector3(p[1], p[2], -p[0]);
-  const pipe = (pts) => { const path = new THREE.CurvePath(); for (let i = 1; i < pts.length; i++) path.add(new THREE.LineCurve3(V(pts[i - 1]), V(pts[i]))); g.add(new THREE.Mesh(new THREE.TubeGeometry(path, pts.length * 4, Rr, seg, false), tubeMat)); };
-  const cross = new Set(); for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) if ((a + b) % 2) cross.add(tubeCross((platform(S, a).s + platform(S, b).s) / 2));
-  const s0 = platform(S, 0).s - 1, s1 = Math.max(platform(S, n - 1).s, ...cross) + 1;
-  for (const sd of [-1, 1]) {
-    pipe([[s0, sd * S.TUBE_X, S.TUBE_Y], [s1, sd * S.TUBE_X, S.TUBE_Y]]);
-    for (let q = s0; q <= s1; q += 6) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, S.TUBE_Y - Rr - S.WALK_Y, 6), postMat); m.position.set(sd * S.TUBE_X, (S.TUBE_Y - Rr + S.WALK_Y) / 2, -q); g.add(m); }
+  const geos = [], pipe = (pts, smooth) => { const c = smooth ? new THREE.CatmullRomCurve3(pts.map(V), false, 'centripetal') : (() => { const path = new THREE.CurvePath(); for (let i = 1; i < pts.length; i++) path.add(new THREE.LineCurve3(V(pts[i - 1]), V(pts[i]))); return path; })(); geos.push(new THREE.TubeGeometry(c, pts.length * (lo ? 6 : 10), Rr, seg, false)); };
+  for (let k = 0; k < n; k++) {
+    const N = spotNodes(S, k);
+    pipe([N.M, N.O, N.D], true); // the mouth: over the pool edge and down into the water
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(Rr + 0.05, 0.1, 6, lo ? 12 : 20), mouthMat); ring.position.copy(V(N.M)); ring.rotation.y = Math.PI / 2; ring.rotation.z = -Math.sign(N.M[1]) * 0.5; g.add(ring);
+    if (k + 1 < n) pipe([N.D, [tubeCross(S, k), 0, S.TUBE_UNDER], spotNodes(S, k + 1).D], false); // across the pool to the next slingshot
   }
-  for (const c of cross) { const r = tubeRoute(S, { s: c, x: -1 }, { s: c, x: 1 }); pipe(r.slice(1, 5).map((p) => [c, p[1], p[2]])); }
-  for (let k = 0; k < n; k++) { // the mouth: a short pipe from the walkway up into the channel, with a pink ring to jump into
-    const p = platform(S, k), sd = Math.sign(p.x), lowEnd = [p.s, sd * (S.PLAT_X + 1.1), S.WALK_Y + 0.5];
-    pipe([lowEnd, [p.s, sd * S.TUBE_X, S.TUBE_Y]]);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(Rr + 0.05, 0.1, 6, lo ? 12 : 20), mouthMat); ring.position.copy(V(lowEnd)); ring.rotation.y = Math.PI / 2; ring.rotation.z = -sd * 0.6; g.add(ring);
-  }
+  const m = new THREE.Mesh(mergeGeometries(geos), tubeMat); m.renderOrder = 2; m.userData.live = true; g.add(m); geos.forEach((x) => x.dispose()); // one draw, after the water, so it shows through it
 }
 // Phones choke on hundreds of draw calls: merge every plain static mesh that shares a material into one.
 function bakeStatic(g) {

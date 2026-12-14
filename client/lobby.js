@@ -3,7 +3,7 @@ import { OnlineSumo } from './sumo-net.js';
 import { COLORS, C2S, S2C, cleanName, cleanCode, cleanChat, CHAT_MAX } from '../shared/protocol.js';
 import { TRACKS, lengthsOf } from '../shared/tracks.js';
 import { drawPreview, trackFacts } from './preview.js';
-import { byLength, statLine } from '../shared/trackstats.js';
+import { byLength, statLine, MAP_GROUPS, groupOf } from '../shared/trackstats.js';
 import { CHAR_NAMES } from './models.js';
 import { GAME, GAME_NAME } from './which-game.js';
 import { crazy } from './crazy.js';
@@ -15,8 +15,14 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
 };
 
-export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = () => 0, setChar = () => {}, onChat = () => {}, getBumpy = () => ({}) }) {
+export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = () => 0, setChar = () => {}, onChat = () => {}, getBumpy = () => ({}), getTrack = () => 0, onRoom = () => {} }) {
+  // v1.60.2: on the Gravity Karts page the room panel lives inside the main menu, in place of Race Setup, so the friends' room looks exactly
+  // like the main menu (title, mascot, map cards, controls bar); the map cards then pick the room's map. Bumpy Karts keeps its own panel.
+  const IN_MENU = MY_GAME === 'kart';
+  if (IN_MENU) { document.querySelector('#menu .kmain')?.append($('lobby')); $('lobby').classList.add('kset', 'inmenu'); }
+  const showPanel = (on) => { if (IN_MENU) { $('menu').classList.toggle('room', on); if (on) $('menu').style.display = 'flex'; } $('lobby').style.display = on ? 'flex' : 'none'; };
   let lobbyTrack = -1; // the track whose preview is drawn
+  let showGroup = null; // v1.60.1: which map group's maps are listed (null = the group of the room's map)
   const device = matchMedia('(pointer: coarse)').matches ? 'phone' : 'pc';
   let profile = { name: '', color: Math.random() * COLORS.length | 0 };
   try { profile = { ...profile, ...JSON.parse(store.get('gk-profile') || '{}') }; } catch { /* keep default */ }
@@ -51,13 +57,13 @@ export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = ()
   function startRace(m) {
     online = m.game === 'bumpy' ? new OnlineSumo(m, me, net) : new OnlineRace(m, me, net);
     say(); document.activeElement?.blur(); // so Space and Enter don't press a hidden button
-    $('lobby').style.display = 'none';
+    showPanel(false);
     onRace(online);
   }
   // Back to the room after the results (or after losing the connection)
   function showRoom() {
     online = null; onOpen(from);
-    $('menu').style.display = 'none'; $('lobby').style.display = 'flex'; render();
+    if (!IN_MENU) $('menu').style.display = 'none'; showPanel(true); render();
   }
   function onClose() {
     if (online) showRoom();
@@ -84,18 +90,19 @@ export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = ()
   function pickGame() {
     if (!wantGame || !room || room.host !== me) return;
     if (room.settings.game !== wantGame) { const b = getBumpy(); net.send(C2S.SETTINGS, { game: wantGame, bumpy: b.options, bots: b.bots, tune: getTune() }); }
+    else if (wantGame === 'kart' && IN_MENU && (room.settings.track || 0) !== getTrack()) net.send(C2S.SETTINGS, { track: getTrack(), tune: getTune() }); // v1.60.2: the map picked in the menu
     wantGame = null;
   }
   function open(code = '', { game = null, back: to = null } = {}) {
     from = code ? (GAME === 'bumpy' ? 'bump' : 'menu') : to || (game === 'bumpy' ? 'bump' : 'menu'); wantGame = game || MY_GAME;
     onOpen(from); // stops a single-player race if a room link is opened during one; `from` picks the scene behind the room panel
-    isOpen = true; for (const id of ['menu', 'home', 'bump']) $(id).style.display = 'none'; $('lobby').style.display = 'flex'; // a room link skips the home page
+    isOpen = true; for (const id of IN_MENU ? ['home', 'bump'] : ['menu', 'home', 'bump']) $(id).style.display = 'none'; showPanel(true); // a room link skips the home page
     if (code) $('lCode').value = code;
     say(); render();
   }
   function back() {
     leaveRoom(); net?.close(); net = null; isOpen = false;
-    $('lobby').style.display = 'none'; $('menu').style.display = 'none';
+    showPanel(false); $('menu').style.display = 'none';
     if (onBack) onBack(from); else $(from).style.display = 'flex';
   }
 
@@ -106,13 +113,14 @@ export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = ()
     $('lGame').parentElement.hidden = true; // one game per page now
     const mine = room?.players.find((p) => p.id === me);
     const host = !!room && room.host === me;
-    $('lEntry').hidden = !!room; $('lRoom').hidden = !room;
+    $('lEntry').hidden = !!room; $('lRoom').hidden = !room; $('lRoomInfo').hidden = !room;
     const color = mine ? mine.color : profile.color;
     [...$('lColors').children].forEach((b, i) => {
       b.setAttribute('aria-pressed', String(i === color));
       b.disabled = !!room && room.players.some((p) => p.color === i && p.id !== me);
     });
     [...$('lChars').children].forEach((b, i) => b.setAttribute('aria-pressed', String(i === (mine?.char ?? getChar()))));
+    onRoom(); // the menu's map cards follow the room
     $('lTitle').textContent = (room ? room.settings.game === 'bumpy' : from === 'bump') ? 'Play with friends' : 'Race with friends';
     if (!room) return;
     const bumpy = room.settings.game === 'bumpy', B = room.settings.bumpy || {};
@@ -120,7 +128,7 @@ export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = ()
     [...$('lGame').children].forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.game === (room.settings.game || 'kart'))); b.disabled = !host; });
     $('lKartOpts').hidden = bumpy; $('lBumpOpts').hidden = !bumpy;
     for (const seg of $('lBumpOpts').querySelectorAll('[data-b]')) [...seg.children].forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.v === String(B[seg.dataset.b]))); b.disabled = !host; });
-    $('lStart').textContent = bumpy ? 'Start match' : 'Start race';
+    $('lStart').lastChild.textContent = bumpy ? 'Start match' : 'Start race'; // keeps the play icon
     if (bumpy) $('lCount').textContent = `Players ${room.players.length}/8 · bots ${room.settings.bots} · Bumpy Karts · ${B.size} ring${B.shrink ? ' (shrinks)' : ''} · first to ${B.rounds}${B.floor === 'icy' ? ' · icy' : ''}`;
     else $('lCount').textContent = `Racers ${room.players.length}/8 · bots ${room.settings.bots} · ${TRACKS[room.settings.track || 0].name}${room.settings.lanes ? ' (lanes)' : room.settings.narrow ? ' (narrow)' : ''}${room.settings.ghost && !room.settings.lanes ? ' · ghost karts' : ''}${(room.settings.length || 1) > 1 ? ` · ${room.settings.length}× long` : ''}${room.settings.mode === 'balloon' ? ' · water balloons' : room.settings.mode === 'oil' ? ` · oil ×${room.settings.oils || 3}` : ''}${room.settings.boosts ? ` · ${room.settings.boosts} boosts` : ''}`;
     $('lList').replaceChildren(...room.players.map((p) => {
@@ -141,7 +149,9 @@ export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = ()
     [...$('lRule').children].forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.rule === room.settings.deviceRule)); b.disabled = !host; });
     $('lBoost').value = room.settings.boosts || 0; $('lBoostN').textContent = room.settings.boosts || 0; $('lBoost').disabled = !host;
     const tid = room.settings.track || 0, tlen = 1, tkey = `${tid}|${tlen}`; if (lobbyTrack !== tkey) { lobbyTrack = tkey; drawPreview($('pvLobby'), tid, tlen); $('pvLobbyInfo').textContent = trackFacts(tid, tlen); }
-    [...$('lTrack').children].forEach((b) => { b.setAttribute('aria-pressed', String(+b.dataset.track === (room.settings.track || 0))); b.disabled = !host; });
+    const g = showGroup || groupOf(room.settings.track || 0);
+    [...$('lGroups').children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.g === g)));
+    [...$('lTrack').children].forEach((b) => { b.setAttribute('aria-pressed', String(+b.dataset.track === (room.settings.track || 0))); b.disabled = !host; b.hidden = groupOf(+b.dataset.track) !== g; });
     $('lOilRow').hidden = room.settings.mode !== 'oil' || room.settings.lanes; $('lOil').value = room.settings.oils || 3; $('lOilN').textContent = room.settings.oils || 3; $('lOil').disabled = !host;
     const launch = !!TRACKS[room.settings.track || 0]?.launch;
     [...$('lGhost').children].forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.ghost === (room.settings.ghost ? '1' : '0'))); b.disabled = !host || room.settings.lanes; }); // lanes have no contact anyway
@@ -152,6 +162,7 @@ export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = ()
     $('lStart').hidden = !host; $('lReady').hidden = host;
     $('lReady').textContent = mine?.ready ? 'Not ready' : "I'm ready";
     $('lStart').disabled = room.players.some((p) => p.id !== room.host && !p.ready);
+    document.querySelectorAll('#lobby .kstep button').forEach((b) => { b.disabled = $(b.dataset.for).disabled; });
   }
 
   // ---------- wiring ----------
@@ -189,10 +200,16 @@ export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = ()
   $('lRoad').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) settings({ narrow: b.dataset.road === 'narrow', lanes: b.dataset.road === 'lanes' }); });
   $('lOil').addEventListener('input', (e) => { $('lOilN').textContent = e.target.value; settings({ oils: +e.target.value }); });
   $('lBoost').addEventListener('input', (e) => { $('lBoostN').textContent = e.target.value; settings({ boosts: +e.target.value }); });
+  $('lobby').addEventListener('click', (e) => { // v1.60.2: the - / + steppers drive the hidden sliders
+    const b = e.target.closest('.kstep button'); if (!b) return; const r = $(b.dataset.for);
+    r.value = Math.max(+r.min, Math.min(+r.max, +r.value + +b.dataset.d)); r.dispatchEvent(new Event('input'));
+  });
   for (const id of byLength()) { // the host's map buttons come from the track list, shortest first (v1.50)
     const b = document.createElement('button'), st = document.createElement('small'); b.dataset.track = id; b.append(TRACKS[id].name); st.textContent = statLine(id); b.append(st); $('lTrack').append(b);
   }
-  $('lTrack').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { say(); settings({ track: +b.dataset.track }); } });
+  $('lTrack').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { say(); showGroup = null; settings({ track: +b.dataset.track }); } });
+  $('lGroups').replaceChildren(...MAP_GROUPS.map((G) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.g = G.id; b.textContent = G.name; b.title = G.sub; return b; }));
+  $('lGroups').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { showGroup = b.dataset.g; render(); } }); // only changes which maps are listed
   $('lGame').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { say(); settings({ game: b.dataset.game }); } });
   $('lBumpOpts').addEventListener('click', (e) => {
     const b = e.target.closest('button'), seg = b?.closest('[data-b]'); if (!b || !seg || !room) return;
@@ -235,5 +252,6 @@ export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = ()
   // CrazyGames: join a friend's room from an invite, or make a room at once (instant multiplayer)
   const joinCode = (code) => { if (room?.code === code) return; if (room) leaveRoom(); open(code); request(C2S.JOIN, { code }); };
   const instant = () => { open(); request(C2S.CREATE); };
-  return { joinCode, instant, chatRule, open, game: () => room?.settings.game, isOpen: () => isOpen && !online, openFromLink: fromHash, showRoom, rematch, quit, sendChat, inRoom: () => !!room };
+  const look = () => { const mine = room?.players.find((p) => p.id === me); return { color: COLORS[mine ? mine.color : profile.color], char: mine?.char ?? getChar() }; }; // v1.60.1: the mascot behind the lobby wears your colour and head item
+  return { look, isHost: () => !!room && room.host === me, roomTrack: () => (room ? room.settings.track || 0 : null), setTrack: (id) => { if (room && room.host === me) { say(); settings({ track: id }); } }, joinCode, instant, chatRule, open, game: () => room?.settings.game, isOpen: () => isOpen && !online, openFromLink: fromHash, showRoom, rematch, quit, sendChat, inRoom: () => !!room };
 }

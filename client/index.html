@@ -614,6 +614,37 @@ body.touch .kbd{display:none}
 #menu.kpage .kkeys kbd{background:rgba(3,40,20,.45);border:2px solid rgba(255,255,255,.3);box-shadow:0 2px 0 rgba(0,0,0,.3)}
 #menu.kpage .kkeys svg{color:#fff}
 @media (max-width:860px),(max-height:520px){#menu.kpage .kmain{flex:0 0 auto}#menu .kgroups{order:3;margin-top:12px;grid-template-columns:repeat(4,minmax(118px,1fr));overflow-x:auto}#menu .kpick{order:3;margin-top:10px}#menu .kpick .ktracks .seg{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(120px,1fr);overflow-x:auto}#menu.kpage .kset{margin-top:6vh}#menu .ktitle span,#menu .ktitle em{-webkit-text-stroke:3px #06331c}}
+
+
+/* ---- v1.60.2: phones can scroll the results and pop-ups (the page blocks touch gestures for steering, so each box scrolls on its own) ---- */
+#res{max-height:calc(100% - 24px);overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.modal,#menu.kpage,#bump,#lobby,.kset{touch-action:pan-y}
+/* ---- v1.60.2: the friends' room panel. Gravity Karts: inside the main menu, in place of Race Setup, same rows. Bumpy Karts: its own panel ---- */
+#lobby svg{width:22px;height:22px;fill:currentColor;flex:none}
+#lobby .lhead{display:flex;align-items:center;gap:10px;margin:0 0 2px;font:800 clamp(20px,1.8vw,28px) Barlow,sans-serif;color:#fff}
+#lobby .krow.kwide{flex-wrap:wrap}#lobby .krow.kwide>.klbl{flex:1 1 auto}#lobby .krow.kwide>:not(svg):not(.klbl){flex:1 1 100%;min-width:0}
+#lobby .kwide .seg{flex-wrap:wrap!important}
+#lobby #lEntry:not([hidden]),#lobby #lRoomInfo:not([hidden]),#lobby #lRoom:not([hidden]),#lobby #lKartOpts:not([hidden]){display:flex;flex-direction:column;gap:8px}
+#lobby .krow input[type=text]{flex:0 1 200px;min-width:0;min-height:38px}
+#lobby #lJoinRow{flex:0 1 210px}#lobby #lJoinRow input{flex:1 1 auto;width:auto}
+#lobby #lColors{grid-template-columns:repeat(8,minmax(0,34px));justify-content:space-between}
+#lobby .lcode{flex-wrap:wrap}#lobby .lcode #lRoomCode{font-size:clamp(28px,2.6vw,38px)}#lobby .lcode #lCopy{flex:1 1 100%;min-height:40px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:15px}
+#lobby .kgo{border:0;border-radius:999px;min-height:56px}
+#lobby .kfr{border-radius:999px;min-height:46px}
+#lobby #lChat{max-height:110px}
+#menu:not(.room) #lobby{display:none!important}
+#menu.room .kmain>.kset:not(#lobby){display:none}
+#menu #lobby{position:static;left:auto;right:auto;top:auto;bottom:auto;transform:none;width:auto;max-height:100%;overflow-y:auto;z-index:auto;backdrop-filter:none;padding:14px 14px 16px;gap:8px;align-self:start}
+#menu #lobby #lStart,#menu #lobby #lReady{position:sticky;bottom:0;z-index:2} /* always in reach, the panel scrolls under it */
+#menu #lobby .ltrack{display:none} /* the map cards on the left pick the room's map */
+#menu #lobby .kerb,#menu #lobby #lGame{display:none}
+#menu #lobby .note,#menu #lobby #lMsg{color:#d4f5df;margin:2px 4px}
+#menu #lobby #lRoomCode{color:#ffd84a;-webkit-text-stroke:2px #06331c;text-shadow:0 3px 0 #06331c}
+#menu #lobby #lColors button[aria-pressed=true]{border-color:#ffd84a;box-shadow:0 0 0 2px #06331c inset,0 0 12px #ffd84a99}
+#menu #lobby input[type=text]{background:rgba(3,40,20,.5);border:2px solid rgba(255,255,255,.28);color:#fff;border-radius:10px}
+#menu #lobby .btn:not(.kgo){background:rgba(3,40,20,.42);border:2px solid rgba(255,255,255,.3);color:#fff}
+#menu #lobby .seg button{border:0}
+#menu #lobby #lList li{border-bottom-color:rgba(255,255,255,.16)}
 </style>
 </head>
 <body>
@@ -788,31 +819,39 @@ body.touch .kbd{display:none}
   </div>
 </div>
 
-<div id="lobby" class="panel">
-  <h1 style="font-size:30px" id="lTitle">Race with friends</h1>
+<div id="lobby" class="panel"><!-- v1.60.2: the friends' room panel. On the Gravity Karts page it sits inside the main menu in place of Race Setup, in the same row style -->
+  <h2 class="lhead"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg><span id="lTitle">Race with friends</span></h2>
   <div class="kerb"></div>
-  <div class="row"><label class="lbl" for="lName">Your name</label><input type="text" id="lName" maxlength="12" placeholder="Racer" autocomplete="off"></div>
-  <div class="row"><span class="lbl">Kart colour</span><div id="lColors"></div></div>
-  <div class="row"><span class="lbl">Your look</span><div class="seg" id="lChars"></div></div><!-- v1.57: the mascot in your kart colour, wearing the head item you pick -->
+  <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.4 0-8 2.7-8 6v2h16v-2c0-3.3-3.6-6-8-6z"/></svg><label class="klbl" for="lName">Your name</label><input type="text" id="lName" maxlength="12" placeholder="Racer" autocomplete="off"></div>
+  <div class="krow kwide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A5.6 5.6 0 0 0 22 9.8C22 5.5 17.5 2 12 2zM6.5 12a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg><span class="klbl">Kart colour</span><div id="lColors"></div></div>
+  <div class="krow kwide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a7 7 0 0 0-7 7v3H3v3h18v-3h-2v-3a7 7 0 0 0-7-7zm-1-2h2v3h-2z"/></svg><span class="klbl">Your look</span><div class="seg" id="lChars"></div></div><!-- v1.57: the mascot in your kart colour, wearing the head item you pick -->
   <p id="lMsg" role="status"></p>
   <div id="lEntry">
-    <button class="btn go" id="lCreate">Create room</button>
-    <div class="row"><label class="lbl" for="lCode">Or join with a code</label>
-      <div id="lJoinRow"><input type="text" id="lCode" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters"><button class="btn" id="lJoin">Join</button></div></div>
-    <button class="btn" id="lBack">Back</button>
+    <button class="kgo btn go" id="lCreate" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>Create room</button>
+    <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zm2 2v12h12V6zm2 2h3v3H8zm5 0h3v3h-3zm-5 5h3v3H8zm5 0h3v3h-3z"/></svg><label class="klbl" for="lCode">Join with a code</label><div id="lJoinRow"><input type="text" id="lCode" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters"><button class="btn" id="lJoin" type="button">Join</button></div></div>
+    <button class="kfr btn" id="lBack" type="button">Back</button>
+  </div>
+  <div id="lRoomInfo" hidden>
+    <div class="krow lcode"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zm2 2v12h12V6zm2 2h3v3H8zm5 0h3v3h-3zm-5 5h3v3H8zm5 0h3v3h-3z"/></svg><span class="klbl">Room code</span><span id="lRoomCode"></span><button class="btn" id="lCopy" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.6 13.4a1 1 0 0 1 0-1.4l3.5-3.5a3 3 0 1 1 4.2 4.2l-2 2-1.4-1.4 2-2a1 1 0 0 0-1.4-1.4L12 13.4a1 1 0 0 1-1.4 0zM13.4 10.6a1 1 0 0 1 0 1.4l-3.5 3.5a3 3 0 1 1-4.2-4.2l2-2 1.4 1.4-2 2a1 1 0 0 0 1.4 1.4L12 10.6a1 1 0 0 1 1.4 0z"/></svg>Copy WhatsApp link</button></div>
+    <input type="text" id="lLink" readonly hidden aria-label="Invite message">
+    <div class="krow kwide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg><span class="klbl" id="lCount"></span><ul id="lList"></ul></div>
+    <div class="krow kwide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/></svg><span class="klbl">Room chat</span><div id="lChat" aria-live="polite"></div>
+      <form id="lChatF" class="chatf"><input type="text" id="lChatIn" placeholder="Say something to the room" autocomplete="off" aria-label="Chat message"><button class="btn" type="submit">Send</button></form></div>
   </div>
   <div id="lRoom" hidden>
-    <div class="row"><span class="lbl">Room code</span><span id="lRoomCode"></span></div>
-    <button class="btn" id="lCopy">Copy WhatsApp link</button>
-    <input type="text" id="lLink" readonly hidden aria-label="Invite message">
-    <div class="row"><span class="lbl" id="lCount"></span><ul id="lList"></ul></div>
-    <div class="row"><span class="lbl">Room chat</span><div id="lChat" aria-live="polite"></div>
-      <form id="lChatF" class="chatf"><input type="text" id="lChatIn" placeholder="Say something to the room" autocomplete="off" aria-label="Chat message"><button class="btn" type="submit">Send</button></form></div>
-    <div class="row"><span class="lbl">Game</span>
+    <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h2v18H4zM7 4h13v10H7z"/></svg><span class="klbl">Game</span>
       <div class="seg" id="lGame"><button data-game="kart">Gravity Karts</button><button data-game="bumpy">Bumpy Karts</button></div></div>
-    <div class="row"><label class="lbl" for="lBots">Bots: <b id="lBotN">5</b></label><input id="lBots" type="range" min="0" max="7" step="1"></div>
-    <div class="row"><span class="lbl">Devices allowed</span>
-      <div class="seg" id="lRule"><button data-rule="mixed">Mixed</button><button data-rule="phones">Phones only</button><button data-rule="pc">PC only</button></div></div>
+    <div id="lKartOpts">
+    <div class="kpvw"><canvas id="pvLobby" class="pv" width="360" height="190"></canvas><div id="pvLobbyInfo" class="pvinfo"></div></div>
+    <div class="krow kwide ltrack"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h2l-1 18H6zm6 0h2l2 18h-3zm-2 2h1v4h-1zm0 6h1v4h-1zm0 6h1v3h-1z"/></svg><span class="klbl">Track</span>
+      <div class="seg lgroups" id="lGroups" aria-label="Map group"></div>
+      <div class="seg" id="lTrack"></div></div>
+    <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h2l-1 18H6zm6 0h2l2 18h-3zm-2 2h1v4h-1zm0 6h1v4h-1zm0 6h1v3h-1z"/></svg><span class="klbl">Road</span><div class="seg" id="lRoad"><button data-road="normal">Normal</button><button data-road="narrow">Narrow</button><button data-road="lanes">Lanes</button></div></div>
+    <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a8 8 0 0 0-8 8v12l3-2.5L10 22l2-2 2 2 3-2.5L20 22V10a8 8 0 0 0-8-8zm-3 8a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm6 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z"/></svg><span class="klbl">Karts<small>(ghost = no collisions)</small></span><div class="seg" id="lGhost"><button data-ghost="0">Collide</button><button data-ghost="1">Ghost</button></div></div>
+    <div class="krow kwide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.1 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg><span class="klbl">Race mode</span><div class="seg" id="lMode"><button data-mode="basic">Basic</button><button data-mode="balloon">Balloons 💦</button><button data-mode="oil">Oil 🛢</button><button data-mode="powers">Power-ups 🎁</button></div></div>
+    <div class="krow" id="lOilRow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2s-7 8-7 13a7 7 0 0 0 14 0c0-5-7-13-7-13z"/></svg><span class="klbl">Oil pouches<small>(per racer)</small></span><div class="kstep"><button type="button" data-for="lOil" data-d="-1" aria-label="Fewer oil pouches">&minus;</button><b id="lOilN">3</b><button type="button" data-for="lOil" data-d="1" aria-label="More oil pouches">+</button></div><input id="lOil" type="range" min="1" max="10" step="1" hidden></div>
+    <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg><span class="klbl">Boosts<small>(per racer, 0 = off)</small></span><div class="kstep"><button type="button" data-for="lBoost" data-d="-1" aria-label="Fewer boosts">&minus;</button><b id="lBoostN">0</b><button type="button" data-for="lBoost" data-d="1" aria-label="More boosts">+</button></div><input id="lBoost" type="range" min="0" max="10" step="1" hidden></div>
+    </div>
     <div id="lBumpOpts">
       <div class="row"><span class="lbl">Arena size</span>
         <div class="seg" data-b="size"><button data-v="small">Small: chaos</button><button data-v="medium">Medium</button><button data-v="large">Large</button></div></div>
@@ -825,21 +864,12 @@ body.touch .kbd{display:none}
       <div class="row"><span class="lbl">Bot difficulty</span>
         <div class="seg" data-b="difficulty"><button data-v="easy">Easy</button><button data-v="normal">Normal</button><button data-v="hard">Hard</button></div></div>
     </div>
-    <div id="lKartOpts">
-    <div class="row"><label class="lbl" for="lBoost">Boosts per racer: <b id="lBoostN">0</b> (0 = off)</label><input id="lBoost" type="range" min="0" max="10" step="1"></div>
-    <div class="row"><span class="lbl">Track</span>
-      <div class="seg" id="lTrack"></div>
-      <div class="seg" id="lRoad" style="margin-top:6px"><button data-road="normal">Normal road</button><button data-road="narrow">Narrow road (5 m)</button><button data-road="lanes">Lanes (no contact)</button></div>
-      <div class="seg" id="lGhost" style="margin-top:6px"><button data-ghost="0">Karts collide</button><button data-ghost="1">Ghost karts (no collisions)</button></div></div>
-    <canvas id="pvLobby" class="pv" width="360" height="190"></canvas><div id="pvLobbyInfo" class="pvinfo"></div>
-    <div class="row"><span class="lbl">Race mode</span>
-      <div class="seg" id="lMode"><button data-mode="basic">Basic</button><button data-mode="balloon">Water balloons 💦</button><button data-mode="oil">Oil slicks 🛢</button><button data-mode="powers">Power-ups 🎁</button></div></div>
-    <div class="row" id="lOilRow"><label class="lbl" for="lOil">Oil pouches per racer: <b id="lOilN">3</b></label><input id="lOil" type="range" min="1" max="10" step="1"></div>
-    </div>
+    <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a1.5 1.5 0 0 1 .8 2.8V6h5.2A3 3 0 0 1 21 9v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3h5.2V4.8A1.5 1.5 0 0 1 12 2zM8.5 10.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg><span class="klbl">Bots</span><div class="kstep"><button type="button" data-for="lBots" data-d="-1" aria-label="Fewer bots">&minus;</button><b id="lBotN">5</b><button type="button" data-for="lBots" data-d="1" aria-label="More bots">+</button></div><input id="lBots" type="range" min="0" max="7" step="1" hidden></div>
+    <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h14v10H3zm2 2v6h10V7zM18 8h4v12h-4zm1 9h2v1h-2zM6 17h8v2H6z"/></svg><span class="klbl">Devices</span><div class="seg" id="lRule"><button data-rule="mixed">Mixed</button><button data-rule="phones">Phones</button><button data-rule="pc">PC</button></div></div>
     <p class="note" id="lHostNote">Only the host can change the game and its settings.</p>
-    <button class="btn go" id="lStart">Start race</button>
-    <button class="btn go" id="lReady">I'm ready</button>
-    <button class="btn" id="lLeave">Leave room</button>
+    <button class="kgo btn go" id="lStart" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>Start race</button>
+    <button class="kgo btn go" id="lReady" type="button">I'm ready</button>
+    <button class="kfr btn" id="lLeave" type="button">Leave room</button>
   </div>
 </div>
 

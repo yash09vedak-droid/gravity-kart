@@ -737,7 +737,7 @@ function toMenu() {
 
 // ---------- input ----------
 const keys = {};
-const lobby = initLobby({ getTune: () => S.tune, onOpen: (src) => { leaveSumoView(); toMenu(); lobbyScene(src); }, onBack: (src) => showSection(src), onRace: (o) => (o.game === 'bumpy' ? startSumoOnline(o) : onlineRace(o)), getBumpy, getChar: () => (+S.char || 0) % 8, setChar: (c) => { S.char = String(c); save(); syncSeg(); }, onChat: (m) => roomChat(m) });
+const lobby = initLobby({ getTune: () => S.tune, onOpen: (src) => { leaveSumoView(); toMenu(); lobbyScene(src); }, onBack: (src) => showSection(src), onRace: (o) => (o.game === 'bumpy' ? startSumoOnline(o) : onlineRace(o)), getBumpy, getChar: () => (+S.char || 0) % 8, setChar: (c) => { S.char = String(c); save(); syncSeg(); }, onChat: (m) => roomChat(m), getTrack: () => Number(S.track) || 0, onRoom: () => syncGroups() });
 const typing = (e) => e.target instanceof HTMLElement && e.target.matches('input, textarea'); // typing a name or a chat message is not driving
 addEventListener('keydown', (e) => {
   if (lobby.isOpen() || typing(e)) return; // the lobby has text boxes: no game shortcuts there
@@ -759,7 +759,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyR' && state === 'race') newRace();
   if (e.code === 'KeyT' && state !== 'online') toggleTune();
   if (e.code === 'KeyM') AU.toggle();
-  if (e.code === 'Enter' && state === 'menu' && $('menu').style.display !== 'none') newRace();
+  if (e.code === 'Enter' && state === 'menu' && $('menu').style.display !== 'none' && !lobby.isOpen()) newRace(); // not in a friends' room (v1.60.2: the room panel sits in the menu)
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { online?.release(); sumo.online()?.release(); } });
@@ -897,8 +897,11 @@ buildTrackButtons();
 // v1.60: four big map-group cards (Quick Runs, Big Air, Long Rides, Extreme). Tapping a group picks its map (the last one you chose there,
 // else its shortest) and opens that group's map list above the cards; picking a map closes the list again so the mascot shows.
 const groupPick = {}; let pickOpen = null;
+const roomOn = () => { try { return lobby.isOpen() && lobby.inRoom(); } catch { return false; } }; // v1.60.2: in a friends' room the cards show and pick the room's map
 function syncGroups() {
-  const cur = Number(S.track) || 0, g = groupOf(cur); groupPick[g] = cur;
+  const room = roomOn(), cur = room ? lobby.roomTrack() : Number(S.track) || 0, g = groupOf(cur); groupPick[g] = cur;
+  if (room) { document.querySelectorAll('#menu .ktrk').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.v === cur))); $('menuTrack').textContent = `Racing with friends · ${TRACKS[cur].name}`; }
+  else if ($('menuTrack').textContent.startsWith('Racing')) trackText(); // left the room: back to the solo map
   document.querySelectorAll('#mapGroups .kmode').forEach((b) => {
     const on = b.dataset.g === g, n = groupMaps(b.dataset.g).length;
     b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
@@ -913,6 +916,11 @@ function openPick(g) {
 }
 $('mapGroups')?.addEventListener('click', (e) => {
   const b = e.target.closest('.kmode'); if (!b) return; const g = b.dataset.g;
+  if (roomOn()) { // the host picks the room's map; everyone else just sees it
+    if (!lobby.isHost()) { toast('Only the host picks the map', true); return; }
+    if (groupOf(lobby.roomTrack()) !== g) lobby.setTrack(groupPick[g] ?? groupMaps(g)[0]);
+    openPick(pickOpen === g && groupOf(lobby.roomTrack()) === g ? null : g); return;
+  }
   if (groupOf(Number(S.track) || 0) !== g) { S.track = groupPick[g] ?? groupMaps(g)[0]; save(); setTrack(S.track); trackText(); syncSeg(); openPick(g); }
   else openPick(pickOpen === g ? null : g);
 });
@@ -930,7 +938,9 @@ function syncSeg() {
   syncGroups();
 }
 document.querySelectorAll('.seg[data-k]').forEach((seg) => seg.addEventListener('click', (e) => {
-  const b = e.target.closest('button'); if (!b) return; S[seg.dataset.k] = seg.dataset.k === 'track' ? +b.dataset.v : b.dataset.v; save(); if (['track', 'road', 'length'].includes(seg.dataset.k)) { setTrack(S.track); trackText(); } if (seg.dataset.k === 'track') openPick(null); syncSeg(); if (seg.dataset.k === 'quality') applyQuality(); if (seg.dataset.k === 'scene') { buildWorld(); applyScene(); } if (seg.dataset.k === 'tilt') applyTilt(); if (seg.dataset.k === 'tiltSm' || seg.dataset.k === 'tiltInv') configTilt();
+  const b = e.target.closest('button'); if (!b) return;
+  if (seg.dataset.k === 'track' && roomOn()) { if (lobby.isHost()) lobby.setTrack(+b.dataset.v); else toast('Only the host picks the map', true); openPick(null); return; }
+  S[seg.dataset.k] = seg.dataset.k === 'track' ? +b.dataset.v : b.dataset.v; save(); if (['track', 'road', 'length'].includes(seg.dataset.k)) { setTrack(S.track); trackText(); } if (seg.dataset.k === 'track') openPick(null); syncSeg(); if (seg.dataset.k === 'quality') applyQuality(); if (seg.dataset.k === 'scene') { buildWorld(); applyScene(); } if (seg.dataset.k === 'tilt') applyTilt(); if (seg.dataset.k === 'tiltSm' || seg.dataset.k === 'tiltInv') configTilt();
 }));
 // ---- tilt steering and the phone controller panel ----
 function syncTilt() { $('touch').classList.toggle('tilt', tilt.on && S.tilt === 'on'); }
@@ -1306,17 +1316,19 @@ addEventListener('keydown', (e) => {
 // The real jungle track just past the START gate, the real gravity kart and the Blob Buddy waving beside it. Because it is the game itself,
 // it always matches what you play, and it gets better whenever the game's models and scenery do.
 const HOME = { s: 43, kartD: -1.2, kartPsi: -0.9, buddyD: 0.9, dist: 6.0, camH: 0.9, side: -1.2, aim: 0.85, at: [0.52, 0.5], fov: 50 }; // v1.60: closer and lower, the centrepiece between the title and the map cards // at: where on screen the pair sits (fraction of width, height)
-let homeG = null, homeBuddy = null;
+let homeG = null, homeBuddy = null, homeLook = '';
 const homeOn = () => !!homeG && ($('menu').style.display !== 'none' || lobbyBg()) && state === 'menu';
 function placeOnTrack(obj, s, d, psi) { kartFrame({ s, d, psi, h: 0, vy: 0, v: 1 }); obj.position.copy(vP); const m = new THREE.Matrix4().makeBasis(vX, vN, vF.clone().negate()); obj.quaternion.setFromRotationMatrix(m); }
-function homeScene(on) {
+function homeScene(on, look = null) { // look: { color, char } in a friends' room, so the mascot and kart are yours (v1.60.1)
+  homeLook = look ? `${look.color}|${look.char}` : '';
   if (homeG) { scene.remove(homeG); homeG = null; homeBuddy = null; if (camera.view?.enabled) camera.clearViewOffset(); }
   if (!on) return;
   homeG = new THREE.Group(); scene.add(homeG);
-  if (modelsReady()) { const k = new THREE.Group(), m = buildKartModel(0, '#ffb21a', !shiny()); k.add(...m.parts); placeOnTrack(k, HOME.s, HOME.kartD, HOME.kartPsi); homeG.add(k); } // an empty kart, waiting
-  if (buddyReady()) { homeBuddy = makeBuddy('#ffc21a', 3, !shiny(), !lowQ()); placeOnTrack(homeBuddy.root, HOME.s + 0.3, HOME.buddyD, 0); homeG.add(homeBuddy.root); }
+  if (modelsReady()) { const k = new THREE.Group(), m = buildKartModel(0, look?.color || '#ffb21a', !shiny()); k.add(...m.parts); placeOnTrack(k, HOME.s, HOME.kartD, HOME.kartPsi); homeG.add(k); } // an empty kart, waiting
+  if (buddyReady()) { homeBuddy = makeBuddy(look?.color || '#ffc21a', look ? look.char % 8 : 3, !shiny(), !lowQ()); placeOnTrack(homeBuddy.root, HOME.s + 0.3, HOME.buddyD, 0); homeG.add(homeBuddy.root); }
 }
 function homeTick(t) {
+  const want = lobbyBg() ? lobby.look() : null; if ((want ? `${want.color}|${want.char}` : '') !== homeLook) homeScene(true, want); // the lobby shows your own look
   kartFrame({ s: HOME.s, d: (HOME.kartD + HOME.buddyD) / 2, psi: 0, h: 0, vy: 0, v: 1 }); // between the Buddy and the kart; vF points downhill, toward the camera
   sun.position.set(vP.x + 70, vP.y + 95, vP.z + 45); sun.target.position.copy(vP);
   const C = vP.clone().addScaledVector(vN, HOME.aim), sway = Math.sin(t * 0.25) * 0.3;
@@ -2200,7 +2212,7 @@ function showSection(which) {
   else if (sumo.demoing()) { sumo.stop(); $('bump').classList.remove('live'); }
   homeScene(which === 'menu'); partyScene(which === 'home'); // after the Bumpy demo stops (it turns the jungle world back on)
   $('menu').classList.toggle('live', which === 'menu' && !!homeG); // the live START-gate scene shows through
-  if (which === 'menu') { setTrack(Number(S.track) || 0); trackText(); drawTrackCards(); } }
+  if (which === 'menu') { setTrack(Number(S.track) || 0); trackText(); drawTrackCards(); syncSeg(); } }
 let trackCardsDrawn = false;
 function drawTrackCards() { if (trackCardsDrawn) return; trackCardsDrawn = true; document.querySelectorAll('#menu canvas[data-tp]').forEach((c) => drawPreview(c, +c.dataset.tp)); }
 $('goGravity').addEventListener('click', () => { AU.init(); showSection('menu'); });

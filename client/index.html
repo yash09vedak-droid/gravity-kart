@@ -556,6 +556,64 @@ body.touch .kbd{display:none}
 #resCoins{background:#ffc81e22;border:2px solid #ffc81e66;border-radius:12px;padding:8px 12px;font:600 15px Barlow,sans-serif}
 #resCoins b{color:#ffc81e;font:800 18px Rubik,sans-serif}#resCoins .mm{color:#7CFC5A;font-weight:700}
 #resCoins .x2{display:block;width:100%;margin-top:8px;background:linear-gradient(180deg,#ffe04a,#ffbf00);color:#1a1200;border:0;font:800 15px Barlow,sans-serif}#resCoins .x2:disabled{filter:grayscale(.5);opacity:.85} /* v1.54 rewarded ad (CrazyGames only) */
+
+/* ---- v1.60: Gravity Karts menu, bright glossy green + yellow (same layout family as the Bumpy Karts menu) ---- */
+#menu.kpage{--g1:#2fc46f;--g2:#17944e;--g3:#0c6236;--gd:#06331c;--gl:#b8ffd2;--yl:#ffd84a;--yd:#ffb81c}
+#menu.kpage:not(.live){background:radial-gradient(120% 80% at 35% 0%,#7fe3a6 0%,#2fae68 38%,#0f5a33 100%)}
+#menu.kpage.live{background:linear-gradient(90deg,rgba(4,46,24,.55) 0%,rgba(4,46,24,.18) 34%,rgba(4,46,24,0) 52%,rgba(4,46,24,.22) 100%),linear-gradient(180deg,rgba(4,46,24,.3) 0%,rgba(4,46,24,0) 22%,rgba(4,46,24,0) 66%,rgba(4,46,24,.5) 100%)}
+#menu.kpage .knav,#menu.kpage .who,#menu.kpage .kkeys,#menu.kpage .kset,#menu.kpage .kpick{background:linear-gradient(180deg,rgba(32,150,86,.94),rgba(10,86,48,.95));border:2px solid rgba(184,255,210,.32);box-shadow:inset 0 2px 0 rgba(255,255,255,.28),inset 0 -3px 0 rgba(0,0,0,.18),0 10px 26px rgba(0,30,14,.55)}
+#menu.kpage .knav button{color:#f2fff6;text-shadow:0 1px 2px #0006}
+#menu.kpage .knav button:hover{background:rgba(255,255,255,.14)}
+#menu.kpage .knav button.on,#menu.kpage .krow .seg button[aria-pressed=true],#menu.kpage .kgo{background:linear-gradient(180deg,#ffe766 0%,var(--yl) 45%,var(--yd) 100%);color:#2a1800;text-shadow:none}
+#menu.kpage .knav button.on{box-shadow:inset 0 -3px 0 #c58a00,inset 0 2px 0 #fff8}
+#menu.kpage .who{color:#fff}
+#menu.kpage .kset{border-radius:24px}
+#menu.kpage .kset h2{font-size:clamp(22px,2vw,30px);text-shadow:0 2px 0 var(--gd)}#menu.kpage .kset h2 svg{color:var(--yl)}
+#menu.kpage .krow{background:rgba(255,255,255,.1);box-shadow:inset 0 1px 0 rgba(255,255,255,.12);padding:8px 10px}
+#menu.kpage .krow>svg{color:#dfffe9}
+#menu.kpage .klbl small,#menu.kpage .kpvw .pvinfo,#menu.kpage .kmini{color:#c9f2d7}
+#menu.kpage .kpvw{background:rgba(3,40,20,.35);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+#menu.kpage .krow .seg{background:rgba(3,40,20,.42)}
+#menu.kpage .krow .seg button{color:#d9f7e3}
+#menu.kpage .krow .seg button[aria-pressed=true]{box-shadow:inset 0 -2px 0 #c58a00,inset 0 1px 0 #fff9}
+#menu.kpage .kstep button{background:rgba(3,40,20,.42);border:2px solid rgba(255,255,255,.3)}
+#menu.kpage .kgo{box-shadow:inset 0 -5px 0 #d08f00,inset 0 3px 0 #fff9,0 6px 0 #7f5700,0 14px 24px rgba(0,30,14,.55);min-height:62px}
+#menu.kpage .kfr{background:rgba(3,40,20,.4);border:2px solid rgba(255,255,255,.34)}#menu.kpage .kfr:hover{background:rgba(255,255,255,.14)}
+#menu.kpage .kmini{background:none;border:0;text-decoration:underline;cursor:pointer;font:600 13px Barlow,sans-serif;padding:4px;align-self:center}
+/* title: white GRAVITY, glossy yellow-to-orange KARTS, thick dark-green outline */
+#menu .ktitle span,#menu .ktitle em{-webkit-text-stroke:4px var(--gd,#06331c);text-shadow:0 6px 0 var(--gd,#06331c),0 14px 22px #0009}
+#menu .ktitle em{background:linear-gradient(180deg,#fff27a 0%,#ffd21f 42%,#ff9a1a 100%);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 6px 0 #06331c) drop-shadow(0 12px 14px #0008)}
+#menu .ktag{text-shadow:0 3px 0 #06331c,0 6px 12px #000a}
+#menu.kpage .ktrkinfo{color:#fff3a6;text-shadow:0 2px 0 #06331c,0 4px 10px #000a}
+#menu.kpage .kpvw .pv{max-height:112px;object-fit:contain}
+#menu.kpage .kset{gap:7px}#menu.kpage #mPad{min-height:40px;font-size:clamp(14px,1.1vw,17px)}
+/* the four map-group cards */
+#menu .kgroups{margin-top:auto}
+#menu .kgroups .kmode{aspect-ratio:1.55;border:3px solid rgba(184,255,210,.35);background:radial-gradient(90% 70% at 50% 30%,#5fe08f 0%,var(--g1) 35%,var(--g2) 75%,var(--g3) 100%);box-shadow:inset 0 3px 0 rgba(255,255,255,.35),0 10px 22px rgba(0,30,14,.55);transition:transform .12s}
+#menu .kgroups .kmode:hover{transform:translateY(-3px)}
+#menu .kgroups .kmode svg{filter:drop-shadow(0 4px 3px rgba(0,40,18,.45))}
+#menu .kgroups .kmode b{background:linear-gradient(180deg,rgba(6,60,32,.82),rgba(3,40,20,.92));padding:7px 6px 8px;font-size:clamp(15px,1.45vw,23px);text-shadow:0 2px 0 #021a0d}
+#menu .kgroups .kmode b small{display:block;font:700 clamp(11px,.9vw,14px) Barlow,sans-serif;color:#fff1a0;margin-top:1px;text-shadow:none}
+#menu .kgroups .kmode.on{border-color:var(--yl);box-shadow:0 0 0 3px var(--yl),0 0 26px #ffd84aaa,0 10px 22px rgba(0,30,14,.55)}
+#menu .kgroups .kmode:not(.on) .kok{display:none}
+#menu .kgroups .kok{width:32px;height:32px;top:7px;right:7px;box-shadow:0 2px 0 #b07a00,0 3px 8px #0006}
+/* the map list that opens above the cards */
+#menu .kpick:not([hidden]){margin-top:auto}#menu .kpick{border-radius:20px;padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px}
+#menu .kpick[hidden]{display:none}
+#menu .kpick:not([hidden])~.kgroups{margin-top:10px}
+#menu .kpick-top{display:flex;align-items:center;justify-content:space-between;font:800 clamp(16px,1.4vw,21px) Barlow,sans-serif}
+#menu .kpick-top button{width:38px;height:38px;border-radius:12px;border:2px solid rgba(255,255,255,.3);background:rgba(3,40,20,.4);color:#fff;font:700 24px/1 Barlow,sans-serif;cursor:pointer}
+#menu .kpick .ktracks .seg{grid-template-columns:repeat(5,minmax(0,1fr))}
+#menu .ktrk[hidden]{display:none!important}
+#menu.kpage .ktracks .seg .ktrk{background:linear-gradient(180deg,var(--g2),var(--g3));border:2px solid rgba(184,255,210,.3)}
+#menu.kpage .ktrk canvas{background:rgba(3,40,20,.35)}
+#menu.kpage .ktrk b,#menu.kpage .ktrk small{background:rgba(3,40,20,.6)}
+#menu.kpage .ktracks .seg .ktrk[aria-pressed=true]{background:linear-gradient(180deg,var(--g2),var(--g3));border-color:var(--yl);box-shadow:0 0 0 3px var(--yl),0 0 20px #ffd84a99}
+/* controls bar */
+#menu.kpage .kkeys{color:#ecfff2;border-radius:22px}
+#menu.kpage .kkeys kbd{background:rgba(3,40,20,.45);border:2px solid rgba(255,255,255,.3);box-shadow:0 2px 0 rgba(0,0,0,.3)}
+#menu.kpage .kkeys svg{color:#fff}
+@media (max-width:860px),(max-height:520px){#menu.kpage .kmain{flex:0 0 auto}#menu .kgroups{order:3;margin-top:12px;grid-template-columns:repeat(4,minmax(118px,1fr));overflow-x:auto}#menu .kpick{order:3;margin-top:10px}#menu .kpick .ktracks .seg{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(120px,1fr);overflow-x:auto}#menu.kpage .kset{margin-top:6vh}#menu .ktitle span,#menu .ktitle em{-webkit-text-stroke:3px #06331c}}
 </style>
 </head>
 <body>
@@ -618,6 +676,18 @@ body.touch .kbd{display:none}
       <span class="lbl">Tilt smoothing</span><div class="seg" data-k="tiltSm"><button data-v="fast">Fast</button><button data-v="normal">Normal</button><button data-v="steady">Steady</button></div>
       <span class="lbl">Invert tilt</span><div class="seg" data-k="tiltInv"><button data-v="off">Off</button><button data-v="on">On</button></div>
     </div></div>
+  <span class="lbl" style="opacity:.8;margin-top:6px">Gravity Karts races</span><!-- v1.60: moved here from Race Setup -->
+  <div class="row"><span class="lbl">Rival bots (remember how you raced)</span>
+    <div class="seg" data-k="rivals"><button data-v="on">On</button><button data-v="off">Off</button></div><button type="button" id="rvReset" class="btn" style="margin-top:6px">Reset rivalries</button></div>
+  <div class="row"><span class="lbl">Mirror (V in a race)</span>
+    <div class="seg" data-k="mirror"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
+  <div class="row"><span class="lbl">Steering assist (straightens when you let go)</span>
+    <div class="seg" data-k="assist"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
+  <span class="lbl" style="opacity:.8;margin-top:6px">Mouse camera (every game)</span>
+  <div class="row"><span class="lbl">Mouse look</span>
+    <div class="seg" data-k="mouseInv"><button data-v="off">Normal</button><button data-v="on">Invert up/down</button></div></div>
+  <div class="row"><span class="lbl">Mouse speed</span>
+    <div class="seg" data-k="mouseSpd"><button data-v="slow">Slow</button><button data-v="normal">Normal</button><button data-v="fast">Fast</button></div></div>
   <div class="row"><label class="lbl" for="musR">Music: <b id="musN">60%</b></label><input id="musR" type="range" min="0" max="100" step="5"></div>
   <div class="row"><label class="lbl" for="sfxR">Sound effects: <b id="sfxN">100%</b> (<b>M</b> mutes both)</label><input id="sfxR" type="range" min="0" max="100" step="5"></div>
 </div>
@@ -689,7 +759,8 @@ body.touch .kbd{display:none}
       <h1 class="ktitle"><span>GRAVITY</span><em>KARTS</em></h1>
       <p class="ktag">No engine. Just gravity<br>and your friends.</p>
       <p class="ktrkinfo"><span id="menuTrack">Downhill racing</span></p>
-      <div class="kmodes ktracks" role="group" aria-label="Track"><div class="seg" data-k="track"></div></div>
+      <div class="kpick" id="mapPick" hidden><div class="kpick-top"><b id="mapPickT">Pick a map</b><button type="button" id="mapPickX" aria-label="Close the map list">&times;</button></div><div class="ktracks" role="group" aria-label="Track"><div class="seg" data-k="track"></div></div></div>
+      <div class="kmodes kgroups" id="mapGroups" role="group" aria-label="Map group"><button type="button" class="kmode" data-g="quick" aria-pressed="false"><svg viewBox="0 0 64 40" aria-hidden="true"><path d="M4 15h13M2 22h13M6 29h11" stroke="#ffe14d" stroke-width="3.2" stroke-linecap="round"/><rect x="33" y="1.5" width="8" height="5" rx="2" fill="#ffb627"/><circle cx="37" cy="22" r="15" fill="#ffb627"/><circle cx="37" cy="22" r="11.5" fill="#fff"/><path d="M37 22v-8M37 22l6 3.5" stroke="#0b5a32" stroke-width="3" stroke-linecap="round"/><circle cx="37" cy="22" r="2" fill="#0b5a32"/><path d="M28 14a11 11 0 0 1 6-4" stroke="#fff8" stroke-width="2" fill="none" stroke-linecap="round"/></svg><b>Quick Runs<small></small></b><i class="kok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg></i></button><button type="button" class="kmode" data-g="air" aria-pressed="false"><svg viewBox="0 0 64 40" aria-hidden="true"><path d="M2 39h24L2 25z" fill="#ffb627"/><path d="M2 25l24 14" stroke="#ffe14d" stroke-width="2.5"/><path d="M26 31q10-27 27-17" fill="none" stroke="#fff" stroke-width="2.6" stroke-dasharray="3 4" stroke-linecap="round"/><g transform="translate(51 12) rotate(18)"><rect x="-10" y="-3" width="20" height="7" rx="3.5" fill="#ff4d3a"/><circle cx="-6" cy="5" r="3.4" fill="#16202e"/><circle cx="6" cy="5" r="3.4" fill="#16202e"/><circle cx="-1" cy="-7" r="5" fill="#ffd21f"/><circle cx="-2.6" cy="-8" r="1.4" fill="#fff"/><circle cx="0.8" cy="-8" r="1.4" fill="#fff"/></g></svg><b>Big Air<small></small></b><i class="kok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg></i></button><button type="button" class="kmode" data-g="long" aria-pressed="false"><svg viewBox="0 0 64 40" aria-hidden="true"><path d="M0 32L15 13l9 9L38 4l26 26v10H0z" fill="#38c172"/><path d="M38 4l7 7-4-1-3 3-3-3-4 2z" fill="#fff"/><path d="M15 13l4 5-4-1-3 2z" fill="#fff"/><path d="M0 40V30l10 5 14-6 18 6 22-7v12z" fill="#1f8a4c"/><path d="M10 40c4-8 20-5 18-11s-13-3-8-9 12-3 14-8" fill="none" stroke="#ffe14d" stroke-width="3.6" stroke-linecap="round"/></svg><b>Long Rides<small></small></b><i class="kok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg></i></button><button type="button" class="kmode" data-g="extreme" aria-pressed="false"><svg viewBox="0 0 64 40" aria-hidden="true"><path d="M2 3l30 36H2z" fill="#ff7a1a"/><path d="M2 3l30 36" stroke="#ffe14d" stroke-width="3"/><path d="M6 14l9 11M6 24l7 8" stroke="#ffffff70" stroke-width="2" stroke-linecap="round"/><path d="M47 1l-9 19h8l-6 19 17-23h-9l7-15z" fill="#ffe14d" stroke="#d9480f" stroke-width="1.6" stroke-linejoin="round"/></svg><b>Extreme<small></small></b><i class="kok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg></i></button></div><!-- v1.60: four big map groups; tap one to pick its map -->
       <div class="kkeys"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10a5 5 0 0 1 4.8 6.4l-1.2 4A2.5 2.5 0 0 1 16.3 18L14 15h-4l-2.3 3a2.5 2.5 0 0 1-4.3-.6l-1.2-4A5 5 0 0 1 7 7zm1 3v2H6v2h2v2h2v-2h2v-2h-2v-2zm8 .5a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zm-2 3a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z"/></svg><span><kbd>A / D</kbd> Steer</span><span><kbd>S</kbd> Brake</span><span><kbd>W</kbd> Tuck</span><span class="kpl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg><p><b>1 &ndash; 8 Players</b>Solo vs bots or with friends</p></span></div>
     </section>
     <aside class="kset" aria-label="Race setup">
@@ -697,18 +768,13 @@ body.touch .kbd{display:none}
       <div class="kpvw"><canvas id="pvMenu" class="pv" width="360" height="190"></canvas><div id="pvMenuInfo" class="pvinfo"></div><span class="klbl" hidden>Track: <b id="menuBlurb"></b></span></div>
       <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h2l-1 18H6zm6 0h2l2 18h-3zm-2 2h1v4h-1zm0 6h1v4h-1zm0 6h1v3h-1z"/></svg><span class="klbl">Road</span><div class="seg" data-k="road"><button data-v="normal">Normal</button><button data-v="narrow">Narrow</button><button data-v="lanes">Lanes</button></div></div>
       <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a8 8 0 0 0-8 8v12l3-2.5L10 22l2-2 2 2 3-2.5L20 22V10a8 8 0 0 0-8-8zm-3 8a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm6 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z"/></svg><span class="klbl">Karts<small>(ghost = no collisions)</small></span><div class="seg" data-k="ghost"><button data-v="off">Collide</button><button data-v="on">Ghost</button></div></div>
-      <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a1.5 1.5 0 0 1 .8 2.8V6h5.2A3 3 0 0 1 21 9v8a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3h5.2V4.8A1.5 1.5 0 0 1 12 2zM8.5 10.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg><span class="klbl">Rival bots<small>(remember how you raced)</small></span><div class="seg" data-k="rivals"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
       <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l-1.8 2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3.2L15 4zm3 4.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9z"/></svg><span class="klbl">Camera</span><div class="seg" data-k="view"><button data-v="chase">Chase</button><button data-v="pov">Rider</button></div></div>
       <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 18l6-8 4 5 3-4 7 7zm15-11a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg><span class="klbl">Scenery</span><div class="seg" data-k="scene"><button data-v="jungle">Jungle</button><button data-v="snow">Snow</button><button data-v="coast">Coast</button></div></div><!-- v1.59.1: also here, so the scenes are easy to find (same setting as Settings > Scenery) -->
-      <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a6 6 0 0 0-6 6v8a6 6 0 0 0 12 0V8a6 6 0 0 0-6-6zm-1 2.1V9H8V8a4 4 0 0 1 3-3.9zm2 0A4 4 0 0 1 16 8v1h-3z"/></svg><span class="klbl">Mouse look</span><div class="seg" data-k="mouseInv"><button data-v="off">Normal</button><button data-v="on">Invert up/down</button></div></div>
-      <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a6 6 0 0 0-6 6v8a6 6 0 0 0 12 0V8a6 6 0 0 0-6-6zm-1 2.1V9H8V8a4 4 0 0 1 3-3.9zm2 0A4 4 0 0 1 16 8v1h-3z"/></svg><span class="klbl">Mouse speed</span><div class="seg" data-k="mouseSpd"><button data-v="slow">Slow</button><button data-v="normal">Normal</button><button data-v="fast">Fast</button></div></div>
-      <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-7v3h3v2H8v-2h3v-3H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zm0 2v6h16V8z"/></svg><span class="klbl">Mirror<small>(V in a race)</small></span><div class="seg" data-k="mirror"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
-      <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 2a8 8 0 0 1 7.9 7H15a3 3 0 0 0-6 0H4.1A8 8 0 0 1 12 4zm0 8.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM5 14h3.5a3.5 3.5 0 0 0 7 0H19a8 8 0 0 1-14 0z"/></svg><span class="klbl">Steering assist<small>(straightens when you let go)</small></span><div class="seg" data-k="assist"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
       <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg><span class="klbl">Bots</span><div class="kstep"><button type="button" id="botM" aria-label="Fewer bots">&minus;</button><b id="botN">5</b><button type="button" id="botP" aria-label="More bots">+</button></div><input id="botR" type="range" min="0" max="7" step="1" hidden></div>
       <button class="kgo" id="start" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>Start Race</button>
       <button class="kfr" id="mOnline" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg>Race with friends</button>
       <button class="kfr" id="mPad" type="button">Use a phone as controller</button>
-      <button type="button" id="rvReset" class="kmini">Reset rivalries</button>
+      <button type="button" id="mMore" class="kmini">More settings: rival bots, mirror, steering assist, mouse</button>
       <details class="kmore"><summary>All controls</summary><ul class="keys">
         <li><b>A / D</b> or <b>&larr; &rarr;</b> steer</li>
         <li><b>S</b>, <b>&darr;</b> or <b>Space</b> brake</li>

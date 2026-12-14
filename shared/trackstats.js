@@ -30,3 +30,19 @@ export function trackSummary(id) {
 export const byLength = () => TRACKS.map((_, id) => id).sort((a, b) => trackSummary(a).metres - trackSummary(b).metres || a - b); // the picker lists the maps shortest first
 export const lengthText = (m) => `${m.toLocaleString('en-US')} m`;
 export const statLine = (id) => { const s = trackSummary(id); return `${lengthText(s.metres)} · ${s.turns} ${s.turns === 1 ? 'turn' : 'turns'} · ↓${s.drop} m`; };
+// v1.60: the menu shows four big map groups instead of 16 small cards. The rule works from the map itself, so a new map lands in a group
+// by itself: jump maps are Big Air, anything under 2.5 km is a Quick Run, 10 km or more (or a drop of 900 m or more) is Extreme, the rest are Long Rides.
+export const MAP_GROUPS = [
+  { id: 'quick', name: 'Quick Runs', sub: 'Under 2 km' },
+  { id: 'air', name: 'Big Air', sub: 'Jumps and walls' },
+  { id: 'long', name: 'Long Rides', sub: '3 to 8 km' },
+  { id: 'extreme', name: 'Extreme', sub: '10 km or huge drops' }
+];
+export function groupOf(id) {
+  if (TRACKS[id]?.launch) return 'air';
+  const s = trackSummary(id);
+  if (s.metres < 2500) return 'quick';
+  if (s.metres >= 10000 || s.drop >= 900) return 'extreme';
+  return 'long';
+}
+export const groupMaps = (g) => byLength().filter((id) => groupOf(id) === g); // shortest first

@@ -29,7 +29,7 @@ import { createHomeScene, HOME_VIEW } from './home-scene.js';
 import * as AR from './arena-art.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { drawPreview, trackFacts } from './preview.js';
-import { byLength, statLine } from '../shared/trackstats.js';
+import { byLength, statLine, MAP_GROUPS, groupOf, groupMaps } from '../shared/trackstats.js';
 import { MISSIONS, TIERS, tierOpen, tierDone, inTier, titleFor, missionProgress, watchRun, tickRun, summarize } from '../shared/missions.js';
 import { getProgress, settleRace, noteAgain, doubleCoins } from './progress.js';
 import { GAME, GAME_NAME } from './which-game.js';
@@ -894,6 +894,30 @@ function buildTrackButtons() {
   }
 }
 buildTrackButtons();
+// v1.60: four big map-group cards (Quick Runs, Big Air, Long Rides, Extreme). Tapping a group picks its map (the last one you chose there,
+// else its shortest) and opens that group's map list above the cards; picking a map closes the list again so the mascot shows.
+const groupPick = {}; let pickOpen = null;
+function syncGroups() {
+  const cur = Number(S.track) || 0, g = groupOf(cur); groupPick[g] = cur;
+  document.querySelectorAll('#mapGroups .kmode').forEach((b) => {
+    const on = b.dataset.g === g, n = groupMaps(b.dataset.g).length;
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+    b.querySelector('small').textContent = on ? TRACKS[cur].name : `${n} ${n === 1 ? 'map' : 'maps'}`;
+    b.title = MAP_GROUPS.find((x) => x.id === b.dataset.g).sub;
+  });
+}
+function openPick(g) {
+  pickOpen = g; const p = $('mapPick'); if (!p) return; p.hidden = !g; if (!g) return;
+  const G = MAP_GROUPS.find((x) => x.id === g); $('mapPickT').textContent = `${G.name} · ${G.sub}`;
+  p.querySelectorAll('.ktrk').forEach((b) => { b.hidden = groupOf(+b.dataset.v) !== g; });
+}
+$('mapGroups')?.addEventListener('click', (e) => {
+  const b = e.target.closest('.kmode'); if (!b) return; const g = b.dataset.g;
+  if (groupOf(Number(S.track) || 0) !== g) { S.track = groupPick[g] ?? groupMaps(g)[0]; save(); setTrack(S.track); trackText(); syncSeg(); openPick(g); }
+  else openPick(pickOpen === g ? null : g);
+});
+$('mapPickX')?.addEventListener('click', () => openPick(null));
+$('mMore')?.addEventListener('click', () => $('gSet').click());
 function syncSeg() {
   if (S.length !== '1') { S.length = '1'; save(); } // the 3x / 5x length buttons are gone: every map is its own fixed length now
   const launch = !!TRACKS[Number(S.track) || 0]?.launch;
@@ -903,9 +927,10 @@ function syncSeg() {
     seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(String(S[k]) === b.dataset.v)));
   });
   $('botR').value = S.tune.bots; $('botN').textContent = S.tune.bots;
+  syncGroups();
 }
 document.querySelectorAll('.seg[data-k]').forEach((seg) => seg.addEventListener('click', (e) => {
-  const b = e.target.closest('button'); if (!b) return; S[seg.dataset.k] = seg.dataset.k === 'track' ? +b.dataset.v : b.dataset.v; save(); if (['track', 'road', 'length'].includes(seg.dataset.k)) { setTrack(S.track); trackText(); } syncSeg(); if (seg.dataset.k === 'quality') applyQuality(); if (seg.dataset.k === 'scene') { buildWorld(); applyScene(); } if (seg.dataset.k === 'tilt') applyTilt(); if (seg.dataset.k === 'tiltSm' || seg.dataset.k === 'tiltInv') configTilt();
+  const b = e.target.closest('button'); if (!b) return; S[seg.dataset.k] = seg.dataset.k === 'track' ? +b.dataset.v : b.dataset.v; save(); if (['track', 'road', 'length'].includes(seg.dataset.k)) { setTrack(S.track); trackText(); } if (seg.dataset.k === 'track') openPick(null); syncSeg(); if (seg.dataset.k === 'quality') applyQuality(); if (seg.dataset.k === 'scene') { buildWorld(); applyScene(); } if (seg.dataset.k === 'tilt') applyTilt(); if (seg.dataset.k === 'tiltSm' || seg.dataset.k === 'tiltInv') configTilt();
 }));
 // ---- tilt steering and the phone controller panel ----
 function syncTilt() { $('touch').classList.toggle('tilt', tilt.on && S.tilt === 'on'); }
@@ -1280,7 +1305,7 @@ addEventListener('keydown', (e) => {
 // ---------- Gravity Karts menu backdrop: a live scene made only from the game's own models ----------
 // The real jungle track just past the START gate, the real gravity kart and the Blob Buddy waving beside it. Because it is the game itself,
 // it always matches what you play, and it gets better whenever the game's models and scenery do.
-const HOME = { s: 43, kartD: -1.2, kartPsi: -0.9, buddyD: 0.9, dist: 8.2, camH: 0.9, side: -1.2, aim: 0.85, at: [0.5, 0.42], fov: 50 }; // at: where on screen the pair sits (fraction of width, height)
+const HOME = { s: 43, kartD: -1.2, kartPsi: -0.9, buddyD: 0.9, dist: 6.0, camH: 0.9, side: -1.2, aim: 0.85, at: [0.52, 0.5], fov: 50 }; // v1.60: closer and lower, the centrepiece between the title and the map cards // at: where on screen the pair sits (fraction of width, height)
 let homeG = null, homeBuddy = null;
 const homeOn = () => !!homeG && ($('menu').style.display !== 'none' || lobbyBg()) && state === 'menu';
 function placeOnTrack(obj, s, d, psi) { kartFrame({ s, d, psi, h: 0, vy: 0, v: 1 }); obj.position.copy(vP); const m = new THREE.Matrix4().makeBasis(vX, vN, vF.clone().negate()); obj.quaternion.setFromRotationMatrix(m); }

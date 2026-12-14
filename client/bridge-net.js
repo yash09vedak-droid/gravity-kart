@@ -11,7 +11,7 @@ const lerp = (a, b, k) => a + (b - a) * k;
 const lerpAngle = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 
 const decodeRunner = (a) => ({ id: a[0], s: a[1], x: a[2], y: a[3], vs: a[4], vx: a[5], kx: a[6], vy: a[7], air: !!a[8], fall: a[9], grace: a[10], dive: a[11], done: !!a[12], cp: a[13], stagger: a[14], falls: a[15], hits: a[16] });
-const decodeCannon = (a) => ({ id: a[0], k: a[1], s: a[2], x: a[3], move: a[4], yaw: a[5], pitch: a[6], pull: a[7], pulling: !!a[8], reload: a[9], load: a[10] });
+const decodeCannon = (a) => ({ id: a[0], k: a[1], s: a[2], x: a[3], move: a[4], yaw: a[5], pitch: a[6], pull: a[7], pulling: !!a[8], reload: a[9], load: a[10], y: a[11] ?? 1, ammo: a[12] ?? 6, go: !!a[13] });
 const decodeBall = (a) => ({ n: a[0], by: a[1], col: a[2], s: a[3], x: a[4], y: a[5], vs: a[6], vx: a[7], vy: a[8], age: a[9] });
 export function decodeSnap(m) {
   return { tick: m.tick, ph: m.ph, t: m.bt, rd: m.rd, r: decodeRunner(m.r), c: m.c.map(decodeCannon), b: m.b.map(decodeBall), p: m.p };
@@ -69,14 +69,14 @@ export class OnlineBridge {
     for (const c of B.cannons) {
       const ca = a.c.find((x) => x.id === c.id), cb = byId.get(c.id); if (!ca || !cb) continue;
       Object.assign(c, k >= 1 ? cb : ca, { from: null });
-      if (k < 1 && Math.abs(cb.s - ca.s) < 12) { c.s = lerp(ca.s, cb.s, k); c.x = lerp(ca.x, cb.x, k); c.yaw = lerpAngle(ca.yaw, cb.yaw, k); c.pitch = lerp(ca.pitch, cb.pitch, k); c.pull = lerp(ca.pull, cb.pull, k); }
+      if (k < 1 && Math.abs(cb.s - ca.s) < 12) { c.s = lerp(ca.s, cb.s, k); c.x = lerp(ca.x, cb.x, k); c.y = lerp(ca.y, cb.y, k); c.yaw = lerpAngle(ca.yaw, cb.yaw, k); c.pitch = lerp(ca.pitch, cb.pitch, k); c.pull = lerp(ca.pull, cb.pull, k); }
     }
     // balloons: those in the earlier snapshot fly on (towards their place in the later one, or on their own path if they burst in between)
     const nb = new Map(b.b.map((x) => [x.n, x])), dtS = ((b.tick - a.tick) / TICK_HZ) * k;
     B.balls = k >= 1 ? b.b.map((y) => ({ ...y })) : a.b.map((x) => { const y = nb.get(x.n); return y ? { ...x, s: lerp(x.s, y.s, k), x: lerp(x.x, y.x, k), y: lerp(x.y, y.y, k), age: lerp(x.age, y.age, k) } : { ...x, s: x.s + x.vs * dtS, x: x.x + x.vx * dtS, y: Math.max(0, x.y + x.vy * dtS - 0.5 * B.cfg.BALL_GRAV * dtS * dtS), age: x.age + dtS }; });
     const p = k >= 1 ? b.p : a.p; if (!this.results) B.players.forEach((pl, n) => { if (p[n]) { pl.score = p[n][0]; pl.hits = p[n][1]; pl.kos = p[n][2]; } });
   }
-  // What to send for my input this frame. inp is { fwd, run, steer, jump } for the runner or { yaw, pitch, pull } for a shooter (from the screen code).
+  // What to send for my input this frame. inp is { fwd, run, steer, jump } for the runner or { yaw, pitch, pull, jump (= jump into the tube) } for a shooter (from the screen code).
   sendInput(inp, now = performance.now()) {
     if (this.closed || !inp) return;
     if (inp.jump && !this.jumpWas) this.jc++;

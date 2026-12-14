@@ -24,7 +24,9 @@ export const BRIDGE = {
   KO_CREDIT: 3,                                 // a fall within this many seconds of a hit counts as that gunner's knock-off
   PLAT_FIRST: 8, PLAT_GAP: 7, PLAT_X: 13, WALK_Y: 1.0, MUZZLE_Y: 2.5, // slingshot spots on the pool walkway: first one, spacing, distance out to the side, walkway height, pouch height
   POOL_HALF: 11,                                // the pool: water (y = 0) between x = -11 and 11; the walkway (WALK_Y) beyond
-  MOVE_TIME: 1.5, RANGE: 25,                    // leapfrog move time; furthest a shooter can aim along the bridge from its spot
+  MOVE_TIME: 1.5, RANGE: 25,                    // (old leapfrog move time, unused since v1.56); furthest a shooter can aim along the bridge from its spot
+  TUB: 6, MARK: 2,                              // v1.56: balloons in each slingshot's tub; range marker on the deck this far past the slingshot: once the runner crosses it, move on
+  TUBE_X: 15.5, TUBE_Y: 2.2, TUBE_UNDER: -1.4, TUBE_V: 14, TUBE_IN: 0.35, // tube slides: side channels at x = +-TUBE_X and height TUBE_Y, crossings under the pool at s = 5, 15, 25...; slide speed; time to jump in
   INTRO: 2, COUNTDOWN: 3, END: 3,               // seconds: "X is running!", 3-2-1, round result
   PTS_FINISH: 10, PTS_HIT: 1, PTS_KO: 3,
 };
@@ -58,9 +60,46 @@ export function startRound(B) {
   B.runner = { id: rid, s: 0, x: 0, y: S.DECK, vs: 0, vy: 0, kx: 0, air: false, stagger: 0, fall: 0, grace: 0, falls: 0, hits: 0, best: 0, cp: 0, lastBy: -1, lastHitT: -99, jumpHeld: false, lastPress: -9, vx: 0, dive: 0, diveT: 0, fwd: 0, run: false, done: false, finishT: 0, steer: 0, think: 0, plan: null };
   B.cannons = B.players.filter((p) => p.id !== rid).map((p, k) => {
     const pl = platform(S, k);
-    const c = { id: p.id, k, s: pl.s, x: pl.x, from: null, move: 0, reload: 0.4 + k * 0.15, yaw: 0, pitch: 1.0, think: 0, err: [0, 0], pull: 0, pulling: false, high: false, load: Math.floor(B.rng() * S.BALLOON_COLORS) };
+    const c = { id: p.id, k, s: pl.s, x: pl.x, y: S.WALK_Y, from: null, move: 0, moveTot: 0, route: null, ammo: S.TUB, go: false, jumpWas: false, goT: 0, reload: 0.4 + k * 0.15, yaw: 0, pitch: 1.0, think: 0, err: [0, 0], pull: 0, pulling: false, high: false, load: Math.floor(B.rng() * S.BALLOON_COLORS) };
     aimAtPoint(S, c, Math.max(0, pl.s - 6), 0); return c;
   });
+}
+
+// ---------- tube slides (v1.56) ----------
+// The route from a slingshot to another: jump into the tube mouth behind you, slide along your side's channel, and if the new spot is on
+// the other side, dive under the pool at the nearest crossing (s = 5, 15, 25 ...) and come up the far channel. Points are [s, x, y].
+export const tubeCross = (s) => 10 * Math.floor(s / 10) + 5;
+export function tubeRoute(S, from, to) {
+  const a = Math.sign(from.x) || 1, b = Math.sign(to.x) || 1, Y = S.TUBE_Y, X = S.TUBE_X, U = S.TUBE_UNDER, E = S.POOL_HALF - 0.6;
+  const pts = [[from.s, from.x, S.WALK_Y], [from.s, a * X, Y]];
+  if (a === b) pts.push([to.s, a * X, Y]);
+  else { const c = tubeCross((from.s + to.s) / 2); pts.push([c, a * X, Y], [c, a * E, U], [c, -a * E, U], [c, b * X, Y], [to.s, b * X, Y]); }
+  pts.push([to.s, to.x, S.WALK_Y]); return pts;
+}
+export const routeLength = (pts) => pts.reduce((L, p, i) => (i ? L + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1], p[2] - pts[i - 1][2]) : 0), 0);
+export function alongRoute(pts, d) {
+  for (let i = 1; i < pts.length; i++) {
+    const p = pts[i - 1], q = pts[i], l = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
+    if (d <= l || i === pts.length - 1) { const k = l > 0 ? clamp(d / l, 0, 1) : 1; return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k]; }
+    d -= l;
+  }
+  return pts[pts.length - 1];
+}
+// First come, first served: the nearest spot ahead of mine that nobody holds or has booked and that will still be in front of the runner when I get there.
+export function freeSpot(B, c) {
+  const S = B.cfg, n = platformCount(S), r = B.runner;
+  for (let k = c.k + 1; k < n; k++) {
+    const to = platform(S, k), T = S.TUBE_IN + routeLength(tubeRoute(S, c, to)) / S.TUBE_V; // still in front of the runner when you get there
+    if (to.s > r.s + S.MARK + Math.max(0, r.vs) * T && !B.cannons.some((o) => o !== c && o.k === k)) return k;
+  }
+  return -1;
+}
+function boardTube(B, c, ev) {
+  const S = B.cfg, k = freeSpot(B, c);
+  if (k < 0) { if (!(c.fullAt > B.t - 1)) { c.fullAt = B.t; ev.push({ type: 'tubeFull', id: c.id }); } return false; }
+  const to = platform(S, k); c.from = { s: c.s, x: c.x }; c.route = tubeRoute(S, c.from, to); c.k = k;
+  c.moveTot = c.move = S.TUBE_IN + routeLength(c.route) / S.TUBE_V; c.pulling = false; c.pull = 0; c.go = false; c.goT = 0;
+  ev.push({ type: 'hop', id: c.id, k }); return true;
 }
 
 // ---------- water balloons ----------
@@ -167,6 +206,8 @@ export function moveRunner(B, r, inp, dt, ev) {
 function botGunner(B, c) {
   const S = B.cfg, r = B.runner, p = B.players[c.id], sk = S.BOT_SKILL * p.skill, hold = { yaw: c.yaw, pitch: c.pitch };
   if (c.move > 0 || r.fall > 0 || r.done || B.phase !== 'play') return hold;
+  if (c.go && !c.pulling && freeSpot(B, c) >= 0) return { ...hold, jump: c.goT > 0.25 + 0.6 * (1 - sk) && !c.jumpWas }; // told to move on: jump into the tube after a moment (if every spot ahead is taken, keep shooting)
+  if (c.ammo <= 0) return hold;
   if (c.reload > 0 && !c.pulling) { c.think = 0; return hold; }
   if (!c.pulling) {
     if (c.think === 0) { c.think = 0.2 + B.rng() * (1.2 - 0.8 * sk); c.err = [(B.rng() - 0.5) * 2, (B.rng() - 0.5) * 2]; c.high = B.rng() < 0.25; }
@@ -248,33 +289,34 @@ export function stepBridge(B, dt, inputs = new Map()) {
     }
     return ev;
   }
-  // cannons: hop forward once the runner has gone past (leapfrog), reload, aim, fire
-  const n = platformCount(S);
+  // slingshots (v1.56): each spot has a tub of TUB balloons. Once the runner crosses your range marker (or your tub is empty) you are told to
+  // move on: press jump to dive into the tube slide, which takes you to the nearest free spot ahead (first come, first served) and a full tub.
   for (const c of B.cannons) {
     if (c.move > 0) {
-      c.move -= dt; const k = 1 - Math.max(0, c.move) / S.MOVE_TIME, e = k * k * (3 - 2 * k);
-      const to = platform(S, c.k); c.s = c.from.s + (to.s - c.from.s) * e; c.x = c.from.x + (to.x - c.from.x) * e;
-      if (c.move <= 0) { c.move = 0; c.s = to.s; c.x = to.x; c.from = null; }
+      c.move -= dt; const d = Math.max(0, (c.moveTot - S.TUBE_IN) - Math.max(0, c.move)) * S.TUBE_V, [ps, px, py] = alongRoute(c.route, d);
+      c.s = ps; c.x = px; c.y = py;
+      if (c.move <= 0) { const to = platform(S, c.k); c.move = 0; c.s = to.s; c.x = to.x; c.y = S.WALK_Y; c.from = null; c.route = null; c.ammo = S.TUB; c.reload = Math.min(c.reload, 0.3); aimAtPoint(S, c, Math.max(r.s + 3, c.s - 6), 0); ev.push({ type: 'arrive', id: c.id, k: c.k }); } // face the bridge again
       continue;
     }
-    if (B.phase === 'play' && r.fall <= 0 && r.s > c.s + 1.5) {
-      const ahead = Math.max(...B.cannons.map((o) => o.k)) + 1;
-      if (ahead < n) { c.from = { s: c.s, x: c.x }; c.k = ahead; c.move = S.MOVE_TIME; c.pulling = false; c.pull = 0; ev.push({ type: 'hop', id: c.id, k: ahead }); continue; }
-    }
+    const passed = B.phase === 'play' && r.fall <= 0 && r.s > c.s + S.MARK, go = B.phase === 'play' && (passed || c.ammo <= 0);
+    if (go && !c.go) ev.push({ type: 'moveUp', id: c.id, why: passed ? 'passed' : 'empty' });
+    c.go = go; c.goT = go ? c.goT + dt : 0;
     if (c.reload > 0) c.reload -= dt;
     let inp = inputs.get(c.id);
     if (B.players[c.id].isBot) inp = botGunner(B, c);
     if (!inp) inp = {};
+    const press = !!inp.jump && !c.jumpWas; c.jumpWas = !!inp.jump;
+    if (c.go && press && boardTube(B, c, ev)) continue;
     if (Number.isFinite(inp.yaw)) c.yaw = Math.atan2(Math.sin(inp.yaw), Math.cos(inp.yaw));
     if (Number.isFinite(inp.pitch)) c.pitch = clamp(inp.pitch, S.PITCH_MIN, S.PITCH_MAX);
     if (inp.aim) aimAtPoint(S, c, +inp.aim[0] || 0, +inp.aim[1] || 0); // or aim at a point (yaw only)
     // the slingshot: hold to draw the band all the way back, let go to fire at full power (letting go early cancels)
-    if (inp.pull && B.phase === 'play' && (c.pulling || c.reload <= 0)) {
+    if (inp.pull && B.phase === 'play' && c.ammo > 0 && (c.pulling || c.reload <= 0)) {
       if (!c.pulling) { c.pulling = true; c.pull = 0; ev.push({ type: 'pull', id: c.id }); }
       c.pull = Math.min(1, c.pull + dt / S.PULL_TIME);
     } else if (c.pulling) {
       c.pulling = false;
-      if (c.pull >= 1 && B.phase === 'play') { const b = launchSling(B, c); c.reload = S.RELOAD; c.load = Math.floor(B.rng() * S.BALLOON_COLORS); ev.push({ type: 'fire', id: c.id, n: b.n, next: c.load }); } // then pick a random balloon from the tub
+      if (c.pull >= 1 && B.phase === 'play') { const b = launchSling(B, c); c.ammo--; c.reload = S.RELOAD; c.load = Math.floor(B.rng() * S.BALLOON_COLORS); ev.push({ type: 'fire', id: c.id, n: b.n, next: c.load, ammo: c.ammo }); } // then pick a random balloon from the tub
       else ev.push({ type: 'unpull', id: c.id });
       c.pull = 0;
     }

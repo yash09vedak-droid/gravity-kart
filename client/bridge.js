@@ -5,7 +5,7 @@ import { initFullscreen } from './fullscreen.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { loadBridgeModels, makeBuddy, makeSling, makeProp, instanceProp, HAT_NAMES } from './bridge-models.js';
 import { createRig, stepRig, kick } from './buddy-physics.js';
-import { createBridge, stepBridge, platform, platformCount, muzzle } from '../shared/bridge.js';
+import { createBridge, stepBridge, platform, platformCount, muzzle, tubeRoute, tubeCross } from '../shared/bridge.js';
 import { ROSTER } from '../shared/rivals.js';
 import { COLORS } from '../shared/protocol.js';
 import { createBridgeAudio } from './bridge-audio.js';
@@ -14,6 +14,7 @@ import { createWrecking, stepWrecking } from '../shared/wrecking.js';
 import { createWreckView } from './wrecking-view.js';
 import { createLap, stepLap, lapTime } from '../shared/lap.js';
 import { initCrazy, crazy } from './crazy.js';
+import { buildBeach } from './beach.js';
 
 const H = 1 / 120, $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -34,11 +35,11 @@ renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.shadowMap.type = THRE
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, 0.1, 600);
 function skyTex() { // bright day: deep blue overhead to pale blue at the horizon
   const c = document.createElement('canvas'); c.width = 4; c.height = 256; const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
-  gr.addColorStop(0, '#2f7fe0'); gr.addColorStop(0.5, '#6fb4f4'); gr.addColorStop(0.8, '#b9dcfb'); gr.addColorStop(1, '#e6f3ff');
+  gr.addColorStop(0, '#1e9bff'); gr.addColorStop(0.5, '#5cc8ff'); gr.addColorStop(0.8, '#aee8ff'); gr.addColorStop(1, '#eafcff'); // v1.55.2: brighter toy-beach sky
   g.fillStyle = gr; g.fillRect(0, 0, 4, 256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-scene.background = skyTex(); scene.fog = new THREE.Fog('#cfe6fb', 90, 340);
-scene.add(new THREE.HemisphereLight('#eef7ff', '#6a8f5a', 1.35));
+scene.background = skyTex(); scene.fog = new THREE.Fog('#c9efff', 120, 420);
+scene.add(new THREE.HemisphereLight('#f2fbff', '#ffe2a0', 1.5));
 const sun = new THREE.DirectionalLight('#fff3dc', 2.7); sun.position.set(-25, 45, -30); scene.add(sun, sun.target);
 sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 160 });
 function applyQuality() {
@@ -129,7 +130,7 @@ function animPerson(p, dt, st) {
 }
 
 // v1.55.1 lap: one world holding the bridge, the corner and Wrecking Run (pool as wide as the bridge's, so the slingshots stay on dry land)
-function buildWorldFor() { S_OFF = 0; buildWorld(B.lap ? { ...B.cfg, L: LAP_OFF + 40 } : B.cfg); }
+function buildWorldFor() { S_OFF = 0; buildWorld(B.lap ? { ...B.cfg, L: LAP_OFF + 40, tubeL: LAP_OFF - 4 } : B.cfg); }
 let lapPrev = null; // Wrecking Run as it waits for the runner (drawn from the bridge; only its gantries and balls)
 function lapPreview() { if (!lapPrev || lapPrev.players.length !== players.length) lapPrev = createWrecking({ players: players.map((p) => ({ isBot: p.isBot })), seed: 1 }); return lapPrev; }
 // ---------- the world ----------
@@ -162,14 +163,12 @@ function buildWorld(cfg) {
   for (let x0 = -span; x0 < span; x0 += 10) edges.push(mx(x0, 0, -P0, -Math.PI / 2));
   for (let x0 = span; x0 > -span; x0 -= 10) edges.push(mx(x0, 0, -P1, Math.PI / 2));
   g.add(instanceProp('PoolEdge', edges, low()));
-  // grass all round (top level with the walkway), with a hole for the pool
-  const grass = lam('#67b54e'), gy = WY - 0.51;
-  add(new THREE.BoxGeometry(300, 1, 600), grass, -(PH + 5 + 150), gy, -L / 2); add(new THREE.BoxGeometry(300, 1, 600), grass, PH + 5 + 150, gy, -L / 2);
-  add(new THREE.BoxGeometry(2 * (PH + 5), 1, 300), grass, 0, gy, -P0 + 5 + 150); add(new THREE.BoxGeometry(2 * (PH + 5), 1, 300), grass, 0, gy, -P1 - 5 - 150);
+  // v1.55.2: a toy beach world: sand, palms, umbrellas and the sea on the left; a grassy island with plots for Hexagon courses 3-6 on the right (client/beach.js)
+  const beach = buildBeach(g, { PH, L, P0, P1, WY, low: low(), sh });
   // life rings floating in the pool (they bob in draw())
   const rings = []; for (let i = 0; i < 9; i++) { const s0 = P0 + 4 + ((i * 37) % (P1 - P0 - 8)), x = (i % 2 ? 1 : -1) * (3 + ((i * 13) % 7)); rings.push([x, s0, i]); }
   const ringGroup = instanceProp('LifeRing', rings.map(([x, s0]) => mx(x, 0.05, -s0)), low()); g.add(ringGroup);
-  // around the pool: scaffold banner towers, floodlights, tents, flags, trees, far mountains (pushed out when the pool is wider than the bridge's 11 m)
+  // around the pool: scaffold banner towers, floodlights, tents, flags (pushed out when the pool is wider than the bridge's 11 m)
   const o = (x) => x + Math.sign(x) * (PH - 11);
   const towersB = [[o(-21), 4], [o(21), L * 0.35], [o(-21), L * 0.7], [o(21), L + 2]].map(([x, s0]) => ({ x, s0, ry: x < 0 ? -Math.PI / 2 : Math.PI / 2 }));
   g.add(instanceProp('BannerTower', towersB.map((t) => mx(t.x, WY, -t.s0, t.ry)), low()));
@@ -178,22 +177,37 @@ function buildWorld(cfg) {
   g.add(instanceProp('Tower', [[o(-17), -12], [o(17), L * 0.6], [o(-17), L + 12], [o(17), -6]].map(([x, s0]) => mx(x, WY, -s0, Math.atan2(x, -(L / 2 - s0)))), low()));
   g.add(instanceProp('Tent', [[o(-25), 12], [o(25), 30], [o(-25), L - 6], [o(25), L + 8], [o(-26), -8]].map(([x, s0], i) => mx(x, WY, -s0, i * 0.4)), low()));
   g.add(instanceProp('Flag', [[-2.6, L + 1], [2.6, L + 1], [o(-17.5), 0], [o(17.5), L * 0.5], [o(-17.5), L]].map(([x, s0]) => mx(x, Math.abs(x) < 5 ? D : WY, -s0)), low()));
-  const trees = [], pines = [];
-  for (let i = 0; i < 70; i++) { const side = i % 2 ? 1 : -1, x = o(side * (27 + ((i * 53) % 40))), s0 = -40 + ((i * 89) % (L + 90)); (i % 3 ? trees : pines).push(mx(x, WY, -s0, i)); }
-  for (let i = 0; i < 24; i++) { const x = o(-45 + ((i * 41) % 90)), s0 = i % 2 ? -32 - ((i * 7) % 20) : L + 32 + ((i * 11) % 20); (i % 3 ? trees : pines).push(mx(x, WY, -s0, i)); }
-  g.add(instanceProp('Tree', trees, low())); g.add(instanceProp('Pine', pines, low()));
-  const hill = lam('#5f9a63'), hill2 = lam('#7fa6c9');
-  for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2, r = 170 + (i % 3) * 30, hgt = 35 + ((i * 37) % 40); const m = new THREE.Mesh(new THREE.ConeGeometry(45 + (i % 4) * 10, hgt, 7), i % 2 ? hill : hill2); m.position.set(Math.cos(a) * r, hgt / 2 - 2, -L / 2 + Math.sin(a) * r); g.add(m); }
   // the finish gate's big arrow screen (scrolls in draw())
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 1.7), new THREE.MeshBasicMaterial({ map: arrowTex })); screen.position.set(0, D + 5.55, fz + 0.19); g.add(screen);
   const screen2 = screen.clone(); screen2.position.z = fz - 0.19; screen2.rotation.y = Math.PI; g.add(screen2);
-  bakeStatic(g); scene.add(g); world = { group: g, water, rings, ringGroup, mx };
+  buildTubes(g, { ...cfg, L: cfg.tubeL ?? L });
+  bakeStatic(g); scene.add(g); world = { group: g, water, rings, ringGroup, mx, beach };
+}
+// v1.56 tube slides: a see-through channel along each side, a crossing under the pool at s = 5, 15, 25 ... and a mouth behind every slingshot.
+// Same points as tubeRoute() in shared/bridge.js, so a shooter sliding along the sim's route stays inside the tube.
+const tubeMat = new THREE.MeshLambertMaterial({ color: '#7fe6ff', transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
+const mouthMat = new THREE.MeshLambertMaterial({ color: '#ff4f9a' }), postMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+function buildTubes(g, S) {
+  const n = platformCount(S), lo = low(), seg = lo ? 8 : 14, Rr = 0.55, V = (p) => new THREE.Vector3(p[1], p[2], -p[0]);
+  const pipe = (pts) => { const path = new THREE.CurvePath(); for (let i = 1; i < pts.length; i++) path.add(new THREE.LineCurve3(V(pts[i - 1]), V(pts[i]))); g.add(new THREE.Mesh(new THREE.TubeGeometry(path, pts.length * 4, Rr, seg, false), tubeMat)); };
+  const cross = new Set(); for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) if ((a + b) % 2) cross.add(tubeCross((platform(S, a).s + platform(S, b).s) / 2));
+  const s0 = platform(S, 0).s - 1, s1 = Math.max(platform(S, n - 1).s, ...cross) + 1;
+  for (const sd of [-1, 1]) {
+    pipe([[s0, sd * S.TUBE_X, S.TUBE_Y], [s1, sd * S.TUBE_X, S.TUBE_Y]]);
+    for (let q = s0; q <= s1; q += 6) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, S.TUBE_Y - Rr - S.WALK_Y, 6), postMat); m.position.set(sd * S.TUBE_X, (S.TUBE_Y - Rr + S.WALK_Y) / 2, -q); g.add(m); }
+  }
+  for (const c of cross) { const r = tubeRoute(S, { s: c, x: -1 }, { s: c, x: 1 }); pipe(r.slice(1, 5).map((p) => [c, p[1], p[2]])); }
+  for (let k = 0; k < n; k++) { // the mouth: a short pipe from the walkway up into the channel, with a pink ring to jump into
+    const p = platform(S, k), sd = Math.sign(p.x), lowEnd = [p.s, sd * (S.PLAT_X + 1.1), S.WALK_Y + 0.5];
+    pipe([lowEnd, [p.s, sd * S.TUBE_X, S.TUBE_Y]]);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(Rr + 0.05, 0.1, 6, lo ? 12 : 20), mouthMat); ring.position.copy(V(lowEnd)); ring.rotation.y = Math.PI / 2; ring.rotation.z = -sd * 0.6; g.add(ring);
+  }
 }
 // Phones choke on hundreds of draw calls: merge every plain static mesh that shares a material into one.
 function bakeStatic(g) {
   g.updateMatrixWorld(true); const groups = new Map(), drop = [];
   g.traverse((o) => {
-    if (!o.isMesh || o.isInstancedMesh || Array.isArray(o.material) || o.geometry.index === undefined) return;
+    if (!o.isMesh || o.isInstancedMesh || o.userData.live || Array.isArray(o.material) || o.geometry.index === undefined) return;
     const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); geo.applyMatrix4(o.matrixWorld);
     for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(k)) geo.deleteAttribute(k);
     if (!geo.attributes.uv) return;
@@ -223,7 +237,10 @@ function makeCannon(color, hat, name, mine) {
   });
   const held = new THREE.Mesh(low() ? G.balloonLow : G.balloon, balloonMat(BALLOON_PAL[0])); held.visible = false; yaw.add(held);
   const tag = nameTag(name, color); tag.position.set(0, 2.6, 0.7); tag.visible = !mine; g.add(tag);
-  scene.add(g); return { group: g, yaw, frame, tips: sl.tips.map((t) => t.position.clone()), bands, pouch, loaded, who, color, tub, slots, held, pick: null, d: 0, dv: 0, w: 0, wv: 0, shud: 0, shudv: 0, releasing: false };
+  const mark = new THREE.Group(), mm = new THREE.MeshBasicMaterial({ color }); // v1.56 range marker: a stripe across the deck in the shooter's colour, and a little flag
+  mark.add(new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.03, 0.26), mm)); const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.32), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })); flag.position.set(0.95, 1.1, 0); mark.add(flag);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.3, 5), M.steel); pole.position.set(0.72, 0.65, 0); mark.add(pole); scene.add(mark);
+  scene.add(g); return { mark, group: g, yaw, frame, tips: sl.tips.map((t) => t.position.clone()), bands, pouch, loaded, who, color, tub, slots, held, pick: null, d: 0, dv: 0, w: 0, wv: 0, shud: 0, shudv: 0, releasing: false };
 }
 // stretch a band mesh (unit cylinder along +y) from a to b, in the slingshot's own space
 const up = new THREE.Vector3(0, 1, 0), tmpA = new THREE.Vector3();
@@ -307,7 +324,7 @@ function enterPlay() {
 }
 // runner figure and cannons for the current round
 function buildRound() {
-  if (view) { scene.remove(view.runner.group); view.cannons.forEach((c) => scene.remove(c.group)); }
+  if (view) { scene.remove(view.runner.group); view.cannons.forEach((c) => { scene.remove(c.group); scene.remove(c.mark); }); }
   const r = B.runner, rp = players[r.id], runner = makePerson(rp.char, rp.color), tag = nameTag(rp.name, rp.color);
   tag.position.set(0, 2.25, 0); tag.visible = r.id !== me; runner.group.add(tag); scene.add(runner.group);
   const cannons = new Map(); for (const c of B.cannons) cannons.set(c.id, makeCannon(players[c.id].color, players[c.id].char, players[c.id].name, c.id === me));
@@ -392,7 +409,7 @@ function myInput() {
     return { ms: f * cy - rt * sy, mx: f * sy + rt * cy, act: pullHeld || keys.has('Space') || touch.j, aim: myAim.yaw };
   }
   const c = B.cannons.find((q) => q.id === me); if (!c) return null;
-  return { yaw: myAim.yaw, pitch: myAim.pitch, pull: pullHeld || keys.has('Space') };
+  return { yaw: myAim.yaw, pitch: myAim.pitch, pull: pullHeld || keys.has('Space'), jump: keys.has('KeyE') || touch.j };
 }
 
 // ---------- sound for sim events ----------
@@ -404,7 +421,7 @@ function onEvents(ev) {
       case 'go': audio.sfx('whistle'); message('GO!', 0.8); break;
       case 'pull': if (e.id === me) audio.stretch(true); break;
       case 'unpull': if (e.id === me) audio.stretch(false); break;
-      case 'fire': { const c = B.cannons.find((q) => q.id === e.id); if (e.id === me) audio.stretch(false); audio.sfx('twang', c ? nearness(c.s, c.x) : 0.5); const v = view.cannons.get(e.id); if (v) { v.releasing = true; v.dv = 0; v.wv = (Math.random() - 0.5) * 3; v.shudv = 2.5; kick(v.who.rig, 'fire'); const slot = v.slots[Math.floor(Math.random() * v.slots.length)]; slot.m.material = balloonMat(BALLOON_PAL[e.next]); v.pick = { slot, col: e.next }; v.held.material = slot.m.material; } break; }
+      case 'fire': { const c = B.cannons.find((q) => q.id === e.id); if (e.id === me) audio.stretch(false); audio.sfx('twang', c ? nearness(c.s, c.x) : 0.5); const v = view.cannons.get(e.id); if (v) { v.releasing = true; v.dv = 0; v.wv = (Math.random() - 0.5) * 3; v.shudv = 2.5; kick(v.who.rig, 'fire'); const slot = v.slots[Math.max(0, (e.ammo ?? 1) - 1)]; slot.m.material = balloonMat(BALLOON_PAL[e.next]); if (e.ammo > 0) { v.pick = { slot, col: e.next }; v.held.material = slot.m.material; } } break; }
       case 'pop': { const at = W(e.s, e.x, e.y + 0.1); splash(at, BALLOON_PAL[e.col ?? 0], e.on === 'water' ? 10 : 18, e.on === 'water' ? 3 : 4.5, e.on === 'water' ? 1.6 : 0); audio.sfx(e.on === 'water' ? 'plop' : 'pop', nearness(e.s, e.x)); break; }
       case 'splash': { splash(W(e.s, e.x, 0.1), '#ffffff', 46, 7, 4); audio.sfx('splash'); break; }
       case 'hit': splash(W(e.s, e.x, e.y), BALLOON_PAL[e.col ?? 0], 24, 4.5); audio.sfx('pop', 1); kick(view.runner.rig, 'hit', Math.sign(B.runner.kx) || 1); if (view.cannons.get(e.by)) kick(view.cannons.get(e.by).who.rig, 'cheer'); audio.sfx('hit'); shake = iRun() ? 0.5 : 0.15; if (e.by === me) message('HIT! +1', 0.7); else if (iRun()) message(`<small>${esc(players[e.by].name)} got you!</small>`, 0.8); break;
@@ -421,7 +438,10 @@ function onEvents(ev) {
       case 'dive': audio.sfx('whoosh', iRun() ? 1 : 0.6); break;
       case 'slide': kick(view.runner.rig, 'land'); audio.sfx('slide', iRun() ? 1 : 0.6); break;
       case 'respawn': kick(view.runner.rig, 'respawn'); break;
-      case 'hop': if (e.id === me) { message('<small>moving up the pool…</small>', 1); audio.stretch(false); } audio.sfx('hop', 0.6); break;
+      case 'hop': if (e.id === me) { message('WHEEE!<small>tube slide to the next slingshot</small>', 1.2); audio.stretch(false); audio.sfx('jump'); } audio.sfx('hop', 0.6); break;
+      case 'arrive': if (e.id === me) { const c = B.cannons.find((q) => q.id === me), m = c && muzzle(B.cfg, { s: platform(B.cfg, e.k).s, x: platform(B.cfg, e.k).x }); if (m) { myAim.yaw = Math.atan2(-m.x, Math.max(B.runner.s + 3, m.s - 6) - m.s); if (c) c.yaw = myAim.yaw; } } if (e.id === me) message('<small>full tub: 🎈 × 6</small>', 1); audio.sfx('pop', e.id === me ? 0.8 : 0.3); break;
+      case 'moveUp': if (e.id === me) { message(e.why === 'empty' ? 'TUB EMPTY!<small>jump in the tube</small>' : 'MOVE UP!<small>jump in the tube</small>', 1.4); audio.sfx('hop', 1); } break;
+      case 'tubeFull': if (e.id === me) message('<small>every spot ahead is taken, keep shooting</small>', 1.2); break;
       case 'checkpoint': if (iRun()) message('<small>✔ checkpoint</small>', 0.8); break;
       case 'finish': audio.sfx('horn'); audio.sfx('cheer'); break;
       case 'roundEnd': { if (!e.finished) audio.sfx('horn'); const p = players[e.runner]; message(`${e.finished ? 'MADE IT!' : 'TIME!'}<small>${esc(e.runner === me ? 'You' : p.name)} +${e.pts} points${e.splits ? ` · lap ${e.total.toFixed(1)} s (${e.splits.map((x) => x.toFixed(1)).join(' + ')})` : ''}</small>`, B.cfg.END - 0.2); break; }
@@ -441,7 +461,8 @@ const tmpV = new THREE.Vector3();
 // Reload = turn to the tub, bend down, grab a random balloon, carry it over and drop it in the pouch.
 const tubWorld = new THREE.Vector3(), hp = new THREE.Vector3();
 function pickAnim(v, c, cfg, dt, pouchAt) {
-  for (const sl of v.slots) if (sl.back > 0) { sl.back -= dt; if (sl.back <= 0) { sl.m.visible = true; sl.m.material = balloonMat(BALLOON_PAL[Math.floor(Math.random() * 6)]); sl.m.scale.setScalar(0.2); } } // a fresh balloon pops into the empty spot
+  const vis = Math.max(0, (c.ammo ?? 6) - (v.pick && !v.pick.taken ? 0 : 1)); // v1.56: the tub only empties; the loaded balloon has left it. A new spot = a full tub
+  v.slots.forEach((sl, i) => { const on = i < vis; if (on && !sl.m.visible) { sl.m.material = balloonMat(BALLOON_PAL[Math.floor(Math.random() * 6)]); sl.m.scale.setScalar(0.2); } sl.m.visible = on; });
   for (const sl of v.slots) if (sl.m.visible && sl.m.scale.x < 1) sl.m.scale.setScalar(Math.min(1, sl.m.scale.x + dt * 4));
   const who = v.who, mm = who.m, P = v.pick;
   if (!P || c.move > 0) { v.held.visible = false; if (P && c.move > 0) v.pick = null; who.group.rotation.y *= Math.max(0, 1 - dt * 10); return; }
@@ -451,7 +472,7 @@ function pickAnim(v, c, cfg, dt, pouchAt) {
   who.group.rotation.y = face * turn * (1 - (1 - turn) * 0); // turn to the tub and back
   const bend = u < 0.45 ? Math.sin(Math.min(1, u / 0.45) * Math.PI) : 0;
   mm.body.rotation.x = -0.6 * bend; mm.arms.forEach((a) => { a.rotation.x = -0.4 - 1.0 * bend - (u > 0.45 ? 1.1 : 0); a.rotation.z += (a === mm.arms[0] ? 0.25 : -0.25) * bend; });
-  if (u >= 0.32 && P.slot.m.visible && !P.taken) { P.slot.m.visible = false; P.taken = true; P.slot.back = 1.4; }
+  if (u >= 0.32 && !P.taken) P.taken = true;
   if (P.taken && u < 0.93) { // carry: up out of the tub, an arc over to the pouch
     v.held.visible = true; tubWorld.copy(P.slot.at).add(TUB);
     const k = Math.max(0, (u - 0.32) / 0.61), lift = new THREE.Vector3(TUB.x * 0.6, 1.25, TUB.z * 0.9);
@@ -472,7 +493,17 @@ function draw(dt) {
   // the shooter leans back holding it in both hands; on release the pouch snaps through the fork and the frame shudders
   for (const c of B.cannons) {
     const v = view.cannons.get(c.id); if (!v) continue;
-    const m = muzzle(cfg, c); v.group.position.set(m.x, cfg.WALK_Y + (c.move > 0 ? Math.abs(Math.sin(Math.PI * 3 * (1 - c.move / cfg.MOVE_TIME))) * 0.15 : 0), -m.s);
+    const sliding = c.move > 0, mk = platform(cfg, c.k); // v1.56: in the tube only the buddy travels (slingshot and tub wait at the new spot)
+    v.mark.visible = !isWreck() && !c.go && (B.phase === 'play' || B.phase === 'count'); v.mark.position.set(0, cfg.DECK + 0.015, -(mk.s + cfg.MARK)); v.mark.scale.x = Math.sign(mk.x) || 1;
+    v.frame.visible = v.pouch.visible = v.tub.visible = !sliding; v.bands.forEach((b) => (b.visible = !sliding));
+    if (sliding) {
+      const at = W(c.s, c.x, (c.y ?? cfg.WALK_Y) - 0.35), d = at.clone().sub(v.group.position); v.group.position.copy(at);
+      if (d.lengthSq() > 1e-6) v.yaw.rotation.y = Math.atan2(-d.x, -d.z);
+      v.who.group.position.set(0, 0, 0); v.who.group.rotation.y = 0; v.held.visible = v.loaded.visible = false; v.pick = null;
+      animPerson(v.who, dt, { speed: 0, air: false, vy: 0, steer: 0, falling: false }); v.who.m.body.rotation.x = -1.0; v.who.m.arms.forEach((a, i) => { a.rotation.x = -2.9; a.rotation.z = (i ? -1 : 1) * 0.4; }); // feet first, hands up
+      continue;
+    }
+    const m = muzzle(cfg, c); v.group.position.set(m.x, cfg.WALK_Y, -m.s);
     let dy = -c.yaw - v.yaw.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); v.yaw.rotation.y += dy * Math.min(1, dt * 12);
     pouchPhysics(v, c, dt);
     const dir = new THREE.Vector3(0, Math.sin(c.pitch), -Math.cos(c.pitch)); // the shot, in the slingshot's own space
@@ -481,7 +512,7 @@ function draw(dt) {
     v.pouch.position.copy(pp); v.pouch.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir);
     v.tips.forEach((t, i) => { const tip = t.clone(); tip.z -= v.shud * 0.08 * tip.y; stretchBand(v.bands[i], tip, pp.clone().addScaledVector(side, (i ? 1 : -1) * 0.12)); });
     const lm = balloonMat(BALLOON_PAL[c.load ?? 0]); if (v.loaded.material !== lm) v.loaded.material = lm;
-    v.loaded.visible = c.move <= 0 && (c.pulling || c.reload <= 0) && !v.releasing; v.loaded.position.copy(pp).addScaledVector(dir, 0.13);
+    v.loaded.visible = c.move <= 0 && (c.ammo ?? 1) > 0 && (c.pulling || c.reload <= 0) && !v.releasing; v.loaded.position.copy(pp).addScaledVector(dir, 0.13);
     // the shooter stands behind the pouch; while drawing, both hands hold it and the body leans back
     const pz = pp.z, standZ = c.pulling ? Math.max(0.6, pz + 0.42) : 0.8;
     v.who.group.position.z += (standZ - v.who.group.position.z) * Math.min(1, dt * 12);
@@ -510,7 +541,7 @@ function draw(dt) {
     dots.forEach((dd, i) => { const t = 0.03 * T + (i / (dots.length - 1)) * 0.3 * T; dd.position.copy(W(m.s + Math.cos(myAim.yaw) * vh * t, m.x + Math.sin(myAim.yaw) * vh * t, m.y + vy * t - 0.5 * cfg.BALL_GRAV * t * t)); dd.material.opacity = 0.85 - i * 0.07; });
   }
   // the pool: water drifts, life rings bob, the finish screen's arrows scroll
-  waterTex.offset.x += dt * 0.012; waterTex.offset.y += dt * 0.02; arrowTex.offset.x -= dt * 0.8;
+  waterTex.offset.x += dt * 0.012; waterTex.offset.y += dt * 0.02; arrowTex.offset.x -= dt * 0.8; world.beach?.tick(dt);
   if (world.ringGroup) { const t = performance.now() / 1000; world.rings.forEach(([x, s0, i]) => { const mx = world.mx(x, 0.05 + Math.sin(t * 1.3 + i) * 0.06, -s0, t * 0.1 + i); world.ringGroup.children.forEach((im) => im.setMatrixAt(i, mx)); }); world.ringGroup.children.forEach((im) => (im.instanceMatrix.needsUpdate = true)); }
   stepSplashes(dt);
   if (isWreck()) wv.draw(B, dt, myAim.yaw);
@@ -526,6 +557,8 @@ function draw(dt) {
     }
   } else if (isWreck()) {
     const c = wv.camera(B, myAim.yaw, wcam); if (c) ({ want, look } = c); else { want = W(r.s - 6, 8, cfg.DECK + 5); look = W(r.s + 4, 0, cfg.DECK); }
+  } else if (myC && myC.move > 0) { // sliding: ride along behind your buddy
+    const at = W(myC.s, myC.x, myC.y ?? cfg.WALK_Y); want = at.clone().add(new THREE.Vector3(Math.sign(myC.x) * 3, 3.2, 4.5)); look = at.clone().add(new THREE.Vector3(0, 0, -4));
   } else if (myC) {
     // right behind your shooter, looking where you aim (yaw); aiming higher tilts the view up a little
     const m = muzzle(cfg, myC), base = W(m.s, m.x, cfg.WALK_Y), portrait = innerHeight > innerWidth, yaw = myAim.yaw;
@@ -565,7 +598,13 @@ function hud(force) {
     $('tJ').textContent = !a ? 'JUMP' : a.state === 'hold' ? 'LET GO' : nf?.here ? 'GRAB' : a.state === 'walk' ? 'JUMP' : '…';
     if (a?.state === 'swim') { $('hHint').style.opacity = 1; $('hHint').textContent = 'SPLASH! Swimming back to your last platform…'; }
     else if (nf) { $('hHint').style.opacity = 1; $('hHint').textContent = nf.d === null ? 'No free balls left on your side' : nf.here ? 'GRAB IT! (Space / click)' : `Next free ball: ${Math.abs(nf.d).toFixed(0)} m ${nf.d > 0 ? 'ahead' : 'back'} · mouse turns · WASD runs · Space jumps`; }
+  } else if (myC && B.phase === 'play') { // v1.56: balloons left, and the call to move on
+    $('tJ').textContent = 'TUBE'; $('touch').classList.toggle('go', myC.go && myC.move <= 0);
+    const tip = myC.move > 0 ? 'Sliding to your next slingshot…' : myC.go ? `${myC.ammo > 0 ? 'Runner passed your marker!' : 'Tub empty!'} ${isTouch ? 'Tap TUBE' : 'Press E'} to jump in the tube slide` : null;
+    if (tip) { $('hHint').style.opacity = 1; $('hHint').textContent = tip; }
+    $('hAmmo').textContent = myC.move > 0 ? '' : `🎈 × ${myC.ammo}`;
   } else $('tJ').textContent = 'JUMP';
+  $('hAmmo').style.display = myC && B.phase === 'play' && !isWreck() ? 'block' : 'none';
 }
 
 // ---------- results ----------
@@ -587,7 +626,7 @@ function toMenu(leave = true) {
   if (leave && online) { lobby.leave(); }
   online = null;
   if (document.pointerLockElement) document.exitPointerLock();
-  if (view) { scene.remove(view.runner.group); view.cannons.forEach((c) => scene.remove(c.group)); view = null; }
+  if (view) { scene.remove(view.runner.group); view.cannons.forEach((c) => { scene.remove(c.group); scene.remove(c.mark); }); view = null; }
   wv.clear();
   for (const m of ballMeshes.values()) scene.remove(m); ballMeshes.clear(); dots.forEach((d) => (d.visible = false)); pullHeld = false; audio.stretch(false);
   refreshMenuBuddy();
@@ -611,7 +650,7 @@ function menu() {
   $('mName').addEventListener('input', (e) => { try { const p = JSON.parse(localStorage.getItem('gk-profile') || '{}'); p.name = e.target.value.slice(0, 12); localStorage.setItem('gk-profile', JSON.stringify(p)); } catch (err) {} });
   seg('mRider', HAT_NAMES.map((_, i) => String(i)), 'wbHat', HAT_NAMES);
   seg('mBots', [1, 2, 3, 4, 5], 'wbBots'); seg('mDiff', ['easy', 'normal', 'hard'], 'wbDiff', ['Easy', 'Normal', 'Hard']);
-  seg('mCourse', ['bridge', 'wreck', 'lap'], 'wbCourse', ['Bridge', 'Wrecking Run', 'Both (lap)']);
+  seg('mCourse', ['bridge', 'wreck', 'lap'], 'wbCourse', ['Bridge', 'Wrecking', 'Lap']);
   seg('mLen', ['short', 'long'], 'wbLen', ['Short 60 m', 'Long 100 m']); seg('mQual', ['low', 'high'], 'quality', ['Low (phones)', 'High']);
   $('mPlay').onclick = () => { audio.unlock(); startMatch(); };
   $('mFriends').onclick = () => { audio.unlock(); audio.sfx('click'); lobby.open(); };

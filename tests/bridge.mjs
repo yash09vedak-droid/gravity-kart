@@ -1,7 +1,7 @@
 // Bridge Basket Blast (v1.37): runner, slingshots and water balloons, hits and knock-offs, the pool, leapfrogging shooters, scoring and a full match.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BRIDGE, createBridge, stepBridge, launchSling, pitchFor, flightTime, aimAtPoint, landing, muzzle, platform, platformCount, bridgeConfig } from '../shared/bridge.js';
+import { BRIDGE, createBridge, stepBridge, launchSling, pitchFor, flightTime, aimAtPoint, landing, muzzle, platform, platformCount, bridgeConfig, freeSpot, tubeRoute, tubeCross, alongRoute, routeLength } from '../shared/bridge.js';
 // fire a balloon from shooter c so it comes down on (ts, tx): aim there and use the pull that reaches it
 const shootAt = (B, c, ts, tx, high = false) => { aimAtPoint(B.cfg, c, ts, tx); const m = muzzle(B.cfg, c), d = Math.hypot(ts - m.s, tx - m.x); c.pitch = pitchFor(B.cfg, d, high) ?? pitchFor(B.cfg, d, !high); return launchSling(B, c); };
 
@@ -97,15 +97,44 @@ test('falling: a splash into the pool, back at the last checkpoint after 1.6 s, 
   assert.equal(back.s, 20); assert.ok(r.grace > 0 && r.x === 0 && !r.wet);
   assert.ok(B.players.every((p) => p.score === 0));
 });
-test('leapfrog: a shooter the runner has passed moves to the next free spot ahead and cannot pull while moving', () => {
-  const B = createBridge({ players: humans(4), seed: 1 }); toPlay(B); const r = B.runner, first = B.cannons[0];
-  const ahead = Math.max(...B.cannons.map((c) => c.k)) + 1;
-  r.s = first.s + 2; const ev = run(B, 0.05, new Map([[r.id, {}]]));
-  assert.ok(ev.some((e) => e.type === 'hop' && e.id === first.id)); assert.equal(first.k, ahead); assert.ok(first.move > 0);
-  first.reload = 0; const ev2 = run(B, 0.5, new Map([[r.id, {}], [first.id, { aim: [r.s, 0], pull: true }]]));
-  assert.ok(!ev2.some((e) => e.type === 'pull' && e.id === first.id)); run(B, 1.2, new Map([[r.id, {}]]));
-  assert.equal(first.move, 0); assert.equal(first.s, platform(B.cfg, ahead).s);
-  assert.ok(platformCount(B.cfg) * B.cfg.PLAT_GAP + B.cfg.PLAT_FIRST > B.cfg.L, 'spots reach past the finish');
+test('v1.56 range marker + tube slide: once the runner crosses your marker you are told to move; jump = tube to the nearest free spot ahead, full tub', () => {
+  const B = createBridge({ players: humans(4), seed: 1 }); toPlay(B); const r = B.runner, first = B.cannons[0], S = B.cfg;
+  r.s = first.s + S.MARK - 0.3; let ev = run(B, 0.05, new Map([[r.id, {}]]));
+  assert.ok(!first.go && !ev.some((e) => e.type === 'moveUp'), 'not yet past the marker');
+  r.s = first.s + S.MARK + 0.3; ev = run(B, 0.05, new Map([[r.id, {}]]));
+  assert.ok(first.go && ev.some((e) => e.type === 'moveUp' && e.id === first.id && e.why === 'passed'), 'told to move on');
+  ev = run(B, 1, new Map([[r.id, {}]])); assert.equal(first.move, 0, 'humans are not moved for them'); assert.equal(first.k, 0);
+  const want = freeSpot(B, first); assert.equal(want, 3, 'spots 1 and 2 are held, so the nearest free one ahead is 3');
+  ev = run(B, H, new Map([[r.id, {}], [first.id, { jump: true }]]));
+  assert.ok(ev.some((e) => e.type === 'hop' && e.id === first.id && e.k === 3)); assert.ok(first.move > 0); assert.equal(first.k, 3, 'booked at once');
+  first.ammo = 2; first.reload = 0; const ev2 = run(B, 0.5, new Map([[r.id, {}], [first.id, { aim: [r.s, 0], pull: true }]]));
+  assert.ok(!ev2.some((e) => e.type === 'pull' && e.id === first.id), 'no shooting from inside the tube');
+  let low = 9; for (let i = 0; i < 1200 && first.move > 0; i++) { stepBridge(B, H, new Map([[r.id, {}]])); low = Math.min(low, first.y); }
+  assert.equal(first.move, 0); assert.equal(first.s, platform(S, 3).s); assert.equal(first.x, platform(S, 3).x); assert.equal(first.ammo, S.TUB, 'a full tub of 6');
+  assert.ok(low < 0, 'spot 0 and 3 are on opposite sides: the tube dives under the pool');
+  assert.ok(platformCount(S) * S.PLAT_GAP + S.PLAT_FIRST > S.L, 'spots reach past the finish');
+});
+test('v1.56 tub: 6 balloons per spot; an empty tub stops the shooting and says move on', () => {
+  const B = createBridge({ players: humans(2), seed: 1 }); toPlay(B); B.cfg.TIME = 999; const r = B.runner, c = B.cannons[0]; r.s = -1;
+  let fired = 0, ev = [];
+  for (let n = 0; n < 8; n++) { c.reload = 0; ev.push(...run(B, 0.7, new Map([[r.id, {}], [c.id, { pull: true }]]))); ev.push(...stepBridge(B, H, new Map([[r.id, {}], [c.id, {}]]))); }
+  fired = ev.filter((e) => e.type === 'fire').length;
+  assert.equal(fired, 6); assert.equal(c.ammo, 0); assert.ok(ev.some((e) => e.type === 'moveUp' && e.why === 'empty'));
+});
+test('v1.56 tubes are first come, first served; with no free spot in front of the runner you stay put', () => {
+  const B = createBridge({ players: humans(4), seed: 1 }); toPlay(B); const r = B.runner, [a, b] = B.cannons, S = B.cfg;
+  r.s = b.s + S.MARK + 0.5; run(B, 0.05, new Map([[r.id, {}]])); assert.ok(a.go && b.go);
+  run(B, H, new Map([[r.id, {}], [b.id, { jump: true }], [a.id, { jump: true }]])); // same tick: the earlier seat in the list wins the nearer tube
+  assert.equal(a.k, 3); assert.equal(b.k, 4);
+  const B2 = createBridge({ players: humans(4), seed: 1 }); toPlay(B2); const r2 = B2.runner, c2 = B2.cannons[0]; r2.s = platform(S, platformCount(S) - 1).s - 1;
+  const ev = run(B2, H, new Map([[r2.id, {}], [c2.id, { jump: true }]]));
+  assert.ok(ev.some((e) => e.type === 'tubeFull') && c2.move === 0, 'nowhere in front of the runner to go');
+});
+test('v1.56 tube route: same side stays in the channel; other side crosses under the pool at s = 5, 15, 25 ...', () => {
+  const S = BRIDGE, a = platform(S, 0), b = platform(S, 2), c = platform(S, 1);
+  const same = tubeRoute(S, a, b); assert.ok(same.every((p) => p[2] >= S.WALK_Y)); assert.equal(same.length, 4);
+  const cross = tubeRoute(S, a, c); assert.equal(tubeCross((a.s + c.s) / 2), 15); assert.ok(cross.some((p) => p[2] < 0 && p[0] === 15));
+  assert.deepEqual(alongRoute(cross, 1e9), [c.s, c.x, S.WALK_Y]); assert.ok(routeLength(cross) > routeLength(same) - 20);
 });
 test('slingshot: hold to draw (full in 0.6 s), let go to fire at full power; letting go early cancels; holding longer changes nothing', () => {
   const B = createBridge({ players: humans(2), seed: 1 }); toPlay(B); const r = B.runner, c = B.cannons[0]; c.reload = 0; B.runner.s = -1; B.cfg.TIME = 999;
@@ -142,7 +171,7 @@ test('scoring: finishing = 10 + whole seconds left; time up = 1 point per 10% cr
 test('balloon tub: each shot carries the colour that was loaded, then a random one is picked for the next shot (seeded)', () => {
   const B = createBridge({ players: humans(3), seed: 5 }); toPlay(B); B.runner.s = -1; B.cfg.TIME = 999; const c = B.cannons[0], cols = new Set();
   for (let k = 0; k < 24; k++) {
-    c.reload = 0; const loaded = c.load; assert.ok(Number.isInteger(loaded) && loaded >= 0 && loaded < BRIDGE.BALLOON_COLORS);
+    c.reload = 0; c.ammo = 6; const loaded = c.load; assert.ok(Number.isInteger(loaded) && loaded >= 0 && loaded < BRIDGE.BALLOON_COLORS);
     run(B, 0.7, new Map([[c.id, { aim: [c.s, 0], pull: true }]])); const ev = stepBridge(B, H, new Map([[c.id, { aim: [c.s, 0] }]]));
     const f = ev.find((e) => e.type === 'fire'); assert.equal(B.balls.find((b) => b.n === f.n).col, loaded, 'flies in the loaded colour'); assert.equal(f.next, c.load); cols.add(c.load);
   }

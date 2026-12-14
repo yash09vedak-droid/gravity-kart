@@ -86,7 +86,7 @@ test('the client mirror follows the server: position, round changes, events in o
     while (fed < a.log.length) online.onMessage(a.log[fed++]);
     online.step(1 / 60, (evs) => seen.push(...evs.map((e) => e.type)));
     frames++;
-    if (m.run.B.phase === 'play' && online.B.phase === 'play' && online.B.round === m.run.B.round) { // about 100 ms behind: within what a runner covers in that time
+    if (m.run.B.phase === 'play' && online.B.phase === 'play' && online.B.round === m.run.B.round && online.B.runner.fall <= 0 && m.run.B.runner.fall <= 0) { // (a fall restarts the runner at the checkpoint: skip those frames) // about 100 ms behind: within what a runner covers in that time
       const lag = Math.abs(online.B.runner.s - m.run.B.runner.s); worst = Math.max(worst, lag);
       assert.ok(Math.abs(online.B.t - m.run.B.t) < 0.5, 'the clock follows within half a second');
     }

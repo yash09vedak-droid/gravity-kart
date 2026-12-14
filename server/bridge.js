@@ -74,7 +74,7 @@ export class BridgeRun {
     this.send(S2C.SNAP, {
       tick: this.tick, ph: B.phase, bt: r3(B.t), rd: B.round,
       r: [r.id, r2(r.s), r2(r.x), r2(r.y), r2(r.vs), r2(r.vx), r2(r.kx), r2(r.vy), r.air ? 1 : 0, r3(r.fall), r3(r.grace), r.dive, r.done ? 1 : 0, r.cp, r3(r.stagger), r.falls, r.hits],
-      c: B.cannons.map((c) => [c.id, c.k, r2(c.s), r2(c.x), r3(c.move), r3(c.yaw), r3(c.pitch), r3(c.pull), c.pulling ? 1 : 0, r3(c.reload), c.load]),
+      c: B.cannons.map((c) => [c.id, c.k, r2(c.s), r2(c.x), r3(c.move), r3(c.yaw), r3(c.pitch), r3(c.pull), c.pulling ? 1 : 0, r3(c.reload), c.load, r2(c.y), c.ammo, c.go ? 1 : 0]),
       b: B.balls.map((b) => [b.n, b.by, b.col, r2(b.s), r2(b.x), r2(b.y), r2(b.vs), r2(b.vx), r2(b.vy), r3(b.age)]),
       p: B.players.map((p) => [p.score, p.hits, p.kos]),
     });

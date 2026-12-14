@@ -1,17 +1,17 @@
-# Chaos Club (Gravity Kart repo): handoff (as of v1.59.0 built, deploy commands given, push NOT confirmed, 14 Dec 2026)
+# Chaos Club (Gravity Kart repo): handoff (as of v1.59.1 built, deploy commands given, push NOT confirmed, 14 Dec 2026)
 
 Paste this whole file into a new Claude chat to continue. It is written to be enough on its own. Per-version detail is in `claude/changelog-v*.md` in the Project "Chaos Club Party Game" (v1.48.0 to v1.50.0 are there).
 
 ## 0. Read first: what is on GitHub and what to ask Yash
 - CrazyGames SDK and ads are in since v1.54.0 (CrazyGames builds only). Yash made `gravity-karts-crazygames.zip` but is NOT uploading to CrazyGames yet.
-- **On `main`: v1.58.0** (`654f285`, includes v1.57.0). **v1.59.0 (GTA-style mouse camera in all games) is built but not confirmed pushed**, zip `chaos-v1.59.0.zip`.
+- **On `main`: v1.59.0** (`45ca31b`). **v1.59.1 (Scenery row in Race Setup) is built but not confirmed pushed**, zip `chaos-v1.59.1.zip`.
 - **Mascot:** everyone plays as the Chaos Club mascot (`art/chaos_mascot.py` -> `buddy.glb`): body in the player's colour, 8 head items (Cap, Beanie, Crown, Propeller = the full mascot look and the default, Bunny, Curly wig, Pigtails, Afro) plus the kart helmet (hat 8, now unused). The kart games now use the player's head pick. More accessory slots (glasses, outfits) are NOT built: suggested as a later step. Docs: `claude/mascot-design.md`.
 - **Next Dunk Dash steps:** Yash to playtest the tubs and tubes (v1.56.1), then course 3 (climb + rope swing) to continue the lap.
 - **Decided 13 Dec:** keep ONE repo and ONE Render service for all three games (Claude's advice, Yash agreed); split later only if a game needs its own team/engine. One paid always-on server when going public.
 - **Big change (13 Dec):** the pack is now **three separate games** for CrazyGames, each "Chaos Club presents …": **Gravity Karts** (`/`), **Bumpy Karts** (`/bumpy`), **Dunk Dash** (`/bridge`, formerly Bridge Basket Blast). No Chaos Club home page. `npm run pack` makes `dist-cg/<game>/` for upload. **Ads are now allowed, through the CrazyGames SDK only** (still no loot boxes or paid items). Gravity Karts is published first. v1.54.0 added the CrazyGames SDK in all three (`client/crazy.js`). Next: upload Gravity Karts to the CrazyGames Developer Portal and test with their QA tool; then "land directly in gameplay" for Full Launch. The server must be always-on for public play (Render free sleeps): Yash to decide hosting.
 - **Not seen yet on a real screen:** Render deploy of v1.50.3 (16 maps), Razor/Slalom jerks, Misty Pass, map picker, chin cam, emotes, and now Wrecking Run on phone/PC with a real GPU.
 - Workspace clone: re-clone `yash09vedak-droid/gravity-kart` (public) to `/home/claude/yash09vedak-droid/gravity-kart`. Claude cannot reach `gravity-kart.onrender.com`. A local headless Chrome + Playwright works for screenshots (see section 3).
-- Build in ONE chat at a time. **Next version: v1.59.1 for fixes, v1.60.0 next** (shared progress moved to a later number).
+- Build in ONE chat at a time. **Next version: v1.59.2 for fixes, v1.60.0 next** (shared progress moved to a later number).
 
 ## 0b. Current direction: the Hexagon Gauntlet (Bridge Basket Blast)
 Six courses round a hexagon over the pool; one runner, everyone else attacks; whole lap timed. Docs in the Project: `claude/ninja-course-design.md`, `claude/course2-wrecking-run.md`, `claude/raft-escape-design.md`, `claude/council-hexagon-courses-4-6.md`.
@@ -42,9 +42,9 @@ Build order (council): course 2 (done) → join bridge + course 2 as the start o
 - **Deploy routine:** Claude builds and tests in the cloud workspace, zips every changed file (cumulative: an incomplete zip once broke a Render deploy) and sends it with `SendUserFile`. Yash runs these **from the repo folder**, ONE LINE AT A TIME:
 ```
 cd "C:\YASH VEDAK\Game development\GKO\Claude downloads\gravity-kart-v1.7\gravity-kart"
-Expand-Archive "C:\Users\Yash Vedak\Downloads\chaos-v1.59.0.zip" -DestinationPath . -Force
+Expand-Archive "C:\Users\Yash Vedak\Downloads\chaos-v1.59.1.zip" -DestinationPath . -Force
 git add -A
-git commit -m "v1.59.0: GTA-style mouse camera in all three games"
+git commit -m "v1.59.1: Scenery picker in Race Setup"
 git push
 ```
   If stray `.blend`/`.blend1` files show up, use an explicit `git add <file list>` instead of `-A`. "LF will be replaced by CRLF" warnings are harmless.
@@ -70,6 +70,7 @@ tests/   about 47 files; new/changed in v1.50.0: kart-legs.mjs (new), lengths.mj
 - **Track data flow:** `TRACKS[id]` (name, blurb, ctrl, grade fn, minGrade, smooth, jumps, abreast, launch, **bridge**, **scenery**) -> `trackFor(id)` builds the centreline (`getSpacedPoints`, 1 m steps, exact arc length) and returns `tr` including `tr.bridge` and `tr.scenery`. The server and client clamp track ids by `TRACK_COUNT` (16). The old `length` plumbing is dormant: `lengthsOf` returns `[1]`, `ALL_LENGTHS=[1]`.
 
 ## 4. Recent versions (newest first; details in the changelogs)
+- **v1.59.1:** Scenery row (Jungle | Snow | Coast, `data-k="scene"`) added to Gravity Karts Race Setup; Yash could not find Coast in Settings. Details: `changelog-v1.59.1.md`.
 - **v1.59.0:** GTA-style mouse camera everywhere (`client/mouselook.js`: `mouseDelta`, `createOrbit`): mouse right = look right, mouse up = look up; shared settings `mouseInv` (off/on = invert up/down) and `mouseSpd` (slow/normal/fast) in gk-settings. Fixed the reversed left/right of the Wrecking Run runner camera (`rcam`). New orbit camera in Gravity Karts (`mouseCam` in game.js, chase + rider views) and Bumpy Karts (`ctx.mouse` in sumo.js): click to capture, eases back after 1.5 s. Details: `changelog-v1.59.0.md`.
 - **v1.58.0:** Gravity Karts scene **Coast** (`SCENES` in `client/scenery.js`: LOOK.coast, `coastTex` backdrop with the sea arc turned by `orientCoast`, `sea()` plane, `sandTex`); in `buildWorld` (game.js) `groundAt` drops toward the sea on the left of the start-to-finish line and past the finish, rises into mountains on the other side; road fades to sand over the last 70 m; plants mostly palms, sparse on the sea side. `?peek` URL adds `__gkPeek` for browser checks. Details: `changelog-v1.58.0.md`.
 - **v1.57.0:** the Chaos Club mascot replaces the Blob Buddy in all three games (same node contract: Buddy/Body/EyeL/R/ArmL/R/LegL/R/HatAnchor/Hat0-8/Prop; Paint = player colour); head items renamed (HAT_NAMES, CHAR_NAMES); karts use `char` as the head item (buddyRider/seatedBuddy take a hat); lobby 'Your look' row shown; buddy.glb 477 KB (test cap 500). Details: `changelog-v1.57.0.md`.

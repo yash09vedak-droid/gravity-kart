@@ -666,6 +666,198 @@ body.touch .kbd{display:none}
 #bump .ktitle em{background:linear-gradient(180deg,#fff27a 0%,#ffd21f 45%,#ffb81c 100%);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 5px 0 #4a1503) drop-shadow(0 12px 14px #0008)}
 #lobby.bk{background:linear-gradient(180deg,rgba(240,110,36,.96),rgba(168,58,12,.97));border-color:rgba(255,214,180,.35)} /* the friends' room on the Bumpy page */
 #lobby.bk .krow{background:rgba(255,255,255,.12)}
+
+/* ---- v1.62: Gravity Karts menu in the scattered "ribbons and hexagon pads" style (Yash's Horizon Chase reference). #menu.hz only ---- */
+#menu.hz{overflow:hidden;--rib:#232a3a;--rib2:#394157;--acc:#2fc46f}
+#menu.hz .kbar{position:relative;z-index:3}
+#menu.hz .kmain{position:absolute;inset:0;display:block;padding:0;pointer-events:none}
+#menu.hz .kleft{display:contents}
+#menu.hz .kmain *{pointer-events:auto}
+#menu.hz .ktitle{position:absolute;left:2vw;top:12vh;font-size:clamp(38px,4.6vw,78px);margin:0;pointer-events:none}
+#menu.hz .ktag{position:absolute;left:2.4vw;top:calc(12vh + 9.6vw);margin:0;font-size:clamp(14px,1.2vw,20px);pointer-events:none}
+/* the slanted ribbon: dark, italic capitals, a coloured tail */
+#menu.hz .ktrkinfo{position:absolute;left:50%;top:10.5vh;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;margin:0;pointer-events:none;text-shadow:none}
+#menu.hz #menuTrack{display:block;padding:.28em 1.6em .32em;background:linear-gradient(90deg,#e8505b,#f0574a);color:#fff;font:900 italic clamp(22px,2.4vw,40px)/1 Rubik,sans-serif;text-transform:uppercase;letter-spacing:.04em;transform:skewX(-14deg);box-shadow:0 6px 0 #9c2a33,0 10px 22px #0006;clip-path:polygon(0 0,100% 0,96% 50%,100% 100%,0 100%,4% 50%)}
+#menu.hz #menuTrackSub{display:block;margin-top:-2px;padding:.3em 1.4em;background:var(--rib);color:#dfe7f5;font:800 italic clamp(12px,1vw,16px) Rubik,sans-serif;text-transform:uppercase;letter-spacing:.06em;transform:skewX(-14deg)}
+#menu.hz #menuTrackSub:empty{display:none}
+/* the four map groups as hexagon pads, scattered round the mascot */
+#menu.hz #mapGroups{display:contents}
+#menu.hz #mapGroups .kmode{position:absolute;width:clamp(140px,12vw,230px);aspect-ratio:auto;display:flex;flex-direction:column;align-items:center;gap:0;padding:0;background:none;border:0;border-radius:0;box-shadow:none;overflow:visible;transform:translate(-50%,-50%);transition:transform .15s;filter:drop-shadow(0 10px 10px rgba(0,0,0,.35))}
+#menu.hz #mapGroups .kmode[data-g=quick]{left:10%;top:52%}
+#menu.hz #mapGroups .kmode[data-g=air]{left:22%;top:72%}
+#menu.hz #mapGroups .kmode[data-g=long]{left:78%;top:72%}
+#menu.hz #mapGroups .kmode[data-g=extreme]{left:90%;top:52%}
+#menu.hz #mapGroups .kmode:hover{transform:translate(-50%,-53%)}
+#menu.hz #mapGroups .kmode svg{order:0;width:44%;height:auto;margin-bottom:4px;animation:hzbob 3s ease-in-out infinite}
+#menu.hz #mapGroups .kmode b{order:1;position:relative;z-index:1;display:block;padding:.3em 1.1em .34em;background:var(--rib);color:#fff;font:900 italic clamp(14px,1.25vw,22px)/1.05 Rubik,sans-serif;text-transform:uppercase;letter-spacing:.03em;transform:skewX(-14deg);box-shadow:inset 6px 0 0 var(--acc),0 4px 0 #11151f;white-space:nowrap;text-shadow:none}
+#menu.hz #mapGroups .kmode b small{display:block;margin:4px -1.1em -.34em;padding:.25em 1em;background:var(--rib2);color:#cfd8ea;font:800 italic clamp(10px,.8vw,13px) Rubik,sans-serif;letter-spacing:.06em}
+#menu.hz #mapGroups .kmode::after{content:"";order:2;display:block;width:100%;aspect-ratio:200/104;margin-top:-10px;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20200%20104%22%3E%3Cpolygon%20points%3D%224%2C40%2040%2C4%20160%2C4%20196%2C40%20196%2C58%20160%2C94%2040%2C94%204%2C58%22%20fill%3D%22%23b8323a%22/%3E%3Cpolygon%20points%3D%224%2C40%2040%2C76%20160%2C76%20196%2C40%20196%2C56%20160%2C92%2040%2C92%204%2C56%22%20fill%3D%22%23f0574a%22/%3E%3Cpolygon%20points%3D%224%2C40%2040%2C4%20160%2C4%20196%2C40%20160%2C76%2040%2C76%22%20fill%3D%22%23ffc21a%22/%3E%3Cpolygon%20points%3D%224%2C40%2040%2C4%20118%2C4%2074%2C76%2040%2C76%22%20fill%3D%22%23ffe066%22/%3E%3Cpolyline%20points%3D%224%2C40%2040%2C4%20160%2C4%20196%2C40%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-opacity%3D%22.7%22%20stroke-width%3D%223%22/%3E%3C/svg%3E") center/100% 100% no-repeat}
+#menu.hz #mapGroups .kmode:nth-child(even)::after{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20200%20104%22%3E%3Cpolygon%20points%3D%224%2C40%2040%2C4%20160%2C4%20196%2C40%20196%2C58%20160%2C94%2040%2C94%204%2C58%22%20fill%3D%22%23b8323a%22/%3E%3Cpolygon%20points%3D%224%2C40%2040%2C76%20160%2C76%20196%2C40%20196%2C56%20160%2C92%2040%2C92%204%2C56%22%20fill%3D%22%23f0574a%22/%3E%3Cpolygon%20points%3D%224%2C40%2040%2C4%20160%2C4%20196%2C40%20160%2C76%2040%2C76%22%20fill%3D%22%2322c3dc%22/%3E%3Cpolygon%20points%3D%224%2C40%2040%2C4%20118%2C4%2074%2C76%2040%2C76%22%20fill%3D%22%237fe7f2%22/%3E%3Cpolyline%20points%3D%224%2C40%2040%2C4%20160%2C4%20196%2C40%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-opacity%3D%22.7%22%20stroke-width%3D%223%22/%3E%3C/svg%3E")}
+#menu.hz #mapGroups .kmode.on b{box-shadow:inset 6px 0 0 #ffd84a,0 4px 0 #11151f;background:#11151f}
+#menu.hz #mapGroups .kmode.on{filter:drop-shadow(0 0 14px rgba(255,216,74,.85)) drop-shadow(0 10px 10px rgba(0,0,0,.35))}
+#menu.hz #mapGroups .kmode.on svg{animation-duration:1.6s}
+#menu.hz #mapGroups .kok{display:none}
+@keyframes hzbob{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+/* a group's maps: a small honeycomb that pops up in the middle */
+#menu.hz .kpick:not([hidden]){position:absolute;left:50%;top:50%;transform:translate(-50%,-46%);z-index:4;margin:0;width:min(760px,62vw);padding:14px 18px 18px;border:0;border-radius:0;background:radial-gradient(closest-side,rgba(15,20,32,.72),rgba(15,20,32,0));box-shadow:none}
+#menu.hz .kpick-top{justify-content:center;gap:12px}
+#menu.hz .kpick-top b{padding:.3em 1.4em;background:var(--rib);color:#fff;font:900 italic clamp(15px,1.3vw,22px) Rubik,sans-serif;text-transform:uppercase;transform:skewX(-14deg);box-shadow:inset 6px 0 0 #ffd84a}
+#menu.hz .kpick-top button{border-radius:0;transform:skewX(-14deg);background:#e8505b;border:0}
+#menu.hz .kpick .ktracks .seg{display:flex!important;flex-wrap:wrap;justify-content:center;gap:6px 4px;overflow:visible}
+#menu.hz .kpick .ktrk{width:clamp(118px,9.6vw,160px);aspect-ratio:200/104;min-height:0;padding:0 10px 12px;border:0!important;border-radius:0;box-shadow:none!important;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20200%20104%22%3E%3Cpolygon%20points%3D%224%2C40%2040%2C4%20160%2C4%20196%2C40%20196%2C58%20160%2C94%2040%2C94%204%2C58%22%20fill%3D%22%23b8323a%22/%3E%3Cpolygon%20points%3D%224%2C40%2040%2C76%20160%2C76%20196%2C40%20196%2C56%20160%2C92%2040%2C92%204%2C56%22%20fill%3D%22%23f0574a%22/%3E%3Cpolygon%20points%3D%224%2C40%2040%2C4%20160%2C4%20196%2C40%20160%2C76%2040%2C76%22%20fill%3D%22%2322c3dc%22/%3E%3Cpolygon%20points%3D%224%2C40%2040%2C4%20118%2C4%2074%2C76%2040%2C76%22%20fill%3D%22%237fe7f2%22/%3E%3Cpolyline%20points%3D%224%2C40%2040%2C4%20160%2C4%20196%2C40%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-opacity%3D%22.7%22%20stroke-width%3D%223%22/%3E%3C/svg%3E") center/100% 100% no-repeat!important;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;transition:transform .12s}
+#menu.hz .kpick .ktrk:nth-child(odd){transform:translateY(16px)}
+#menu.hz .kpick .ktrk:hover{filter:brightness(1.08)}
+#menu.hz .kpick .ktrk[aria-pressed=true]{background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20200%20104%22%3E%3Cpolygon%20points%3D%224%2C40%2040%2C4%20160%2C4%20196%2C40%20196%2C58%20160%2C94%2040%2C94%204%2C58%22%20fill%3D%22%23b8323a%22/%3E%3Cpolygon%20points%3D%224%2C40%2040%2C76%20160%2C76%20196%2C40%20196%2C56%20160%2C92%2040%2C92%204%2C56%22%20fill%3D%22%23f0574a%22/%3E%3Cpolygon%20points%3D%224%2C40%2040%2C4%20160%2C4%20196%2C40%20160%2C76%2040%2C76%22%20fill%3D%22%23ffc21a%22/%3E%3Cpolygon%20points%3D%224%2C40%2040%2C4%20118%2C4%2074%2C76%2040%2C76%22%20fill%3D%22%23ffe066%22/%3E%3Cpolyline%20points%3D%224%2C40%2040%2C4%20160%2C4%20196%2C40%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-opacity%3D%22.7%22%20stroke-width%3D%223%22/%3E%3C/svg%3E")!important;filter:drop-shadow(0 0 10px rgba(255,216,74,.9))}
+#menu.hz .kpick .ktrk canvas{display:none}
+#menu.hz .kpick .ktrk b{background:none!important;color:#11151f;font:900 italic clamp(12px,1vw,16px)/1 Rubik,sans-serif;text-transform:uppercase;padding:0;text-shadow:0 1px 0 #fff8}
+#menu.hz .kpick .ktrk small{display:none} /* the full stats show in the red ribbon once picked */
+/* START RACE and friends: big slanted ribbons at the bottom */
+#menu.hz .hzplay{position:absolute;left:50%;bottom:5vh;transform:translateX(-50%);display:flex;align-items:center;gap:18px}
+#menu.hz .hzplay .kgo{min-height:0;width:auto;white-space:nowrap;padding:.42em 1.8em .46em;border:0;border-radius:0;transform:skewX(-14deg);font:900 italic clamp(22px,2.1vw,36px)/1 Rubik,sans-serif;text-transform:uppercase;letter-spacing:.03em;box-shadow:0 7px 0 #b07800,0 14px 24px #0007;clip-path:none}
+#menu.hz .hzplay .kgo svg{width:.9em;height:.9em}
+#menu.hz .hzplay .kfr{min-height:0;width:auto;white-space:nowrap;padding:.55em 1.3em;border:0;border-radius:0;transform:skewX(-14deg);background:var(--rib);color:#fff;font:900 italic clamp(14px,1.15vw,19px)/1 Rubik,sans-serif;text-transform:uppercase;box-shadow:inset 6px 0 0 var(--acc),0 5px 0 #11151f,0 10px 20px #0006}
+#menu.hz .hzplay .kfr svg{width:1.1em;height:1.1em}
+#menu.hz .hzplay button:hover{filter:brightness(1.08)}
+/* corner tabs: the nav, the player chip, Race options */
+#menu.hz .knav{margin-left:auto;margin-right:12px;background:none;border:0;box-shadow:none;gap:8px;padding:0}
+#menu.hz .knav #gPlay{display:none}
+#menu.hz .knav button{border-radius:0;transform:skewX(-14deg);background:var(--rib);color:#fff;box-shadow:inset 0 -4px 0 var(--acc),0 4px 12px #0005;font-style:italic;text-transform:uppercase;font-weight:900;letter-spacing:.03em}
+#menu.hz .knav button:hover{background:#2e3649}
+#menu.hz .who{border-radius:0;transform:skewX(-14deg);background:var(--rib);border:0;box-shadow:inset 0 -4px 0 #ffd84a,0 4px 12px #0005}
+#menu.hz .hztab{position:absolute;right:0;top:13vh;display:flex;align-items:center;gap:10px;padding:.6em 1.4em .6em 1.2em;border:0;cursor:pointer;background:var(--rib);color:#fff;font:900 italic clamp(14px,1.1vw,18px) Rubik,sans-serif;text-transform:uppercase;letter-spacing:.04em;clip-path:polygon(8% 0,100% 0,100% 100%,0 100%);box-shadow:inset 0 -4px 0 var(--acc)}
+#menu.hz .hztab svg{width:20px;height:20px;fill:#ffd84a}
+#menu.hz .hztab:hover{background:#2e3649}
+/* Race options drawer */
+#menu.hz .kset{position:absolute;right:1.4vw;top:11vh;bottom:4vh;width:min(430px,34vw);max-height:none;z-index:5;transform:translateX(115%);transition:transform .22s ease;border-radius:0;clip-path:polygon(3% 0,100% 0,100% 100%,0 100%)}
+#menu.hz .kset.open{transform:none}
+#menu.hz.opts .hztab{display:none}
+#menu.hz .kset h2{transform:skewX(-8deg);text-transform:uppercase;font-style:italic;font-weight:900}
+#menu.hz .hzx{margin-left:auto;width:36px;height:36px;border:0;background:#e8505b;color:#fff;font:700 24px/1 Barlow,sans-serif;cursor:pointer;transform:skewX(-6deg)}
+/* controls: a small strip, bottom left */
+#menu.hz .kkeys{position:absolute;left:1.4vw;bottom:1.6vh;margin:0;padding:6px 14px;border:0;border-radius:0;transform:skewX(-14deg);background:rgba(35,42,58,.88);box-shadow:inset 5px 0 0 var(--acc);font-size:13px;gap:8px}
+#menu.hz .kkeys>*{transform:none}
+#menu.hz .kkeys kbd{border-radius:0;padding:1px 7px;font-size:12px}
+#menu.hz .kkeys .kpl{display:none}
+/* the friends' room: the room panel is the drawer, always open; the bottom ribbons hide */
+#menu.hz.room #lobby{position:absolute;right:1.4vw;top:11vh;bottom:4vh;width:min(430px,34vw);max-height:none;z-index:5;transform:none;border-radius:0;clip-path:polygon(3% 0,100% 0,100% 100%,0 100%)}
+#menu.hz.room #lobby{height:auto!important;max-height:calc(100% - 15vh)!important;overflow-y:auto!important;inset:11vh 1.4vw auto auto!important}
+#menu.hz.room .hzplay,#menu.hz.room .hztab{display:none}
+#menu.hz.room .ktitle,#menu.hz.room .ktag{display:none}
+#menu.hz #lobby .kgo{border-radius:0;transform:skewX(-10deg);font:900 italic clamp(18px,1.6vw,26px) Rubik,sans-serif;text-transform:uppercase}#menu.hz #lobby .kfr{border-radius:0;transform:skewX(-10deg)}
+#menu.hz.room #mapGroups .kmode[data-g=quick]{left:9%;top:36%}#menu.hz.room #mapGroups .kmode[data-g=air]{left:23%;top:36%}
+#menu.hz.room #mapGroups .kmode[data-g=long]{left:9%;top:70%}#menu.hz.room #mapGroups .kmode[data-g=extreme]{left:23%;top:70%}
+#menu.hz.room .ktrkinfo{left:44%}
+/* landscape phones */
+@media (max-height:520px){
+  #menu.hz .ktitle,#menu.hz .ktag{display:none} /* the logo chip already names the game */
+  #menu.hz .hztab{top:auto;bottom:3vh;right:58px;font-size:12px;padding:.55em 1em}
+  #menu.hz .kset,#menu.hz.room #lobby{margin:0}
+  #menu.hz .ktrkinfo{top:17vh}#menu.hz #menuTrack{font-size:clamp(16px,2.6vw,24px)}
+  #menu.hz #mapGroups .kmode{width:clamp(104px,14vw,150px)}#menu.hz #mapGroups .kmode svg{width:36%}
+  #menu.hz #mapGroups .kmode[data-g=quick]{left:10%;top:48%}#menu.hz #mapGroups .kmode[data-g=air]{left:24%;top:70%}
+  #menu.hz #mapGroups .kmode[data-g=long]{left:76%;top:70%}#menu.hz #mapGroups .kmode[data-g=extreme]{left:90%;top:48%}
+  #menu.hz .hzplay{bottom:3vh}#menu.hz .hzplay .kgo{font-size:20px}#menu.hz .hzplay .kfr{font-size:13px}
+  #menu.hz .knav button span{display:none}#menu.hz .kkeys{display:none}
+  #menu.hz .kset,#menu.hz.room #lobby{top:2vh;bottom:2vh;width:min(400px,50vw)}
+  #menu.hz .kpick:not([hidden]){width:80vw}#menu.hz .kpick .ktrk{width:108px}
+  #menu.hz.room #lobby{inset:2vh 1.4vw auto auto!important;max-height:96vh!important}
+  #menu.hz.room #mapGroups .kmode[data-g=quick]{left:9%;top:34%}#menu.hz.room #mapGroups .kmode[data-g=air]{left:25%;top:34%}#menu.hz.room #mapGroups .kmode[data-g=long]{left:9%;top:72%}#menu.hz.room #mapGroups .kmode[data-g=extreme]{left:25%;top:72%}
+}
+
+/* ---- v1.62.1: exactly Yash's mockup: glowing lime borders on dark green, slanted map cards, pill top bar, rounded drawer, full-width controls bar ---- */
+#menu.hz{--lime:#5dff6a;--glow:0 0 10px rgba(93,255,106,.65),0 0 2px rgba(93,255,106,.9);--dg1:#11562f;--dg2:#082f1a}
+#menu.hz .kchip{display:inline-flex;align-items:center;gap:8px;background:linear-gradient(180deg,#ffe766,#ffc21a);color:#1b1300;box-shadow:inset 0 -3px 0 #c58a00,0 4px 12px #0006}
+#menu.hz .kchip svg{width:24px;height:24px;fill:currentColor}
+/* top bar: one rounded pill with a yellow play button */
+#menu.hz .knav{background:linear-gradient(180deg,rgba(17,86,47,.94),rgba(8,47,26,.95));border:2px solid var(--lime);box-shadow:var(--glow);border-radius:999px;padding:5px 8px;gap:0;margin-left:auto;margin-right:14px}
+#menu.hz .knav #gPlay{display:inline-flex;min-width:64px;justify-content:center;border-radius:999px;transform:none;background:linear-gradient(180deg,#ffe766,#ffc21a);box-shadow:inset 0 -3px 0 #c58a00;color:#1b1300}
+#menu.hz .knav #gPlay span{display:none}#menu.hz .knav #gPlay svg{fill:#1b1300}
+#menu.hz .knav button{transform:none;border-radius:999px;background:none;box-shadow:none;font-style:normal;text-transform:none;font-weight:700;letter-spacing:0}
+#menu.hz .knav button+button:not(#gHow){border-left:2px solid rgba(255,255,255,.18);border-radius:0}
+#menu.hz .knav button:hover{background:rgba(255,255,255,.08)}
+#menu.hz .who{transform:none;border-radius:999px;background:linear-gradient(180deg,rgba(17,86,47,.94),rgba(8,47,26,.95));border:2px solid var(--lime);box-shadow:var(--glow)}
+/* title: green swoosh behind, yellow underline under the tagline */
+#menu.hz .ktitle{isolation:isolate;top:max(12vh,100px)}#menu.hz .ktag{top:calc(max(12vh,100px) + 9.6vw)}
+#menu.hz .ktitle::before{content:"";position:absolute;z-index:-1;left:-6%;right:-8%;top:30%;bottom:-14%;border-radius:50%;border:clamp(4px,.55vw,9px) solid #39d353;border-top-color:transparent;border-right-color:transparent;transform:rotate(-14deg);filter:drop-shadow(0 0 6px rgba(93,255,106,.7))}
+#menu.hz .ktag::after{content:"";display:block;height:clamp(4px,.4vw,7px);width:85%;margin-top:6px;border-radius:999px;background:linear-gradient(90deg,#ffd84a,#ffb81c 70%,transparent);transform:rotate(-3deg)}
+/* the map ribbon sits under the START banner */
+#menu.hz #menuTrack{border-radius:6px;clip-path:none;background:linear-gradient(180deg,#ff4d4d,#e12f2f);box-shadow:0 6px 0 #8c1c1c,0 10px 22px #0006}
+#menu.hz #menuTrackSub{border-radius:4px;background:#15202b}
+/* map groups: slanted dark-green cards with a glowing lime edge, the icon on top; the chosen one has a yellow ">>" button */
+#menu.hz #mapGroups .kmode{width:clamp(150px,13vw,240px);filter:none}
+#menu.hz #mapGroups .kmode[data-g=quick]{left:12%;top:54%}#menu.hz #mapGroups .kmode[data-g=air]{left:23%;top:67%}
+#menu.hz #mapGroups .kmode[data-g=long]{left:61%;top:67%}#menu.hz #mapGroups .kmode[data-g=extreme]{left:83%;top:54%}
+#menu.hz #mapGroups .kmode svg{width:42%;margin-bottom:-14px;position:relative;z-index:2;filter:drop-shadow(0 4px 4px rgba(0,0,0,.45))}
+#menu.hz #mapGroups .kmode b{width:100%;padding:.7em .6em .55em;border-radius:12px;background:linear-gradient(180deg,var(--dg1),var(--dg2));border:3px solid var(--lime);box-shadow:var(--glow),0 8px 16px rgba(0,0,0,.45);transform:skewX(-12deg);text-align:center;font-size:clamp(15px,1.35vw,24px)}
+#menu.hz #mapGroups .kmode b small{margin:2px 0 0;padding:0;background:none;color:#e9fff0;font:700 italic clamp(11px,.9vw,15px) Rubik,sans-serif;text-transform:uppercase}
+#menu.hz #mapGroups .kmode::after,#menu.hz #mapGroups .kmode:nth-child(even)::after{content:none;background:none}
+#menu.hz #mapGroups .kmode.on b{border-color:#ffd84a;background:linear-gradient(180deg,#16233a,#0c1424);box-shadow:0 0 14px rgba(255,216,74,.8),0 8px 16px rgba(0,0,0,.45)}
+#menu.hz #mapGroups .kmode.on::after{content:"\00BB";display:flex;align-items:center;justify-content:center;width:62%;aspect-ratio:2.3;margin-top:8px;background:linear-gradient(180deg,#ffe766,#ffc21a 55%,#f5a800);color:#1b1300;font:900 clamp(26px,2.4vw,44px)/1 Rubik,sans-serif;clip-path:polygon(14% 0,86% 0,100% 50%,86% 100%,14% 100%,0 50%);filter:drop-shadow(0 5px 0 #d0680a)}
+#menu.hz #mapGroups .kmode:hover b{filter:brightness(1.12)}
+/* a group's maps: slanted cards in the same style */
+#menu.hz .kpick:not([hidden]){background:radial-gradient(closest-side,rgba(4,30,16,.8),rgba(4,30,16,0))}
+#menu.hz .kpick-top b{border-radius:8px;transform:skewX(-12deg);background:linear-gradient(180deg,var(--dg1),var(--dg2));border:2px solid var(--lime);box-shadow:var(--glow)}
+#menu.hz .kpick-top button{border-radius:8px;transform:none;background:#e12f2f}
+#menu.hz .kpick .ktrk{aspect-ratio:auto;min-height:56px;padding:8px 14px;border-radius:12px;transform:skewX(-12deg)!important;background:linear-gradient(180deg,var(--dg1),var(--dg2))!important;border:3px solid var(--lime)!important;box-shadow:var(--glow)!important}
+#menu.hz .kpick .ktrk:nth-child(odd){transform:skewX(-12deg) translateY(14px)!important}
+#menu.hz .kpick .ktrk b{color:#fff;text-shadow:none}
+#menu.hz .kpick .ktrk[aria-pressed=true]{background:linear-gradient(180deg,#ffe766,#ffc21a)!important;border-color:#ffd84a!important;filter:none}
+#menu.hz .kpick .ktrk[aria-pressed=true] b{color:#1b1300}
+/* START RACE: glossy yellow with a lime glow and a chequered flag; RACE WITH FRIENDS: dark green with a lime glow */
+#menu.hz .hzplay{bottom:9.5vh;gap:20px}
+#menu.hz .hzplay .kgo{position:relative;border-radius:18px;transform:skewX(-10deg);background:linear-gradient(180deg,#fff07a 0%,#ffd21f 45%,#ffb31a 100%);color:#1b1300;border:3px solid var(--lime);box-shadow:var(--glow),inset 0 -6px 0 #d08f00,inset 0 3px 0 #fff9,0 8px 18px #0007;padding:.38em 1.7em .42em}
+#menu.hz .hzplay .kgo::before{content:"";position:absolute;right:calc(100% + 10px);top:22%;width:clamp(44px,4vw,72px);height:56%;transform:skewX(10deg);background:repeating-conic-gradient(#ffd21f 0 25%,transparent 0 50%) 0 0/16px 16px;opacity:.95}
+#menu.hz .hzplay .kfr{border-radius:16px;transform:skewX(-10deg);background:linear-gradient(180deg,var(--dg1),var(--dg2));border:3px solid var(--lime);box-shadow:var(--glow),0 8px 18px #0007;padding:.6em 1.4em}
+/* Race options: rounded dark-green panel with a glowing lime border and a red close button */
+#menu.hz .kset{top:10vh;bottom:13vh;right:1.4vw;border-radius:22px;clip-path:none;background:linear-gradient(180deg,rgba(14,74,40,.96),rgba(6,40,22,.97));border:3px solid var(--lime);box-shadow:var(--glow),0 14px 30px #0008;transform:translateX(120%)}
+#menu.hz .kset.open{transform:none}
+#menu.hz .kset h2{transform:none;font-size:clamp(22px,1.9vw,32px)}#menu.hz .kset h2 svg{color:#ffd84a;width:30px;height:30px}
+#menu.hz .hzx{border-radius:8px;transform:none;background:linear-gradient(180deg,#ff5a5a,#d92626);box-shadow:inset 0 -3px 0 #8c1c1c}
+#menu.hz .kset .kpvw{border:2px solid rgba(93,255,106,.45);border-radius:16px;background:rgba(2,26,13,.45)}
+#menu.hz .kset .krow{background:rgba(2,26,13,.35);border:1.5px solid rgba(93,255,106,.28);border-radius:14px;box-shadow:none}
+#menu.hz .kset .krow .seg{background:rgba(2,26,13,.5);border-radius:999px}
+#menu.hz .kset .krow .seg button{border-radius:999px}
+#menu.hz .kset .kstep button{border-radius:10px;border:2px solid rgba(255,255,255,.55);background:rgba(2,26,13,.4)}
+#menu.hz .kset .kfr{border-radius:999px;border:2.5px solid var(--lime);box-shadow:var(--glow);background:rgba(2,26,13,.35)}
+#menu.hz .hztab{top:10vh;border-radius:14px 0 0 14px;clip-path:none;background:linear-gradient(180deg,var(--dg1),var(--dg2));border:2px solid var(--lime);border-right:0;box-shadow:var(--glow)}
+/* controls: a full-width dark-green bar along the bottom, with the players count and a chequered flag */
+#menu.hz .kkeys{left:2vw;right:2vw;bottom:1.6vh;padding:10px 22px;border-radius:16px;transform:none;background:linear-gradient(180deg,rgba(17,86,47,.95),rgba(8,47,26,.96));border:2px solid rgba(93,255,106,.7);box-shadow:var(--glow);font-size:clamp(13px,1vw,17px);gap:14px}
+#menu.hz .kkeys kbd{border-radius:8px;border:2px solid rgba(255,255,255,.55);background:rgba(2,26,13,.4);padding:3px 10px}
+#menu.hz .kkeys .kpl{display:flex;margin-left:auto;padding-right:clamp(70px,7vw,120px);border-left:2px solid rgba(255,255,255,.2);padding-left:22px}
+#menu.hz .kkeys::after{content:"";position:absolute;right:16px;top:50%;width:clamp(56px,5vw,90px);height:60%;transform:translateY(-50%) skewX(-18deg);background:repeating-conic-gradient(#5dff6a 0 25%,transparent 0 50%) 0 0/14px 14px;opacity:.9}
+#menu.hz.room .kkeys{right:calc(min(430px,34vw) + 2.8vw)}
+#menu.hz.room #lobby{border-radius:22px!important;clip-path:none!important;background:linear-gradient(180deg,rgba(14,74,40,.96),rgba(6,40,22,.97));border:3px solid var(--lime);box-shadow:var(--glow)}
+@media (max-height:520px){
+  #menu.hz .knav{padding:3px 6px}#menu.hz .knav #gPlay{min-width:40px}
+  #menu.hz #mapGroups .kmode{width:clamp(110px,15vw,150px)}#menu.hz #mapGroups .kmode b{font-size:13px;border-width:2px}
+  #menu.hz #mapGroups .kmode[data-g=quick]{left:11%;top:48%}#menu.hz #mapGroups .kmode[data-g=air]{left:24%;top:70%}#menu.hz #mapGroups .kmode[data-g=long]{left:74%;top:70%}#menu.hz #mapGroups .kmode[data-g=extreme]{left:88%;top:48%}
+  #menu.hz #mapGroups .kmode.on::after{font-size:20px;margin-top:4px}
+  #menu.hz .hzplay{bottom:3vh}#menu.hz .hzplay .kgo::before{display:none}
+  #menu.hz .kset{top:2vh;bottom:2vh}#menu.hz .hztab{top:auto;bottom:3vh;border-radius:12px 0 0 12px}
+}
+
+/* ---- v1.63: Bumpy Karts menu exactly like Yash's mockup "Chaos_Club__Bumpy_Karts_Arena.png": glowing orange panels, navy-outlined title with a starburst ---- */
+#bump{--og:0 0 12px rgba(255,170,60,.75),0 0 2px rgba(255,214,140,.9);--oline:#ffb347;--navy:#13306b}
+#bump .kchip{display:inline-flex;align-items:center;gap:8px;background:linear-gradient(180deg,#ffe766,#ffc21a);color:#1b1300;box-shadow:inset 0 -3px 0 #c58a00,0 4px 12px #0006}
+#bump .kchip svg{width:24px;height:24px;fill:currentColor}
+#bump .knav,#bump .who,#bump .kkeys,#bump .kset{border:2.5px solid var(--oline);box-shadow:var(--og),inset 0 2px 0 rgba(255,255,255,.25),0 12px 26px rgba(40,10,0,.45)}
+#bump .knav{border-radius:999px}#bump .knav button{border-radius:999px}#bump .who{border-radius:999px}
+#bump .kset{border-radius:24px;position:relative;overflow:hidden auto}
+#bump .kset::after{content:"";position:absolute;top:0;right:0;width:40%;height:64px;background:repeating-conic-gradient(#ffd21f 0 25%,transparent 0 50%) 0 0/14px 14px;opacity:.5;-webkit-mask:linear-gradient(225deg,#000 10%,transparent 75%);mask:linear-gradient(225deg,#000 10%,transparent 75%);pointer-events:none}
+#bump .ktitle{position:relative;isolation:isolate;width:max-content}
+#bump .ktitle span,#bump .ktitle em{-webkit-text-stroke:4px var(--navy);text-shadow:0 6px 0 var(--navy),0 14px 20px #0008}
+#bump .ktitle em{background:linear-gradient(180deg,#fff27a 0%,#ffd21f 45%,#ff9a1a 100%);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 6px 0 #13306b) drop-shadow(0 12px 14px #0008)}
+#bump .ktitle::before{content:"";position:absolute;z-index:-1;left:30%;top:-30%;width:38%;aspect-ratio:200/120;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20200%20120%22%3E%3Cpolygon%20points%3D%22100%2C4%20112%2C40%20140%2C10%20138%2C48%20178%2C30%20156%2C62%20196%2C70%20152%2C82%20100%2C116%2048%2C82%204%2C70%2044%2C62%2022%2C30%2062%2C48%2060%2C10%2088%2C40%22%20fill%3D%22%23ff7a1a%22/%3E%3Cpolygon%20points%3D%22100%2C22%20109%2C48%20130%2C28%20128%2C56%20158%2C46%20142%2C68%20168%2C74%20136%2C82%20100%2C104%2064%2C82%2032%2C74%2058%2C68%2042%2C46%2072%2C56%2070%2C28%2091%2C48%22%20fill%3D%22%23ffd21f%22/%3E%3C/svg%3E") center/contain no-repeat}
+#bump .ktitle::after{content:"";position:absolute;z-index:-1;right:-12%;top:-14%;width:22%;aspect-ratio:1;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20120%20120%22%3E%3Cg%20fill%3D%22%2345b8ff%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M18%20104c-6-14%202-30%2018-40-4%2014-4%2026%204%2040z%22/%3E%3Cpath%20d%3D%22M50%2098c-8-22%200-46%2024-62-6%2022-6%2042%204%2062z%22/%3E%3Cpath%20d%3D%22M84%20100c-2-16%206-30%2022-38-6%2012-8%2024-4%2038z%22/%3E%3Cpath%20d%3D%22M96%2034a8%208%200%201%201-1%200z%22/%3E%3Cpath%20d%3D%22M30%2044a6%206%200%201%201-1%200z%22/%3E%3Cpath%20d%3D%22M70%2018a5%205%200%201%201-1%200z%22/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat}
+#bump .ktag{width:max-content;max-width:100%}#bump .ktag::after{content:"";display:block;height:6px;width:80%;margin-top:6px;border-radius:999px;background:linear-gradient(90deg,#ffd84a,#ffb81c 70%,transparent);transform:rotate(-3deg)}
+#bump .kgo{position:relative;border:2.5px solid #ffe38a;box-shadow:0 0 14px rgba(255,214,74,.8),inset 0 -6px 0 #d08f00,inset 0 3px 0 #fff9,0 8px 18px #0007}
+#bump .kgo::before,#bump .kgo::after{content:"";position:absolute;top:28%;width:34px;height:44%;background:repeating-conic-gradient(#7a4a00 0 25%,transparent 0 50%) 0 0/11px 11px;opacity:.55}
+#bump .kgo::before{left:18px}#bump .kgo::after{right:18px}
+#bump .kfr{border:2.5px solid var(--oline);box-shadow:var(--og)}
+#bump .kmode{border:3px solid var(--oline);box-shadow:var(--og),0 10px 20px rgba(0,0,0,.35)}
+#bump .kmode.on{border-color:#ffe14d;box-shadow:0 0 0 2px #ffe14d,0 0 22px rgba(255,225,77,.8)}
+#bump .kkeys{border-radius:20px}
+#bump .kkeys kbd{border-radius:999px;border-color:#ffd9a8}
 </style>
 </head>
 <body>
@@ -760,7 +952,7 @@ body.touch .kbd{display:none}
 <div id="bump" style="display:none">
   <header class="kbar">
     <span class="klogo" id="bumpBack" aria-label="Chaos Club presents"><span class="bt">CHAOS<br><em>CLUB</em></span><span class="pres">presents</span></span>
-    <span class="kchip">&#9889; Bumpy Karts</span>
+    <span class="kchip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13h14a3 3 0 0 1 3 3v1a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3v-1a3 3 0 0 1 3-3zm3-6h6l2 5H6zm3-4h2v4h-2z"/></svg> Bumpy Karts</span>
     <nav class="knav" aria-label="Bumpy Karts">
       <button type="button" class="on" id="kPlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg><span>Play</span></button>
       <button type="button" id="kCust"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15h18l-2 4H5zM7 15V9a5 5 0 0 1 10 0v6h-2V9a3 3 0 0 0-6 0v6z"/></svg><span>Customize</span></button>
@@ -794,10 +986,10 @@ body.touch .kbd{display:none}
     </aside>
   </div>
 </div>
-<div id="menu" class="kpage" style="display:none">
+<div id="menu" class="kpage hz" style="display:none"><!-- v1.62: "hz" = the scattered ribbon-and-hexagon menu (Horizon-Chase-like) -->
   <header class="kbar">
     <span class="klogo" id="menuBack" aria-label="Chaos Club presents"><span class="bt">CHAOS<br><em>CLUB</em></span><span class="pres">presents</span></span>
-    <span class="kchip">&#9889; Gravity Karts</span>
+    <span class="kchip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zm12 0a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM9 6a2 2 0 1 1 4 0 2 2 0 0 1-4 0zm-1 4h5l2 3h4a2 2 0 0 1 2 2v1h-1.2a3.5 3.5 0 0 0-6.6 0H9.8a3.5 3.5 0 0 0-6.6 0H2v-2a2 2 0 0 1 2-2h2z"/></svg> Gravity Karts</span>
     <nav class="knav" aria-label="Gravity Karts">
       <button type="button" class="on" id="gPlay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg><span>Play</span></button>
       <button type="button" id="gHow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg><span>How to Play</span></button>
@@ -810,21 +1002,24 @@ body.touch .kbd{display:none}
     <section class="kleft">
       <h1 class="ktitle"><span>GRAVITY</span><em>KARTS</em></h1>
       <p class="ktag">No engine. Just gravity<br>and your friends.</p>
-      <p class="ktrkinfo"><span id="menuTrack">Downhill racing</span></p>
+      <p class="ktrkinfo"><span id="menuTrack">Downhill racing</span><small id="menuTrackSub"></small></p>
       <div class="kpick" id="mapPick" hidden><div class="kpick-top"><b id="mapPickT">Pick a map</b><button type="button" id="mapPickX" aria-label="Close the map list">&times;</button></div><div class="ktracks" role="group" aria-label="Track"><div class="seg" data-k="track"></div></div></div>
       <div class="kmodes kgroups" id="mapGroups" role="group" aria-label="Map group"><button type="button" class="kmode" data-g="quick" aria-pressed="false"><svg viewBox="0 0 64 40" aria-hidden="true"><path d="M4 15h13M2 22h13M6 29h11" stroke="#ffe14d" stroke-width="3.2" stroke-linecap="round"/><rect x="33" y="1.5" width="8" height="5" rx="2" fill="#ffb627"/><circle cx="37" cy="22" r="15" fill="#ffb627"/><circle cx="37" cy="22" r="11.5" fill="#fff"/><path d="M37 22v-8M37 22l6 3.5" stroke="#0b5a32" stroke-width="3" stroke-linecap="round"/><circle cx="37" cy="22" r="2" fill="#0b5a32"/><path d="M28 14a11 11 0 0 1 6-4" stroke="#fff8" stroke-width="2" fill="none" stroke-linecap="round"/></svg><b>Quick Runs<small></small></b><i class="kok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg></i></button><button type="button" class="kmode" data-g="air" aria-pressed="false"><svg viewBox="0 0 64 40" aria-hidden="true"><path d="M2 39h24L2 25z" fill="#ffb627"/><path d="M2 25l24 14" stroke="#ffe14d" stroke-width="2.5"/><path d="M26 31q10-27 27-17" fill="none" stroke="#fff" stroke-width="2.6" stroke-dasharray="3 4" stroke-linecap="round"/><g transform="translate(51 12) rotate(18)"><rect x="-10" y="-3" width="20" height="7" rx="3.5" fill="#ff4d3a"/><circle cx="-6" cy="5" r="3.4" fill="#16202e"/><circle cx="6" cy="5" r="3.4" fill="#16202e"/><circle cx="-1" cy="-7" r="5" fill="#ffd21f"/><circle cx="-2.6" cy="-8" r="1.4" fill="#fff"/><circle cx="0.8" cy="-8" r="1.4" fill="#fff"/></g></svg><b>Big Air<small></small></b><i class="kok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg></i></button><button type="button" class="kmode" data-g="long" aria-pressed="false"><svg viewBox="0 0 64 40" aria-hidden="true"><path d="M0 32L15 13l9 9L38 4l26 26v10H0z" fill="#38c172"/><path d="M38 4l7 7-4-1-3 3-3-3-4 2z" fill="#fff"/><path d="M15 13l4 5-4-1-3 2z" fill="#fff"/><path d="M0 40V30l10 5 14-6 18 6 22-7v12z" fill="#1f8a4c"/><path d="M10 40c4-8 20-5 18-11s-13-3-8-9 12-3 14-8" fill="none" stroke="#ffe14d" stroke-width="3.6" stroke-linecap="round"/></svg><b>Long Rides<small></small></b><i class="kok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg></i></button><button type="button" class="kmode" data-g="extreme" aria-pressed="false"><svg viewBox="0 0 64 40" aria-hidden="true"><path d="M2 3l30 36H2z" fill="#ff7a1a"/><path d="M2 3l30 36" stroke="#ffe14d" stroke-width="3"/><path d="M6 14l9 11M6 24l7 8" stroke="#ffffff70" stroke-width="2" stroke-linecap="round"/><path d="M47 1l-9 19h8l-6 19 17-23h-9l7-15z" fill="#ffe14d" stroke="#d9480f" stroke-width="1.6" stroke-linejoin="round"/></svg><b>Extreme<small></small></b><i class="kok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg></i></button></div><!-- v1.60: four big map groups; tap one to pick its map -->
+      <div class="hzplay">
+        <button class="kgo" id="start" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>Start Race</button>
+        <button class="kfr" id="mOnline" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg>Race with friends</button>
+      </div>
+      <button type="button" class="hztab" id="optTab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17h8v2H3zm0-6h4v2H3zm0-6h8v2H3zm10 0h8v2h-8zm4 6h4v2h-4zm-6 6h10v2H11zM13 3v4h-2V3zm-4 6v4H7V9zm6 6v4h-2v-4z"/></svg><span>Race options</span></button>
       <div class="kkeys"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10a5 5 0 0 1 4.8 6.4l-1.2 4A2.5 2.5 0 0 1 16.3 18L14 15h-4l-2.3 3a2.5 2.5 0 0 1-4.3-.6l-1.2-4A5 5 0 0 1 7 7zm1 3v2H6v2h2v2h2v-2h2v-2h-2v-2zm8 .5a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zm-2 3a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z"/></svg><span><kbd>A / D</kbd> Steer</span><span><kbd>S</kbd> Brake</span><span><kbd>W</kbd> Tuck</span><span class="kpl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg><p><b>1 &ndash; 8 Players</b>Solo vs bots or with friends</p></span></div>
     </section>
     <aside class="kset" aria-label="Race setup">
-      <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17h8v2H3zm0-6h4v2H3zm0-6h8v2H3zm10 0h8v2h-8zm4 6h4v2h-4zm-6 6h10v2H11zM13 3v4h-2V3zm-4 6v4H7V9zm6 6v4h-2v-4z"/></svg>Race Setup</h2>
+      <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17h8v2H3zm0-6h4v2H3zm0-6h8v2H3zm10 0h8v2h-8zm4 6h4v2h-4zm-6 6h10v2H11zM13 3v4h-2V3zm-4 6v4H7V9zm6 6v4h-2v-4z"/></svg>Race options<button type="button" id="optX" class="hzx" aria-label="Close race options">&times;</button></h2>
       <div class="kpvw"><canvas id="pvMenu" class="pv" width="360" height="190"></canvas><div id="pvMenuInfo" class="pvinfo"></div><span class="klbl" hidden>Track: <b id="menuBlurb"></b></span></div>
       <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h2l-1 18H6zm6 0h2l2 18h-3zm-2 2h1v4h-1zm0 6h1v4h-1zm0 6h1v3h-1z"/></svg><span class="klbl">Road</span><div class="seg" data-k="road"><button data-v="normal">Normal</button><button data-v="narrow">Narrow</button><button data-v="lanes">Lanes</button></div></div>
       <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a8 8 0 0 0-8 8v12l3-2.5L10 22l2-2 2 2 3-2.5L20 22V10a8 8 0 0 0-8-8zm-3 8a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm6 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z"/></svg><span class="klbl">Karts<small>(ghost = no collisions)</small></span><div class="seg" data-k="ghost"><button data-v="off">Collide</button><button data-v="on">Ghost</button></div></div>
       <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l-1.8 2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3.2L15 4zm3 4.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9z"/></svg><span class="klbl">Camera</span><div class="seg" data-k="view"><button data-v="chase">Chase</button><button data-v="pov">Rider</button></div></div>
       <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 18l6-8 4 5 3-4 7 7zm15-11a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg><span class="klbl">Scenery</span><div class="seg" data-k="scene"><button data-v="jungle">Jungle</button><button data-v="snow">Snow</button><button data-v="coast">Coast</button></div></div><!-- v1.59.1: also here, so the scenes are easy to find (same setting as Settings > Scenery) -->
       <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg><span class="klbl">Bots</span><div class="kstep"><button type="button" id="botM" aria-label="Fewer bots">&minus;</button><b id="botN">5</b><button type="button" id="botP" aria-label="More bots">+</button></div><input id="botR" type="range" min="0" max="7" step="1" hidden></div>
-      <button class="kgo" id="start" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>Start Race</button>
-      <button class="kfr" id="mOnline" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg>Race with friends</button>
       <button class="kfr" id="mPad" type="button">Use a phone as controller</button>
       <button type="button" id="mMore" class="kmini">More settings: rival bots, mirror, steering assist, mouse</button>
       <details class="kmore"><summary>All controls</summary><ul class="keys">

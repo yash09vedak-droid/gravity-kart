@@ -1,6 +1,7 @@
 // Bridge Basket Blast on screen: menu, the bridge world, runner and cannons, cameras, aiming, HUD and results.
 // The rules and physics live in shared/bridge.js (no drawing there). Solo vs bots for now; online rooms come next.
 import * as THREE from 'three';
+import { HAT_ICONS } from './hat-icons.js';
 import { initFullscreen } from './fullscreen.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mouseDelta } from './mouselook.js';
@@ -638,7 +639,7 @@ $('quit').onclick = () => toMenu();
 
 // ---------- menu ----------
 function seg(id, opts, key, labels) {
-  const el = $(id), render = () => el.replaceChildren(...opts.map((o, i) => { const b = document.createElement('button'); b.textContent = labels ? labels[i] : o; b.className = String(S[key]) === String(o) ? 'on' : ''; b.onclick = () => { audio.unlock(); audio.sfx('click'); save({ [key]: o }); render(); if (key === 'quality') applyQuality(); if (key === 'wbHat' || key === 'quality') refreshMenuBuddy(); }; return b; }));
+  const el = $(id), render = () => el.replaceChildren(...opts.map((o, i) => { const b = document.createElement('button'); b.textContent = labels ? labels[i] : o; if (id === 'mRider' && HAT_ICONS[i]) b.insertAdjacentHTML('afterbegin', HAT_ICONS[i]); /* v1.63: a picture of each hat */ b.className = String(S[key]) === String(o) ? 'on' : ''; b.onclick = () => { audio.unlock(); audio.sfx('click'); save({ [key]: o }); render(); if (key === 'quality') applyQuality(); if (key === 'wbHat' || key === 'quality') refreshMenuBuddy(); }; return b; }));
   render();
 }
 function menu() {

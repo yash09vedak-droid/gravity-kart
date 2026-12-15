@@ -151,6 +151,38 @@ a.back{color:#9cc6ff;font-weight:700;text-decoration:none}
 #hMsg{-webkit-text-stroke:3px #06324a;paint-order:stroke fill;text-shadow:0 4px 0 #06324a,0 0 22px rgba(0,0,0,.55)} /* GO! readable against the sky */
 @media (max-width:860px),(max-height:520px){#menu .kmain{flex:0 0 auto}#menu .kset{max-height:none;overflow:visible}} /* upright phones: the page scrolls, the panel isn't squashed */
 @media (max-width:700px){#hHint{bottom:max(222px,calc(env(safe-area-inset-bottom) + 212px));white-space:normal;text-align:center;width:calc(100% - 24px);font-size:14px}#hHint.fade{animation:hfade .8s 6s forwards}} /* upright phones: the tip sits above PULL and the X, then fades */
+
+/* ---- v1.63: Dunk Dash menu exactly like Yash's mockup "Dunk_Dash_Tropical_Game_Lobby.png": deep teal panels with a mint glow, hat cards with pictures ---- */
+#menu{--tg:0 0 12px rgba(103,242,222,.65),0 0 2px rgba(170,255,240,.9);--tline:#67f2de;--td:#063b45}
+#menu .kchip{display:inline-flex;align-items:center;gap:8px;background:linear-gradient(180deg,#ffe766,#ffc21a);color:#1b1300;box-shadow:inset 0 -3px 0 #c58a00,0 4px 12px #0006}
+#menu .kchip svg{width:24px;height:24px;fill:currentColor}
+#menu .kset,#menu .kkeys,#menu .kback{background:linear-gradient(180deg,rgba(15,95,104,.96),rgba(8,58,66,.97));border:2.5px solid var(--tline);box-shadow:var(--tg),inset 0 2px 0 rgba(255,255,255,.18),0 12px 28px rgba(0,25,30,.5)}
+#menu .kset{border-radius:26px;position:relative}
+#menu .kset h2::after{content:"";margin-left:auto;width:120px;height:40px;background:repeating-conic-gradient(#67f2de 0 25%,transparent 0 50%) 0 0/12px 12px;opacity:.35;-webkit-mask:linear-gradient(90deg,transparent,#000);mask:linear-gradient(90deg,transparent,#000)}
+#menu .kset h2{display:flex;align-items:center}
+#menu .krow{background:rgba(2,35,40,.35);border:1.5px solid rgba(103,242,222,.25);border-radius:14px;box-shadow:none}
+#menu .krow .seg button,#menu .krow input[type=text]{background:rgba(2,35,40,.5);border:2px solid rgba(255,255,255,.3);border-radius:999px}
+#menu .krow .seg button.on{border-radius:999px}
+#menu .ktitle{position:relative;isolation:isolate;width:max-content}
+#menu .ktitle span,#menu .ktitle em{-webkit-text-stroke:4px var(--td);text-shadow:0 6px 0 var(--td),0 14px 20px #0008}
+#menu .ktitle em{text-shadow:none;filter:drop-shadow(0 6px 0 #063b45) drop-shadow(0 12px 14px #0008)}
+#menu .ktitle::before{content:"";position:absolute;z-index:-1;left:-14%;top:34%;width:24%;aspect-ratio:1;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20120%20120%22%3E%3Cg%20fill%3D%22%2345b8ff%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M18%20104c-6-14%202-30%2018-40-4%2014-4%2026%204%2040z%22/%3E%3Cpath%20d%3D%22M50%2098c-8-22%200-46%2024-62-6%2022-6%2042%204%2062z%22/%3E%3Cpath%20d%3D%22M84%20100c-2-16%206-30%2022-38-6%2012-8%2024-4%2038z%22/%3E%3Cpath%20d%3D%22M96%2034a8%208%200%201%201-1%200z%22/%3E%3Cpath%20d%3D%22M30%2044a6%206%200%201%201-1%200z%22/%3E%3Cpath%20d%3D%22M70%2018a5%205%200%201%201-1%200z%22/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat;transform:scaleX(-1)}
+#menu .ktitle::after{content:"";position:absolute;z-index:-1;right:-18%;top:-8%;width:24%;aspect-ratio:1;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20120%20120%22%3E%3Cg%20fill%3D%22%2345b8ff%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M18%20104c-6-14%202-30%2018-40-4%2014-4%2026%204%2040z%22/%3E%3Cpath%20d%3D%22M50%2098c-8-22%200-46%2024-62-6%2022-6%2042%204%2062z%22/%3E%3Cpath%20d%3D%22M84%20100c-2-16%206-30%2022-38-6%2012-8%2024-4%2038z%22/%3E%3Cpath%20d%3D%22M96%2034a8%208%200%201%201-1%200z%22/%3E%3Cpath%20d%3D%22M30%2044a6%206%200%201%201-1%200z%22/%3E%3Cpath%20d%3D%22M70%2018a5%205%200%201%201-1%200z%22/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat}
+#menu .ktag{width:max-content;max-width:100%}#menu .ktag::after{content:"";display:block;height:6px;width:80%;margin-top:6px;border-radius:999px;background:linear-gradient(90deg,#ffd84a,#ffb81c 70%,transparent);transform:rotate(-3deg)}
+#menu .kgo:not(.kfr){position:relative;border:2.5px solid #ffe38a;box-shadow:0 0 14px rgba(255,214,74,.75),inset 0 -6px 0 #d08f00,inset 0 3px 0 #fff9,0 8px 18px #0007}
+#menu .kgo:not(.kfr)::before,#menu .kgo:not(.kfr)::after{content:"";position:absolute;top:28%;width:38px;height:44%;background:repeating-conic-gradient(#7a4a00 0 25%,transparent 0 50%) 0 0/11px 11px;opacity:.5}
+#menu .kgo:not(.kfr)::before{left:20px}#menu .kgo:not(.kfr)::after{right:20px}
+#menu .kfr{background:linear-gradient(180deg,rgba(15,95,104,.95),rgba(8,58,66,.97));border:2.5px solid var(--tline);box-shadow:var(--tg)}
+/* hat cards with a picture of each hat */
+#menu .khats h3{display:flex;align-items:center;gap:8px;color:#fff;font-style:italic;font-weight:900;text-shadow:0 2px 0 #063b45,0 4px 10px #000a}
+#menu .khats h3::before{content:"";width:30px;height:24px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 40'%3E%3Cpath d='M7 30l3-18 8 9 6-12 6 12 8-9 3 18z' fill='%23ffc21a' stroke='%23d98a00' stroke-width='1.5'/%3E%3C/svg%3E") center/contain no-repeat}
+#menu .khats .riders button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;min-height:clamp(78px,7.4vw,112px);padding:6px 4px 8px;border-radius:16px;background:linear-gradient(180deg,rgba(18,112,122,.95),rgba(8,62,70,.97))!important;border:2.5px solid rgba(103,242,222,.6)!important;box-shadow:var(--tg),0 8px 16px rgba(0,0,0,.35)!important;font-size:clamp(12px,1vw,16px)}
+#menu .khats .riders button .hico{width:72%;max-width:64px;height:auto;filter:drop-shadow(0 3px 2px rgba(0,0,0,.35))}
+#menu .khats .riders button.on{border-color:#ffd84a!important;box-shadow:0 0 0 2px #ffd84a,0 0 20px rgba(255,216,74,.8),0 8px 16px rgba(0,0,0,.35)!important}
+#menu .khats .riders button.on::after{content:"\2713";position:absolute;top:-8px;right:-8px;width:26px;height:26px;border-radius:50%;background:#ffc21a;color:#1b1300;font:900 15px/26px Rubik,sans-serif;text-align:center;box-shadow:0 2px 0 #b07800}
+#menu .kkeys{border-radius:20px;position:relative;overflow:hidden}
+#menu .kkeys::after{content:"";position:absolute;right:14px;top:50%;width:90px;height:60%;transform:translateY(-50%) skewX(-18deg);background:repeating-conic-gradient(#67f2de 0 25%,transparent 0 50%) 0 0/12px 12px;opacity:.35}
+#menu .kkeys kbd{border-radius:10px}
 </style>
 </head>
 <body>
@@ -161,7 +193,7 @@ a.back{color:#9cc6ff;font-weight:700;text-decoration:none}
 <div id="menu">
   <header class="kbar">
     <span class="klogo" aria-label="Chaos Club presents"><span class="bt">CHAOS<br><em>CLUB</em></span><span class="pres">presents</span></span>
-    <span class="kchip">&#9889; Dunk Dash</span>
+    <span class="kchip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2s-6 7-6 11a6 6 0 0 0 12 0c0-4-6-11-6-11zm-2 12a2 2 0 0 0 2 2v2a4 4 0 0 1-4-4z"/></svg> Dunk Dash</span>
   </header>
   <div class="kmain">
     <section class="kleft">

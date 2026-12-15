@@ -646,7 +646,7 @@ function placeKart(k, mesh, t) {
   // body roll: leans outward as balance load builds; tips onto its side when the rider falls
   const fallAge = (k.out ? OFF_TIME : FALL_TIME) - k.fallen; // seconds since the kart went over (a fall off the road lasts longer)
   const roll = k.fallen > 0 ? k.fallSide * Math.min(1.45, fallAge * 5) : -Math.sign(k.yaw) * Math.min(1, k.tip) * 0.22;
-  if (roll) { mesh.rotateZ(-roll); if (k.fallen > 0) mesh.position.addScaledVector(vN, 0.35 * Math.min(1, fallAge * 3)); }
+  if (roll) { mesh.rotateZ(-roll); if (k.fallen > 0) mesh.position.addScaledVector(vN, 0.35 * Math.min(1, fallAge * 3)); else mesh.position.addScaledVector(vN, Math.abs(Math.sin(roll)) * 0.67); } // v1.62.1: lean on the outer wheel, so the inner side never dips into the road
   mesh.visible = !(k.ghost > 0 && Math.floor(t * 10) % 2 === 0 && !(k === player && S.view === 'pov'));
   const lean = -k.steer * 0.12 * Math.min(1, Math.abs(k.v) / 10);
   const up = mesh.userData.upper, w = ud.wob || (ud.wob = { p: 0, vp: 0, r: 0, vr: 0, sq: 0, vs: 0, lv: k.v, lh: 0, tuck: 0 });
@@ -900,8 +900,8 @@ const groupPick = {}; let pickOpen = null;
 const roomOn = () => { try { return lobby.isOpen() && lobby.inRoom(); } catch { return false; } }; // v1.60.2: in a friends' room the cards show and pick the room's map
 function syncGroups() {
   const room = roomOn(), cur = room ? lobby.roomTrack() : Number(S.track) || 0, g = groupOf(cur); groupPick[g] = cur;
-  if (room) { document.querySelectorAll('#menu .ktrk').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.v === cur))); $('menuTrack').textContent = `Racing with friends · ${TRACKS[cur].name}`; }
-  else if ($('menuTrack').textContent.startsWith('Racing')) trackText(); // left the room: back to the solo map
+  if (room) { document.querySelectorAll('#menu .ktrk').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.v === cur))); $('menuTrack').textContent = TRACKS[cur].name; $('menuTrackSub').textContent = `Racing with friends · ${statLine(cur)}`; }
+  else if ($('menuTrackSub').textContent.startsWith('Racing')) trackText(); // left the room: back to the solo map
   document.querySelectorAll('#mapGroups .kmode').forEach((b) => {
     const on = b.dataset.g === g, n = groupMaps(b.dataset.g).length;
     b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
@@ -910,7 +910,7 @@ function syncGroups() {
   });
 }
 function openPick(g) {
-  pickOpen = g; const p = $('mapPick'); if (!p) return; p.hidden = !g; if (!g) return;
+  pickOpen = g; const p = $('mapPick'); if (!p) return; p.hidden = !g; $('menu').classList.toggle('picking', !!g); if (!g) return; p.dataset.g = g;
   const G = MAP_GROUPS.find((x) => x.id === g); $('mapPickT').textContent = `${G.name} · ${G.sub}`;
   p.querySelectorAll('.ktrk').forEach((b) => { b.hidden = groupOf(+b.dataset.v) !== g; });
 }
@@ -926,6 +926,9 @@ $('mapGroups')?.addEventListener('click', (e) => {
 });
 $('mapPickX')?.addEventListener('click', () => openPick(null));
 $('mMore')?.addEventListener('click', () => $('gSet').click());
+// v1.62: Race options slide out as a drawer; the menu itself shows only the ribbons and hexagon pads
+const optDrawer = (on) => { document.querySelector('#menu .kset:not(#lobby)')?.classList.toggle('open', on); $('menu').classList.toggle('opts', on); };
+$('optTab')?.addEventListener('click', () => optDrawer(true)); $('optX')?.addEventListener('click', () => optDrawer(false));
 function syncSeg() {
   if (S.length !== '1') { S.length = '1'; save(); } // the 3x / 5x length buttons are gone: every map is its own fixed length now
   const launch = !!TRACKS[Number(S.track) || 0]?.launch;
@@ -1061,7 +1064,8 @@ function setTrack(id, opt = roadOpt()) {
   const t = trackFor(id, opt); if (t === tr) return;
   tr = t; buildWorld(); buildMini();
 }
-function trackText() { $('menuTrack').textContent = `Downhill racing · ${TRACKS[tr.id].name}`; $('menuBlurb').textContent = TRACKS[tr.id].name; $('pvMenuInfo').textContent = trackFacts(tr.id, tr.length); drawPreview($('pvMenu'), tr.id, tr.length); }
+function trackText() { $('menuTrack').textContent = TRACKS[tr.id].name; $('menuTrackSub').textContent = statLine(tr.id); // v1.62: the map ribbon at the top
+  $('menuBlurb').textContent = TRACKS[tr.id].name; $('pvMenuInfo').textContent = trackFacts(tr.id, tr.length); drawPreview($('pvMenu'), tr.id, tr.length); }
 await initCrazy(); crazy.loadingStart(); crazy.onSettings(() => { AU.levels(); lobby?.chatRule?.(); }); // CrazyGames builds only (does nothing elsewhere)
 await Promise.race([Promise.all([SC.load(), GAME === 'bumpy' ? AR.load() : false, loadBuddy().catch(() => {}), loadProps().catch(() => {})]), new Promise((r) => setTimeout(r, 6000))]); // the jungle props (157 KB) and the stadium props (68 KB); without them the world and the arena draw bare
 buildWorld(); buildMini(); trackText();
@@ -1318,7 +1322,7 @@ addEventListener('keydown', (e) => {
 const HOME = { s: 43, kartD: -1.2, kartPsi: -0.9, buddyD: 0.9, dist: 6.0, camH: 0.9, side: -1.2, aim: 0.85, at: [0.52, 0.5], fov: 50 }; // v1.60: closer and lower, the centrepiece between the title and the map cards // at: where on screen the pair sits (fraction of width, height)
 let homeG = null, homeBuddy = null, homeLook = '';
 const homeOn = () => !!homeG && ($('menu').style.display !== 'none' || lobbyBg()) && state === 'menu';
-function placeOnTrack(obj, s, d, psi) { kartFrame({ s, d, psi, h: 0, vy: 0, v: 1 }); obj.position.copy(vP); const m = new THREE.Matrix4().makeBasis(vX, vN, vF.clone().negate()); obj.quaternion.setFromRotationMatrix(m); }
+function placeOnTrack(obj, s, d, psi) { const k = { s, d, psi, h: 0, vy: 0, v: 1 }; kartFrame(k); wheelFit(k); obj.position.copy(vP); const m = new THREE.Matrix4().makeBasis(vX, vN, vF.clone().negate()); obj.quaternion.setFromRotationMatrix(m); } // v1.62.1: sits on all four wheels, none sunk into a sloping road
 function homeScene(on, look = null) { // look: { color, char } in a friends' room, so the mascot and kart are yours (v1.60.1)
   homeLook = look ? `${look.color}|${look.char}` : '';
   if (homeG) { scene.remove(homeG); homeG = null; homeBuddy = null; if (camera.view?.enabled) camera.clearViewOffset(); }
@@ -1336,7 +1340,8 @@ function homeTick(t) {
   camera.position.copy(C).addScaledVector(vF, HOME.dist * far).addScaledVector(vN, HOME.camH).addScaledVector(vR, HOME.side + sway); camera.up.set(0, 1, 0); camera.lookAt(C);
   if (camera.fov !== HOME.fov) { camera.fov = HOME.fov; camera.updateProjectionMatrix(); }
   const W = innerWidth, H = innerHeight, narrow = W < 900; // the pair sits right of the title on wide screens, under it on phones
-  camera.setViewOffset(W, H, -(HOME.at[0] - 0.5) * W * (narrow ? 0 : 1), (0.5 - (narrow ? 0.54 : HOME.at[1])) * H, W, H);
+  const ax = $('menu').classList.contains('room') ? 0.44 : HOME.at[0]; // v1.62: in a friends' room the room panel takes the right side
+  camera.setViewOffset(W, H, -(ax - 0.5) * W * (narrow ? 0 : 1), (0.5 - (narrow ? 0.54 : HOME.at[1])) * H, W, H);
   const b = homeBuddy; if (!b) return;
   b.body.position.y = b.rest.bodyY + Math.abs(Math.sin(t * 2.2)) * 0.05; b.body.rotation.z = Math.sin(t * 1.1) * 0.06; // a happy little bounce
   b.arms[1].rotation.copy(b.rest.arms[1]); b.arms[1].rotation.z += HOME_WAVE.up + Math.sin(t * 7) * HOME_WAVE.swing; // waving

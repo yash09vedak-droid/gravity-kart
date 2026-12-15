@@ -2,14 +2,17 @@
 // Menu and final results get a short bouncy loop (112 BPM, original tune). During rounds: game sounds only.
 const midiHz = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
+import { createIdleFade } from './idle-fade.js';
+
 export function createBridgeAudio({ music = 60, sfx = 100 } = {}) {
-  let C = null, out = null, mus = null, fx = null, noise = null, timer = null, step = 0, nextT = 0, playing = false;
+  let idle = null, C = null, out = null, mus = null, fx = null, noise = null, timer = null, step = 0, nextT = 0, playing = false;
   const vol = { music, sfx };
   function init() {
     if (C) return true;
     const AC = globalThis.AudioContext || globalThis.webkitAudioContext; if (!AC) return false;
     C = new AC(); out = C.createDynamicsCompressor(); out.threshold.value = -10; out.ratio.value = 4; out.connect(C.destination);
-    mus = C.createGain(); mus.gain.value = 0; mus.connect(out);
+    idle = createIdleFade(C); idle.node.connect(out); // v1.61: menu music fades after 3 minutes with no input
+    mus = C.createGain(); mus.gain.value = 0; mus.connect(idle.node);
     fx = C.createGain(); fx.gain.value = 0.8 * vol.sfx / 100; fx.connect(out);
     noise = C.createBuffer(1, C.sampleRate, C.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     return true;
@@ -92,7 +95,7 @@ export function createBridgeAudio({ music = 60, sfx = 100 } = {}) {
   }
   function musicOn(on) {
     if (!C) return;
-    if (on && !playing) { playing = true; clearInterval(timer); step = 0; nextT = C.currentTime + 0.08; tick(); timer = setInterval(tick, 40); mus.gain.setTargetAtTime(0.55 * vol.music / 100, C.currentTime, 0.2); }
+    if (on && !playing) { playing = true; idle?.wake(); clearInterval(timer); step = 0; nextT = C.currentTime + 0.08; tick(); timer = setInterval(tick, 40); mus.gain.setTargetAtTime(0.55 * vol.music / 100, C.currentTime, 0.2); }
     if (!on && playing) { playing = false; mus.gain.setTargetAtTime(0, C.currentTime, 0.12); const tm = timer; setTimeout(() => { if (!playing) clearInterval(tm); }, 500); }
   }
   // v1.54: silence everything (during a CrazyGames ad, or when CrazyGames says mute)

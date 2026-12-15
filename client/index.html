@@ -645,6 +645,27 @@ body.touch .kbd{display:none}
 #menu #lobby .btn:not(.kgo){background:rgba(3,40,20,.42);border:2px solid rgba(255,255,255,.3);color:#fff}
 #menu #lobby .seg button{border:0}
 #menu #lobby #lList li{border-bottom-color:rgba(255,255,255,.16)}
+
+/* ---- v1.61 (council 15 Dec): Bumpy Karts is orange, as its card colour. Burnt-orange panels so the yellow "go" buttons still stand out ---- */
+#bump{--o1:#ff9a3c;--o2:#e8601a;--o3:#b8400f;--od:#4a1503}
+#bump .knav,#bump .who,#bump .kkeys,#bump .kset{background:linear-gradient(180deg,rgba(240,110,36,.95),rgba(168,58,12,.96));border:2px solid rgba(255,214,180,.35);box-shadow:inset 0 2px 0 rgba(255,255,255,.26),inset 0 -3px 0 rgba(0,0,0,.2),0 12px 28px rgba(40,10,0,.5)}
+#bump .knav button{color:#fff4ea}#bump .knav button:hover{background:rgba(255,255,255,.14)}
+#bump .knav button.on,#bump .krow .seg button[aria-pressed=true],#bump .krow .seg button.on,#bump .kgo{background:linear-gradient(180deg,#ffe766 0%,#ffd84a 45%,#ffb81c 100%);color:#2a1800}
+#bump .kset h2{text-shadow:0 2px 0 var(--od)}#bump .kset h2 svg{color:#ffe14d}
+#bump .krow{background:rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.14)}
+#bump .krow>svg{color:#fff1e4}
+#bump .krow{flex-wrap:wrap}#bump .klbl{flex:1 0 4.8em}#bump .krow .seg button{padding:0 10px}#bump .kkeys{gap:10px 14px;flex-wrap:nowrap;font-size:clamp(12px,1.05vw,16px)}#bump .krow .seg{margin-left:auto;flex-wrap:wrap} /* labels no longer squeezed ("Flo", "Arena Size") */
+@media (min-width:861px) and (min-height:521px){#bump .kmain{grid-template-columns:minmax(0,1fr) minmax(360px,30vw)}}
+#bump .klbl small{color:#ffe0c8}
+#bump .krow .seg button:not([aria-pressed=true]):not(.on),#bump .kstep button{background:rgba(70,20,2,.4);border:2px solid rgba(255,255,255,.26);color:#fff2e6}
+#bump .kfr{background:rgba(70,20,2,.4);border:2px solid rgba(255,255,255,.34);color:#fff}
+#bump .kkeys{color:#fff4ea}#bump .kkeys kbd{background:rgba(70,20,2,.45);border:2px solid rgba(255,255,255,.3)}
+#bump .kmode{background:radial-gradient(90% 70% at 50% 30%,#ffb35c 0%,var(--o1) 35%,var(--o2) 75%,var(--o3) 100%);border:3px solid rgba(255,214,180,.4)}
+#bump .kmode b{background:linear-gradient(180deg,rgba(110,32,4,.85),rgba(70,20,2,.92))}
+#bump .ktitle span,#bump .ktitle em{-webkit-text-stroke:3px var(--od);text-shadow:0 5px 0 var(--od),0 12px 18px #0008}
+#bump .ktitle em{background:linear-gradient(180deg,#fff27a 0%,#ffd21f 45%,#ffb81c 100%);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 5px 0 #4a1503) drop-shadow(0 12px 14px #0008)}
+#lobby.bk{background:linear-gradient(180deg,rgba(240,110,36,.96),rgba(168,58,12,.97));border-color:rgba(255,214,180,.35)} /* the friends' room on the Bumpy page */
+#lobby.bk .krow{background:rgba(255,255,255,.12)}
 </style>
 </head>
 <body>

@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Barlow:wght@400;600;700&family=Rubik:ital,wght@1,800;1,900&display=swap" rel="stylesheet">
 <style>
-/* Bridge Basket Blast (Chaos Club). Blue game theme, like its home card: --wc / --wc2. */
+/* Bridge Basket Blast (Chaos Club). Aqua game theme since v1.61 (was blue), like its home card: --wc / --wc2. */
 :root{--wc:#2f8cff;--wc2:#1747a6;--y:#ffc21a;--o:#ff7a1a;--glass:rgba(10,20,48,.8);color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;overflow:hidden;background:#2a1f4a;font:16px/1.45 Barlow,system-ui,sans-serif;color:#fff;-webkit-user-select:none;user-select:none;touch-action:none}
@@ -126,6 +126,31 @@ a.back{color:#9cc6ff;font-weight:700;text-decoration:none}
 #bPlayers{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}#bPlayers li{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.05);border-radius:10px;padding:7px 10px;font:700 16px Barlow,sans-serif}
 #bPlayers li i{width:14px;height:14px;border-radius:50%;background:var(--c);flex:none}#bPlayers li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#bPlayers li em{font-style:normal;font-size:13px;color:#9fb0d0}#bPlayers li em.ok{color:#8be6a6}
 #bHint{margin:0;font:600 13px Barlow,sans-serif;color:#b8c4dc}#bStart:disabled{filter:grayscale(.7) brightness(.8);cursor:default}.seg button:disabled{opacity:.6;cursor:default}
+
+/* ---- v1.61 (council 15 Dec): Dunk Dash is aqua (beach water). Same family as the other games: glossy panels, yellow "go" buttons ---- */
+#menu{--a1:#2fd0ea;--a2:#15a6c4;--a3:#0b6f86;--ad:#043845}
+#menu .kset,#menu .kkeys,#menu .kback{background:linear-gradient(180deg,rgba(28,176,206,.95),rgba(9,104,128,.96));border:2px solid rgba(190,245,255,.35);box-shadow:inset 0 2px 0 rgba(255,255,255,.28),inset 0 -3px 0 rgba(0,0,0,.18),0 12px 28px rgba(0,30,40,.5)}
+#menu .kkeys{color:#effcff}#menu .kkeys kbd{background:rgba(2,45,58,.45);border:2px solid rgba(255,255,255,.3)}
+#menu .kset h2{text-shadow:0 2px 0 var(--ad)}#menu .kset h2 svg{color:#ffd84a}
+#menu .krow{background:rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.14);flex-wrap:wrap}
+#menu .krow>svg{color:#e4fbff}
+#menu .klbl{flex:1 0 4.8em}#menu .krow .seg button{padding:0 10px}
+#touch.shoot.go #tJ{right:140px;width:84px!important;height:84px!important} /* TUBE sits beside PULL, not on top of it */
+@media (min-width:861px) and (min-height:521px){#menu .kmain{grid-template-columns:minmax(0,1fr) minmax(360px,30vw)}} /* a little wider so each row fits on one line */ /* labels no longer squeezed to "Cou" / "Bridg"; the buttons move to the next line when they don't fit */
+#menu .krow .seg{margin-left:auto;flex-wrap:wrap}
+#menu .krow .seg button,#menu .krow input[type=text]{background:rgba(2,45,58,.42);border:2px solid rgba(255,255,255,.26);color:#eafcff}
+#menu .krow .seg button.on{background:linear-gradient(180deg,#ffe766,#ffd84a 45%,#ffb81c);border-color:#ffd84a;color:#2a1800;box-shadow:inset 0 -2px 0 #c58a00,inset 0 1px 0 #fff9}
+#menu .kmore{color:#e4fbff}
+#menu .kfr{background:rgba(2,45,58,.42);border:2px solid rgba(255,255,255,.36);color:#fff}
+#menu .khats .riders button{background:linear-gradient(180deg,var(--a2),var(--a3));border-color:rgba(190,245,255,.35)}
+#menu .khats .riders button.on{background:linear-gradient(180deg,var(--a2),var(--a3));border-color:#ffd84a}
+#menu .ktitle span,#menu .ktitle em{-webkit-text-stroke:3px var(--ad);text-shadow:0 5px 0 var(--ad),0 12px 18px #0008}
+#menu .ktitle em{background:linear-gradient(180deg,#fff27a 0%,#ffd21f 42%,#ff9a1a 100%);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 5px 0 #043845) drop-shadow(0 12px 14px #0008)}
+#blobby .bcode,#bPlayers li{background:rgba(255,255,255,.12)}
+.pill{border-color:rgba(47,208,234,.7)}
+#hMsg{-webkit-text-stroke:3px #06324a;paint-order:stroke fill;text-shadow:0 4px 0 #06324a,0 0 22px rgba(0,0,0,.55)} /* GO! readable against the sky */
+@media (max-width:860px),(max-height:520px){#menu .kmain{flex:0 0 auto}#menu .kset{max-height:none;overflow:visible}} /* upright phones: the page scrolls, the panel isn't squashed */
+@media (max-width:700px){#hHint{bottom:max(222px,calc(env(safe-area-inset-bottom) + 212px));white-space:normal;text-align:center;width:calc(100% - 24px);font-size:14px}#hHint.fade{animation:hfade .8s 6s forwards}} /* upright phones: the tip sits above PULL and the X, then fades */
 </style>
 </head>
 <body>

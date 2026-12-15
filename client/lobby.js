@@ -20,6 +20,7 @@ export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = ()
   // like the main menu (title, mascot, map cards, controls bar); the map cards then pick the room's map. Bumpy Karts keeps its own panel.
   const IN_MENU = MY_GAME === 'kart';
   if (IN_MENU) { document.querySelector('#menu .kmain')?.append($('lobby')); $('lobby').classList.add('kset', 'inmenu'); }
+  else if (MY_GAME === 'bumpy') $('lobby').classList.add('bk'); // v1.61: orange like the Bumpy menu
   const showPanel = (on) => { if (IN_MENU) { $('menu').classList.toggle('room', on); if (on) $('menu').style.display = 'flex'; } $('lobby').style.display = on ? 'flex' : 'none'; };
   let lobbyTrack = -1; // the track whose preview is drawn
   let showGroup = null; // v1.60.1: which map group's maps are listed (null = the group of the room's map)

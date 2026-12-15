@@ -7,6 +7,8 @@
 //   bk:   the Bumpy Karts menu and results: bouncy fairground funk, boing bass and brass stabs
 // Each tune lives in THEMES, so it can be swapped without touching the engine.
 
+import { createIdleFade } from './idle-fade.js';
+
 const midiHz = (m) => 440 * Math.pow(2, (m - 69) / 12);
 const mod = (a, n) => ((a % n) + n) % n;
 
@@ -90,7 +92,8 @@ export function pickSection(g) {
 export function createMusic(ctx, out, noise, { tracks = {} } = {}) {
   const C = ctx;
   // ---- recorded tracks (tracks: { section: url }): streamed from an <audio> element, looped, with its own fade
-  const trackG = C.createGain(); trackG.gain.value = 0; trackG.connect(out);
+  const idle = createIdleFade(C); idle.node.connect(out); // v1.61: fades the menu music after 3 minutes with no input
+  const trackG = C.createGain(); trackG.gain.value = 0; trackG.connect(idle.node);
   let audio = null, trackOn = false, trackFailed = false, pauseT = null, direct = false;
   const hasTrack = (name) => !!tracks[name] && !trackFailed;
   const trackVol = (t, tau = 0.4) => { const g = trackOn ? volume * volume * 0.55 : 0; trackG.gain.setTargetAtTime(g, t, tau); if (direct && audio) audio.volume = Math.min(1, g); };
@@ -108,7 +111,7 @@ export function createMusic(ctx, out, noise, { tracks = {} } = {}) {
   }
   let this_ = null;
   // ---- the mix: everything -> lowpass -> compressor -> volume -> out
-  const vol = C.createGain(); vol.gain.value = 0; vol.connect(out);
+  const vol = C.createGain(); vol.gain.value = 0; vol.connect(idle.node);
   const comp = C.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.15; comp.connect(vol);
   const lp = C.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1500; lp.Q.value = 0.8; lp.connect(comp);
   const dry = C.createGain(); dry.connect(lp);
@@ -282,7 +285,7 @@ export function createMusic(ctx, out, noise, { tracks = {} } = {}) {
       const next = SECTIONS[name], cur = SECTIONS[sec];
       if (!next) { hush(now); sec = 'off'; pending = null; setVol(now, 0.25); return; } // into a race or a match: fade the music out
       if (!cur || next.theme !== cur.theme) { // from silence, or to the other tune: a short fade and a fresh start
-        const wasOff = !cur; hush(now); T = THEMES[next.theme]; SD = 60 / T.bpm / 4; dl.delayTime.setValueAtTime(SD * 3, now);
+        const wasOff = !cur; idle.wake(); hush(now); T = THEMES[next.theme]; SD = 60 / T.bpm / 4; dl.delayTime.setValueAtTime(SD * 3, now);
         const t0 = now + (wasOff ? 0.05 : 0.35); if (!wasOff) vol.gain.setTargetAtTime(0, now, 0.08);
         sec = name; pending = null; step = 0; nextT = t0; lp.frequency.setValueAtTime(next.cut, t0); setVol(t0, 0.15); return;
       }

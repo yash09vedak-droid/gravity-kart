@@ -1,17 +1,18 @@
-# Chaos Club (Gravity Kart repo): handoff (as of v1.60.2 built, deploy commands given, push NOT confirmed, 14 Dec 2026)
+# Chaos Club (Gravity Kart repo): handoff (as of v1.61.0 built, deploy commands given, push NOT confirmed, 14 Dec 2026)
 
 Paste this whole file into a new Claude chat to continue. It is written to be enough on its own. Per-version detail is in `claude/changelog-v*.md` in the Project "Chaos Club Party Game" (v1.48.0 to v1.50.0 are there).
 
 ## 0. Read first: what is on GitHub and what to ask Yash
 - CrazyGames SDK and ads are in since v1.54.0 (CrazyGames builds only). Yash made `gravity-karts-crazygames.zip` but is NOT uploading to CrazyGames yet.
-- **On `main`: v1.60.0** (`4db8584`). **v1.60.1 + v1.60.2 (friends' room inside the main menu; phone scrolling of results) are built but not confirmed pushed**, zip `chaos-v1.60.2.zip`.
+- **On `main`: v1.60.2** (`930b7e0`). **v1.61.0 (orange Bumpy, aqua Dunk Dash, idle music fade, Dunk Dash phone fixes) is built but not confirmed pushed**, zip `chaos-v1.61.0.zip`.
+- **Colour and sound rules (council 15 Dec):** one colour per game (Gravity green, Bumpy orange, Dunk Dash aqua; Wall Crossing blue if built), shared yellow action buttons, white outlined titles, the mascot. Hook players with friends, their mascot and getting better: **no streaks, countdown timers, random rewards or guilt messages; nothing flashes more than 3 times a second**. Next sound steps: a 3-5 note Chaos Club sound logo (load, room join, win), tap pops, no casino-style coin sounds.
 - **Mascot:** everyone plays as the Chaos Club mascot (`art/chaos_mascot.py` -> `buddy.glb`): body in the player's colour, 8 head items (Cap, Beanie, Crown, Propeller = the full mascot look and the default, Bunny, Curly wig, Pigtails, Afro) plus the kart helmet (hat 8, now unused). The kart games now use the player's head pick. More accessory slots (glasses, outfits) are NOT built: suggested as a later step. Docs: `claude/mascot-design.md`.
 - **Next Dunk Dash steps:** Yash to playtest the tubs and tubes (v1.56.1), then course 3 (climb + rope swing) to continue the lap.
 - **Decided 13 Dec:** keep ONE repo and ONE Render service for all three games (Claude's advice, Yash agreed); split later only if a game needs its own team/engine. One paid always-on server when going public.
 - **Big change (13 Dec):** the pack is now **three separate games** for CrazyGames, each "Chaos Club presents …": **Gravity Karts** (`/`), **Bumpy Karts** (`/bumpy`), **Dunk Dash** (`/bridge`, formerly Bridge Basket Blast). No Chaos Club home page. `npm run pack` makes `dist-cg/<game>/` for upload. **Ads are now allowed, through the CrazyGames SDK only** (still no loot boxes or paid items). Gravity Karts is published first. v1.54.0 added the CrazyGames SDK in all three (`client/crazy.js`). Next: upload Gravity Karts to the CrazyGames Developer Portal and test with their QA tool; then "land directly in gameplay" for Full Launch. The server must be always-on for public play (Render free sleeps): Yash to decide hosting.
 - **Not seen yet on a real screen:** Render deploy of v1.50.3 (16 maps), Razor/Slalom jerks, Misty Pass, map picker, chin cam, emotes, and now Wrecking Run on phone/PC with a real GPU.
 - Workspace clone: re-clone `yash09vedak-droid/gravity-kart` (public) to `/home/claude/yash09vedak-droid/gravity-kart`. Claude cannot reach `gravity-kart.onrender.com`. A local headless Chrome + Playwright works for screenshots (see section 3).
-- Build in ONE chat at a time. **Next version: v1.60.3 for fixes, v1.61.0 next** (shared progress moved to a later number).
+- Build in ONE chat at a time. **Next version: v1.61.1 for fixes, v1.62.0 next** (shared progress moved to a later number).
 
 ## 0b. Current direction: the Hexagon Gauntlet (Bridge Basket Blast)
 Six courses round a hexagon over the pool; one runner, everyone else attacks; whole lap timed. Docs in the Project: `claude/ninja-course-design.md`, `claude/course2-wrecking-run.md`, `claude/raft-escape-design.md`, `claude/council-hexagon-courses-4-6.md`.
@@ -42,9 +43,9 @@ Build order (council): course 2 (done) → join bridge + course 2 as the start o
 - **Deploy routine:** Claude builds and tests in the cloud workspace, zips every changed file (cumulative: an incomplete zip once broke a Render deploy) and sends it with `SendUserFile`. Yash runs these **from the repo folder**, ONE LINE AT A TIME:
 ```
 cd "C:\YASH VEDAK\Game development\GKO\Claude downloads\gravity-kart-v1.7\gravity-kart"
-Expand-Archive "C:\Users\Yash Vedak\Downloads\chaos-v1.60.2.zip" -DestinationPath . -Force
+Expand-Archive "C:\Users\Yash Vedak\Downloads\chaos-v1.61.0.zip" -DestinationPath . -Force
 git add -A
-git commit -m "v1.60.2: friends room inside the main menu, phone results scroll"
+git commit -m "v1.61.0: orange Bumpy, aqua Dunk Dash, idle music fade, Dunk Dash phone fixes"
 git push
 ```
   If stray `.blend`/`.blend1` files show up, use an explicit `git add <file list>` instead of `-A`. "LF will be replaced by CRLF" warnings are harmless.
@@ -70,6 +71,7 @@ tests/   about 47 files; new/changed in v1.50.0: kart-legs.mjs (new), lengths.mj
 - **Track data flow:** `TRACKS[id]` (name, blurb, ctrl, grade fn, minGrade, smooth, jumps, abreast, launch, **bridge**, **scenery**) -> `trackFor(id)` builds the centreline (`getSpacedPoints`, 1 m steps, exact arc length) and returns `tr` including `tr.bridge` and `tr.scenery`. The server and client clamp track ids by `TRACK_COUNT` (16). The old `length` plumbing is dormant: `lengthsOf` returns `[1]`, `ALL_LENGTHS=[1]`.
 
 ## 4. Recent versions (newest first; details in the changelogs)
+- **v1.61.0:** council colours: Bumpy Karts orange (`#bump` CSS block "v1.61" in index.html, `#lobby.bk`), Dunk Dash aqua (bridge.html block "v1.61"); labels no longer cut off (panels 30vw, rows wrap only if needed); menu music fades after 3 min idle (`client/idle-fade.js` in music.js and bridge-audio.js); Dunk Dash upright-phone fixes (menu scrolls, tip above PULL, TUBE beside PULL, outlined GO!). Details: `changelog-v1.61.0.md`.
 - **v1.60.2:** "Race with friends" on the Gravity Karts page IS the main menu: `lobby.js` moves `#lobby` into `#menu .kmain` (classes `kset inmenu`) and toggles `#menu.room` (hides the solo Race Setup); the room panel uses the krow row style (markup rewritten for both pages; Bumpy keeps a floating panel). Map cards drive the room map via `roomOn()` in game.js + lobby API `isHost/roomTrack/setTrack`, options `getTrack/onRoom`; host-only. `#lStart/#lReady` sticky at the panel bottom. Enter in chat no longer starts a solo race. Phones: `#res` max-height + `overflow-y:auto` + `touch-action:pan-y` (body has `touch-action:none`, so every scroll box sets pan-y). Replaces the v1.60.1 two-panel layout. Details: `changelog-v1.60.2.md`.
 - **v1.60.1 (superseded by v1.60.2):** "Race with friends" (`#lobby`) on the Gravity Karts page gets the menu look: class `gk` (set in lobby.js render), two glossy green panels (`.lleft`: you + `#lRoomInfo` room code/link/racers/chat; `.lright` = `#lRoom` Race Setup) with the live mascot between; the mascot and kart wear your colour and head item (`lobby.look()`, `homeScene(on, look)`, `homeLook` key checked in `homeTick`); map-group tabs `#lGroups` above `#lTrack`. Bumpy page: `.lcol` is `display:contents`, old look. CSS block "v1.60.1" at the end of the style. Details: `changelog-v1.60.1.md`.
 - **v1.60.0:** Gravity Karts menu restyled after Yash's Bumpy Karts mockup, in bright glossy green + yellow (CSS block "v1.60" at the end of the style in index.html). The 16 map cards became 4 group cards (`#mapGroups`: Quick Runs, Big Air, Long Rides, Extreme; rule `groupOf`/`groupMaps`/`MAP_GROUPS` in `shared/trackstats.js`, test `tests/map-groups.mjs`); tapping a group opens its map list `#mapPick` above the cards. The live mascot + kart (`HOME` in game.js, dist 6.0, at [0.52, 0.5]) is now the centrepiece. Race Setup keeps preview, Road, Karts, Camera, Scenery, Bots; Rival bots (+ Reset rivalries), Mirror, Steering assist, Mouse look and Mouse speed moved to Settings (`#mMore` link opens it). Phone: `.kmain` no longer squeezed to one screen. Details: `changelog-v1.60.0.md`.

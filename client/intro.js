@@ -8,7 +8,7 @@ export const LESSONS = [
   { id: 'slipstream', title: 'Slipstream & the slingshot', sub: 'Draft, build momentum, then overtake', dur: '1:10' },
   { id: 'jumps', title: 'Jumps & landing', sub: 'Tuck and sit up in the air to land flat', dur: '1:00' }, // v1.66
 ];
-const SEEN = 'gk-intro-seen', DONE = 'gk-lessons';
+const SEEN = 'gk-basics-shown', DONE = 'gk-lessons'; // v1.66.1: a new key, so people who saw the old single intro get the basics lesson once
 const url = (id, ext) => `${import.meta.env?.BASE_URL || '/'}intro/${id}.${ext}`;
 let box = null, hooks = {}, lists = [];
 
@@ -35,8 +35,14 @@ export function playLesson(id = 'basics') {
   const v = el('video'); v.src = url(L.id, 'mp4'); v.poster = url(L.id, 'jpg'); v.controls = true; v.playsInline = true; v.preload = 'auto';
   const skip = el('button', 'gkintro-skip', 'Skip &times;'); skip.type = 'button';
   const big = el('button', 'gkintro-big', '&#9654;'); big.type = 'button'; big.hidden = true; big.setAttribute('aria-label', 'Play');
-  box.append(v, big, skip); document.body.append(box); hooks.onOpen?.();
-  v.play().catch(() => { big.hidden = false; }); // no tap yet (first visit): one tap on the big button starts it with sound
+  const snd = el('button', 'gkintro-snd', '&#128266; Tap for sound'); snd.type = 'button'; snd.hidden = true;
+  box.append(v, big, snd, skip); document.body.append(box); hooks.onOpen?.();
+  const unmute = () => { v.muted = false; snd.hidden = true; v.play().catch(() => {}); };
+  // v1.66.1: browsers only allow sound after a first tap. Try with sound; if that is refused, play muted at once (the captions carry it)
+  // with a "Tap for sound" button; if even muted play is refused, show the big play button.
+  v.play().catch(() => { v.muted = true; v.play().then(() => { snd.hidden = false; }).catch(() => { v.muted = false; big.hidden = false; }); });
+  snd.addEventListener('click', unmute);
+  v.addEventListener('pointerdown', () => { if (v.muted && !snd.hidden) unmute(); });
   big.addEventListener('click', () => { big.hidden = true; v.play().catch(() => {}); });
   v.addEventListener('play', () => { big.hidden = true; });
   v.addEventListener('ended', () => { markWatched(L.id); endScreen(L); });

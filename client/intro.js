@@ -1,6 +1,6 @@
 // v1.65.3: Gravity Karts lessons, each opening and closing with the 3 s title sting (public/intro/<id>.mp4 + <id>.jpg; Kokoro voice, captions in a strip under the picture).
 // First visit: "The basics" opens by itself. Its end screen (and every lesson's) offers the other lessons; How to Play lists all four.
-// Videos download only when played (no preload). Esc or "Skip" closes the player; while it is open, keys don't reach the game.
+// Videos download only when played (no preload). No player controls: Esc or "Skip" closes it; while it is open, keys don't reach the game.
 export const LESSONS = [
   { id: 'basics', title: 'The basics', sub: 'No engine, gravity and the three controls', dur: '0:49' },
   { id: 'drag', title: 'Air drag & tuck', sub: 'Why sitting up slows you, and what tucking costs', dur: '0:54' },
@@ -32,7 +32,8 @@ export function playLesson(id = 'basics') {
   store.set(SEEN, 1); const L = LESSONS.find((x) => x.id === id) || LESSONS[0];
   if (box) closeIntro(true);
   box = el('div', 'gkintro'); box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', `Lesson: ${L.title}`);
-  const v = el('video'); v.src = url(L.id, 'mp4'); v.poster = url(L.id, 'jpg'); v.controls = true; v.playsInline = true; v.preload = 'auto';
+  const v = el('video'); v.src = url(L.id, 'mp4'); v.poster = url(L.id, 'jpg'); v.controls = false; v.playsInline = true; v.preload = 'auto'; v.disablePictureInPicture = true; v.setAttribute('controlsList', 'nodownload nofullscreen noremoteplayback'); // v1.66.2: an intro, not a video player: no pause, timeline or volume, only Skip
+  v.addEventListener('contextmenu', (e) => e.preventDefault());
   const skip = el('button', 'gkintro-skip', 'Skip &times;'); skip.type = 'button';
   const big = el('button', 'gkintro-big', '&#9654;'); big.type = 'button'; big.hidden = true; big.setAttribute('aria-label', 'Play');
   const snd = el('button', 'gkintro-snd', '&#128266; Tap for sound'); snd.type = 'button'; snd.hidden = true;
@@ -69,7 +70,6 @@ export function setupIntro(h) {
   window.addEventListener('keydown', (e) => {
     if (!box) return;
     if (e.code === 'Escape') { e.preventDefault(); closeIntro(); }
-    else if (e.code === 'Space') { e.preventDefault(); const v = box.querySelector('video'); if (v.src) v.paused ? v.play() : v.pause(); }
     e.stopImmediatePropagation();
   }, true);
 }

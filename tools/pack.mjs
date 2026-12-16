@@ -13,8 +13,8 @@ const SERVER = process.env.GAME_SERVER || 'https://gravity-kart.onrender.com';
 // files from client/public that a game does not need (the Chaos Club home page, the other games' models)
 const DROP = {
   gravity: ['music', 'cards', 'bumpy-menu-hero.jpg', 'models/arena-stadium.glb', 'models/bumper.glb'],
-  bumpy: ['music', 'cards'],
-  dunk: ['music', 'cards', 'bumpy-menu-hero.jpg', 'models/arena-stadium.glb', 'models/bumper.glb', 'models/kart.glb', 'models/gk-jungle.glb'],
+  bumpy: ['music', 'cards', 'intro'],
+  dunk: ['music', 'cards', 'bumpy-menu-hero.jpg', 'models/arena-stadium.glb', 'models/bumper.glb', 'models/kart.glb', 'models/gk-jungle.glb', 'intro'],
 };
 const NAME = { gravity: 'Gravity Karts', bumpy: 'Bumpy Karts', dunk: 'Dunk Dash' };
 

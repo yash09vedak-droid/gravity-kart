@@ -1,4 +1,4 @@
-# v1.62.1: the chunky toy kart from Yash's menu mockup (15 Dec). Run headless:  python3 art/gk_kart_toy.py   (bpy 4.x/5.x)
+# v1.62.1: the chunky toy kart from Yash's menu mockup (15 Dec). v1.64.0: the yellow body pieces are fused into one soft shell (voxel remesh). Run headless:  python3 art/gk_kart_toy.py   (bpy 4.x/5.x)
 # Writes client/public/models/kart.glb and art/gk-kart-toy.blend.
 # Contract kept from the old kart (client/models.js, game.js): KartRoot > Body (Paint, re-coloured per racer), Chrome, Dark, Rubber, White,
 # Light; Bar (empty at the same spot, the rider's hands) > BarChrome, BarGrip, BarMitts (the white knobs), Lever. Blender +Y = kart front,
@@ -12,7 +12,7 @@ OLD = os.path.join(ROOT, 'client/public/models/kart.glb')
 bpy.ops.wm.read_factory_settings(use_empty=True)
 # keep the old steering bar (hands, knobs and brake lever already line up with the rider)
 bpy.ops.import_scene.gltf(filepath=OLD)
-for n in ['Body', 'Chrome', 'Dark', 'Rubber', 'White']:
+for n in ['Body', 'Chrome', 'Dark', 'Rubber', 'White', 'Light', 'Light.001']:  # v1.64: Light too, or re-runs doubled the headlights
     o = bpy.data.objects.get(n)
     if o: bpy.data.objects.remove(o, do_unlink=True)
 root = bpy.data.objects['KartRoot']; bar = bpy.data.objects['Bar']
@@ -41,16 +41,39 @@ def tube(kind, a, b, r, verts=12):
     a, b = Vector(a), Vector(b); d = b - a
     o = cyl(kind, r, d.length, (a + b) / 2, verts=verts); o.rotation_euler = d.to_track_quat('Z', 'Y').to_euler(); return o
 
-# ---- yellow body: a short, tall, rounded toy tub ----
-rbox('Paint', (0.86, 1.50, 0.24), (0, -0.08, 0.30), 0.11)             # main tub, low
-rbox('Paint', (0.84, 0.56, 0.32), (0, 0.72, 0.36), 0.155)             # rounded nose
-rbox('Paint', (0.56, 0.42, 0.16), (0, 0.46, 0.50), 0.075)             # cowl in front of the bar
+# ---- yellow body: a short, tall, rounded toy tub, fused into one soft shell (v1.64) ----
+shell = []
+def body(*a, **k): o = rbox('Paint', *a, **k); parts['Paint'].remove(o); shell.append(o); return o
+body((0.88, 1.50, 0.28), (0, -0.08, 0.31), 0.13)               # main tub, low
+body((0.86, 0.58, 0.34), (0, 0.72, 0.36), 0.16)                # rounded nose
+body((0.58, 0.44, 0.18), (0, 0.46, 0.50), 0.08)                # cowl in front of the bar
+def arch(x, y, r0=0.27, r1=0.34, w=0.30, a0=-25, a1=195, n=18):
+    """Curved mudguard hugging a wheel: an arc of a thick tube round the axle (x axis), from a0 to a1 degrees (0 = front)."""
+    bm = bmesh.new(); rings = []
+    for i in range(n + 1):
+        a = math.radians(a0 + (a1 - a0) * i / n); cy, cz = math.cos(a), math.sin(a)
+        rings.append([bm.verts.new((x + dx, y + r * cy, R + r * cz)) for dx, r in ((-w / 2, r0), (w / 2, r0), (w / 2, r1), (-w / 2, r1))])
+    for A, B in zip(rings, rings[1:]):
+        for k in range(4): bm.faces.new((A[k], A[(k + 1) % 4], B[(k + 1) % 4], B[k]))
+    bm.faces.new(rings[0][::-1]); bm.faces.new(rings[-1]); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new('arch'); bm.to_mesh(me); bm.free(); o = bpy.data.objects.new('arch', me); bpy.context.scene.collection.objects.link(o)
+    shell.append(o); return o
+R = 0.215
 for sx in (-1, 1):
-    m = rbox('Paint', (0.30, 0.58, 0.10), (sx * 0.56, 0.60, 0.47), 0.05)  # front mudguards over the wheels
-    m.rotation_euler = (math.radians(-6), 0, 0)
-    rbox('Paint', (0.16, 0.56, 0.20), (sx * 0.40, -0.50, 0.40), 0.075) # slim side pods beside the seat
-    rbox('Paint', (0.035, 0.26, 0.22), (sx * 0.52, -1.02, 0.92), 0.012, 2)  # wing end plates
-rbox('Paint', (0.62, 0.30, 0.26), (0, -0.92, 0.40), 0.10)             # small rear deck under the wing
+    arch(sx * 0.56, 0.62, a1=170)                                  # front mudguards wrapping the wheels
+    arch(sx * 0.56, -0.64, a0=10, a1=205)                          # rear mudguards
+    body((0.18, 0.58, 0.22), (sx * 0.40, -0.50, 0.40), 0.08)     # slim side pods beside the seat
+    rbox('Paint', (0.035, 0.26, 0.22), (sx * 0.52, -1.02, 0.92), 0.012, 2)  # wing end plates: thin, so kept out of the shell
+body((0.64, 0.32, 0.28), (0, -0.92, 0.40), 0.11)               # small rear deck under the wing
+bpy.ops.object.select_all(action='DESELECT')
+for o in shell: o.select_set(True)
+bpy.context.view_layer.objects.active = shell[0]; bpy.ops.object.transform_apply(rotation=True); bpy.ops.object.join(); sh = bpy.context.object
+for kind, cfg in (('REMESH', dict(mode='VOXEL', voxel_size=0.018)), ('SMOOTH', dict(factor=0.6, iterations=3))):
+    m = sh.modifiers.new(kind, kind)
+    for k, v in cfg.items(): setattr(m, k, v)
+    bpy.ops.object.modifier_apply(modifier=m.name)
+m = sh.modifiers.new('dec', 'DECIMATE'); m.ratio = min(1.0, 1300 / len(sh.data.polygons)); bpy.ops.object.modifier_apply(modifier='dec')
+parts['Paint'].append(sh)
 
 # ---- dark parts: seat, column, bumper, wing, floor ----
 rbox('Dark', (0.50, 0.48, 0.12), (0, -0.42, 0.50), 0.05)              # seat cushion
@@ -88,7 +111,8 @@ for kind, objs in parts.items():
     o = bpy.context.object; o.name = names[kind]; o.data.name = names[kind]
     o.data.materials.clear(); o.data.materials.append(M[kind])
     for p in o.data.polygons: p.use_smooth = True
-    wn = o.modifiers.new('wn', 'WEIGHTED_NORMAL'); wn.keep_sharp = True; bpy.ops.object.modifier_apply(modifier='wn')
+    if kind != 'Paint':  # the soft shell keeps its smooth normals
+        wn = o.modifiers.new('wn', 'WEIGHTED_NORMAL'); wn.keep_sharp = True; bpy.ops.object.modifier_apply(modifier='wn')
     o.parent = root
 # the old bar keeps its own materials (Chrome/Dark/White/Grey); point them at ours so the colours match
 for o in bar.children_recursive:

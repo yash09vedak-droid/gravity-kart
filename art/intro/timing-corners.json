@@ -1,0 +1,48 @@
+{
+ "id": "corners",
+ "title": "Corners & tipping",
+ "scenes": [
+  {
+   "scene": "tip",
+   "start": 0.6,
+   "lines": [
+    {
+     "text": "Let's understand what happens to your kart in the corners, and why it can tip over.",
+     "start": 0.6,
+     "end": 4.930666666666666
+    },
+    {
+     "text": "When you turn, your body still wants to go straight, so you feel thrown to the outside. It's like standing in a bus when it takes a sharp turn.",
+     "start": 5.230666666666666,
+     "end": 12.867999999999999
+    },
+    {
+     "text": "People call this centrifugal force.",
+     "start": 13.117999999999999,
+     "end": 15.208666666666666
+    },
+    {
+     "text": "Sitting upright, your weight is high up, like a tall stack of books.",
+     "start": 15.508666666666667,
+     "end": 18.943333333333335
+    },
+    {
+     "text": "So if you turn too hard... the kart and rider tip over, together!",
+     "start": 19.193333333333335,
+     "end": 22.82
+    },
+    {
+     "text": "Tucked down, your weight sits low and the steering's gentle, so you're much harder to tip. But, you can't make tight turns.",
+     "start": 23.17,
+     "end": 29.74066666666667
+    },
+    {
+     "text": "So, brake before the hairpins, sit up, and steer through.",
+     "start": 30.04066666666667,
+     "end": 32.94200000000001
+    }
+   ],
+   "end": 33.64200000000001
+  }
+ ]
+}

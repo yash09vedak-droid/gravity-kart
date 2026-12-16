@@ -1,0 +1,7 @@
+# v1.65.3: title sting and music for every lesson
+
+- **3-second title sting** at the start and end of every lesson: "CHAOS CLUB / PRESENTS" pops in, "GRAVITY" and "KARTS" slam in from the sides with a little shake, a lime swoosh draws under them, over the mascot-and-kart menu shot with lime light streaks. The closing one adds "No engine. Just gravity and your friends." and fades to black.
+- **Music (new mix, `art/intro/mix.py`):** the anthem plays at full volume for the opening sting (from its loud section at 16 s), eases down over about 0.8 s as the voice starts, and then stays at one steady low level for the whole explanation: 4% of full (about 28 dB lower; Yash's pick after trying 16% and 8%). It no longer rises in the pauses between sentences (the old automatic ducking caused that). About a second before the end it switches quietly to the anthem's other loud section (56.75 s) and comes back up to full for the closing sting, then fades out.
+- **Each lesson names its chapter first:** "Hey! Welcome to Gravity Karts. Let's start with the basics." / "Let's understand how air drag affects your kart. It's the thing that slows you down." / "Let's understand what happens to your kart in the corners, and why it can tip over." / "Let's understand the slipstream, the pro trick for overtaking."
+- New lengths: basics 0:49, air drag & tuck 0:54, corners & tipping 0:40, slipstream & the slingshot 1:10 (2.0 + 2.2 + 1.5 + 3.1 = 8.8 MB, each downloaded only when played).
+- Includes v1.64.0 to v1.65.2 (not pushed yet).

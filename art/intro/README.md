@@ -1,0 +1,10 @@
+# Gravity Karts intro video (v1.65.0)
+Makes the four Gravity Karts lessons in `client/public/intro/`: basics, drag, corners, slipstream (`<id>.mp4` + `<id>.jpg` thumbnail; 1280x720, captions in their own strip under the picture). `LESSONS` in script.py says which scenes go in which lesson.
+1. `script.py`: the narration, one list per scene, one caption per line. Edit lines here.
+2. `voice.py [voice]`: Kokoro TTS (kokoro-onnx, Apache 2.0, commercial use allowed), v1.65.1 uses `python3 voice.py af_heart+af_bella:0.6` (a 60/40 blend, Yash's pick). Lines in script.py can carry their own pause and speed. Needs `pip install kokoro-onnx soundfile` and the full-quality `kokoro-v1.0.onnx` (not int8: it sounds flatter) + `voices-v1.0.bin` from the kokoro-onnx GitHub releases. Writes voice-<lesson>.wav and timing-<lesson>.json for each lesson (add lesson ids after the voice to redo only those) (about 4 min on 2 CPU cores).
+   Other voices to try: am_michael, am_fenrir, bf_emma, bm_george.
+3. `mix.py <lesson>`: voice (EQ, compression, light room, -16 LUFS) + the Chaos Club anthem. Music full for the 3 s opening sting (anthem from 16.0 s), eases down to a steady bed (gain 0.04 = 4% of full, Yash 16 Dec; no rising in pauses), swaps quietly to the anthem at 56.75 s, back to full for the closing sting, fades out.
+4. `build_lessons.sh [lesson ...]` makes the stings once (`render.py --make-stings`), runs render.py per lesson, joins sting-in + scenes + sting-out, runs mix.py, and does the final encode into lessons/<id>.mp4. `python3 render.py <lesson> --poster scene:seconds` makes poster-<lesson>.png (crop to the picture, 480x270, for the thumbnail).
+5. `render.py`: cairo drawings synced to timing.json, one mp4 per scene, needs fonts Rubik Black Italic and Barlow. Then join the parts, add voice-final.m4a, and make the web copy:
+   `ffmpeg -i video.mp4 -i voice-final.m4a -map 0:v -map 1:a -c:v libx264 -preset medium -tune animation -crf 31 -c:a aac -b:a 80k -shortest -movflags +faststart gk-intro.mp4`
+Paths in the scripts point at /home/claude/intro (the cloud workspace); change HERE if you run it elsewhere.

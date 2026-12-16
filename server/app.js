@@ -10,15 +10,22 @@ import { createPads } from './pads.js';
 import { COLORS, cleanChar, CODE_LETTERS, C2S, S2C, msg, parse, cleanName, cleanCode, clockNow } from '../shared/protocol.js';
 
 const DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist');
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.mp4': 'video/mp4', '.jpg': 'image/jpeg' };
 
 async function serveFile(req, res) {
   try {
     const url = decodeURIComponent(req.url.split('?')[0]);
     const file = path.join(DIST, url === '/' || url === '/bumpy' ? 'index.html' : url === '/pad' ? 'pad.html' : url === '/bridge' || url === '/dunk' ? 'bridge.html' : url);
     if (!file.startsWith(DIST + path.sep)) throw new Error('outside dist');
-    const body = await readFile(file);
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' }).end(body);
+    const body = await readFile(file), type = MIME[path.extname(file)] || 'application/octet-stream';
+    // v1.65: byte ranges for the intro video (Safari/iPhone only plays video served in ranges; seeking needs them everywhere)
+    const m = type === 'video/mp4' && /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+    if (m && (m[1] || m[2])) {
+      let a = m[1] ? +m[1] : body.length - +m[2], b = m[1] && m[2] ? +m[2] : body.length - 1; b = Math.min(b, body.length - 1);
+      if (a > b || a >= body.length) { res.writeHead(416, { 'Content-Range': `bytes */${body.length}` }).end(); return; }
+      res.writeHead(206, { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${a}-${b}/${body.length}`, 'Content-Length': b - a + 1 }).end(body.subarray(a, b + 1)); return;
+    }
+    res.writeHead(200, { 'Content-Type': type, ...(type === 'video/mp4' ? { 'Accept-Ranges': 'bytes' } : {}) }).end(body);
   } catch {
     res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not found. If this is the front page, run: npm run build');
   }

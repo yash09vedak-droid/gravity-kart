@@ -410,7 +410,7 @@ span.klogo{cursor:default;display:flex;flex-direction:column;align-items:flex-st
 .ktracks{display:block;margin-top:auto;padding-top:12px}
 .ktracks .seg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:clamp(6px,.8vw,12px)}
 .ktracks .seg .ktrk{position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-end;padding:0;min-height:0;border-radius:16px;border:3px solid #ffffff1c;background:linear-gradient(180deg,#2b3560,#1b2347);color:#fff;overflow:hidden;box-shadow:0 8px 18px #0007;cursor:pointer}
-.ktrk canvas{width:100%;height:auto;display:block;aspect-ratio:360/190;background:rgba(10,14,30,.35)}
+.ktrk canvas{width:100%;height:auto;display:block;aspect-ratio:240/130;background:rgba(10,14,30,.35)}
 .ktrk b{display:block;background:rgba(10,14,30,.6);padding:6px 4px 1px;text-align:center;font:800 clamp(12px,1.05vw,16px) Barlow,sans-serif;line-height:1.05}.ktrk small{display:block;background:rgba(10,14,30,.6);padding:0 4px 6px;text-align:center;font:700 clamp(10px,.8vw,12.5px) Barlow,sans-serif;color:#ffe08a;line-height:1.15}#lTrack button small{display:block;font:600 11px Barlow,sans-serif;opacity:.8}
 .ktracks .seg .ktrk[aria-pressed=true]{background:linear-gradient(180deg,#2b3560,#1b2347);color:#fff;border-color:#ffc81e;box-shadow:0 0 0 3px #ffc81e,0 0 24px #ffc81e88,0 8px 18px #0007}
 .ktracks .seg .ktrk:focus-visible{outline:3px solid #ffb627;outline-offset:2px}
@@ -803,6 +803,11 @@ body.touch .kbd{display:none}
 #menu.hz .kpick .ktrk b{color:#fff;text-shadow:none}
 #menu.hz .kpick .ktrk[aria-pressed=true]{background:linear-gradient(180deg,#ffe766,#ffc21a)!important;border-color:#ffd84a!important;filter:none}
 #menu.hz .kpick .ktrk[aria-pressed=true] b{color:#1b1300}
+/* v1.64.1: each map pill shows its route from above (green dot = start, red = finish, orange/red = sharp bends) above the name */
+#menu.hz .kpick .ktrk{padding:7px 12px 8px;height:auto!important;max-height:none!important;overflow:visible!important;justify-content:flex-start}
+#menu.hz .kpick .ktrk b{display:block!important;position:static!important;white-space:normal}
+#menu.hz .kpick .ktrk canvas{display:block;width:clamp(100px,8.4vw,140px);max-width:100%;height:auto;aspect-ratio:240/130;margin:0 auto 5px;border-radius:8px;background:rgba(0,0,0,.3)!important;transform:skewX(12deg)}
+#menu.hz .kpick .ktrk[aria-pressed=true] canvas{background:rgba(40,20,0,.55)!important}
 /* START RACE: glossy yellow with a lime glow and a chequered flag; RACE WITH FRIENDS: dark green with a lime glow */
 #menu.hz .hzplay{bottom:9.5vh;gap:20px}
 #menu.hz .hzplay .kgo{position:relative;border-radius:18px;transform:skewX(-10deg);background:linear-gradient(180deg,#fff07a 0%,#ffd21f 45%,#ffb31a 100%);color:#1b1300;border:3px solid var(--lime);box-shadow:var(--glow),inset 0 -6px 0 #d08f00,inset 0 3px 0 #fff9,0 8px 18px #0007;padding:.38em 1.7em .42em}
@@ -858,6 +863,24 @@ body.touch .kbd{display:none}
 #bump .kmode.on{border-color:#ffe14d;box-shadow:0 0 0 2px #ffe14d,0 0 22px rgba(255,225,77,.8)}
 #bump .kkeys{border-radius:20px}
 #bump .kkeys kbd{border-radius:999px;border-color:#ffd9a8}
+
+/* v1.65.2: Gravity Karts lesson videos: player, big play button, end screen, lesson cards */
+.gkintro{position:fixed;inset:0;z-index:9999;background:#000;display:flex;align-items:center;justify-content:center}
+.gkintro video{width:100%;height:100%;object-fit:contain;background:#000}
+.gkintro-skip{position:absolute;top:14px;right:14px;padding:10px 18px;border-radius:12px;border:2px solid #8cff4d;background:rgba(6,40,22,.85);color:#fff;font:800 16px Barlow,sans-serif;cursor:pointer}
+.gkintro-big{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:120px;height:120px;border-radius:50%;border:4px solid #fff;background:linear-gradient(180deg,#fff07a,#ffc21a);color:#1b1300;font:900 52px Rubik,sans-serif;padding-left:10px;cursor:pointer;box-shadow:0 0 30px #ffd84a99}
+.gkintro-end{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px;background:rgba(3,30,16,.92);color:#fff;text-align:center;overflow-y:auto;touch-action:pan-y}
+.gkintro-end h3{margin:0;font:900 italic clamp(26px,4vw,44px) Rubik,sans-serif;text-transform:uppercase;color:#ffd84a}
+.gkintro-end p{margin:0 0 8px;font:600 17px Barlow,sans-serif}
+.gkintro-go{padding:12px 26px;border-radius:14px;border:0;margin-top:10px;background:linear-gradient(180deg,#fff07a,#ffc21a);color:#1b1300;font:900 italic 20px Rubik,sans-serif;cursor:pointer}
+.gkl-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;width:min(900px,100%)}
+.gkl-card{display:flex;flex-direction:column;gap:3px;padding:0 0 10px;border-radius:14px;border:2px solid #8cff4d88;background:linear-gradient(180deg,#14502d,#0a301b);color:#fff;text-align:left;cursor:pointer;overflow:hidden}
+.gkl-card:hover{border-color:#ffd84a;filter:brightness(1.08)}
+.gkl-thumb{position:relative;display:block;aspect-ratio:16/9;background:#06281a center/cover no-repeat}
+.gkl-thumb i{position:absolute;right:6px;bottom:6px;padding:1px 6px;border-radius:6px;background:#000b;font:700 12px Barlow,sans-serif;font-style:normal}
+.gkl-thumb em{position:absolute;left:6px;top:6px;width:24px;height:24px;border-radius:50%;background:#8cff4d;color:#0a301b;font:900 15px/24px Barlow,sans-serif;font-style:normal;text-align:center}
+.gkl-card b{padding:0 10px;font:900 italic 16px Rubik,sans-serif}
+.gkl-card small{padding:0 10px;font:600 13px Barlow,sans-serif;color:#cfe9d6}
 </style>
 </head>
 <body>
@@ -938,7 +961,8 @@ body.touch .kbd{display:none}
 <div id="howBox" class="panel modal" role="dialog" aria-label="How to play" hidden>
   <div class="mtop"><h2>How to Play</h2><button type="button" class="btn" id="howClose">Done</button></div>
   <p class="sub"><b>Play with Friends</b> makes a room with a 4-letter code. Share the link on WhatsApp; friends open it on a phone or PC and join. The host picks the game. Empty seats get bots. Talk on Discord.</p>
-  <h3 class="hgk">Gravity Karts</h3><p class="sub">No engine: gravity, your brake and your line. <b>W/↑</b> tuck, <b>S/↓</b> brake, <b>A D</b> steer. Brake and steer together for a hand-brake drift in tight hairpins. Hide behind a kart to slipstream. Phones: buttons or tilt steering.</p>
+  <h3 class="hgk">Gravity Karts</h3><p class="sub">No engine: gravity, your brake and your line. <b>Shift</b> tuck, <b>S/↓</b> brake, <b>A D</b> steer. Brake and steer together for a hand-brake drift in tight hairpins. Hide behind a kart to slipstream. Phones: buttons or tilt steering.</p>
+  <div id="howLearn"><h3 class="hgk">Learn the physics</h3><div class="gkl-list" id="howLessons"></div></div>
   <h3 class="hbk">Bumpy Karts</h3><p class="sub">Bumper cars on a ring. <b>W/S</b> drive and reverse, <b>A D</b> steer, <b>Space</b> dash. Shove everyone off; the last car in wins the round.</p>
   <h3 class="hwc">Bridge Basket Blast</h3><p class="sub">One runner crosses the bridge over the pool; everyone else fires water balloons from slingshots. <b>W</b> run (<b>Shift+W</b> walk), <b>S</b> back, <b>A D</b> dodge, <b>Space</b> jump. Shooters hold the mouse to pull the band and let go to fire. Solo vs bots for now.</p>
   <p class="note"><b>M</b> mutes the sound. Music and sound levels are in Settings.</p>
@@ -1010,7 +1034,7 @@ body.touch .kbd{display:none}
         <button class="kfr" id="mOnline" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg>Race with friends</button>
       </div>
       <button type="button" class="hztab" id="optTab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17h8v2H3zm0-6h4v2H3zm0-6h8v2H3zm10 0h8v2h-8zm4 6h4v2h-4zm-6 6h10v2H11zM13 3v4h-2V3zm-4 6v4H7V9zm6 6v4h-2v-4z"/></svg><span>Race options</span></button>
-      <div class="kkeys"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10a5 5 0 0 1 4.8 6.4l-1.2 4A2.5 2.5 0 0 1 16.3 18L14 15h-4l-2.3 3a2.5 2.5 0 0 1-4.3-.6l-1.2-4A5 5 0 0 1 7 7zm1 3v2H6v2h2v2h2v-2h2v-2h-2v-2zm8 .5a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zm-2 3a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z"/></svg><span><kbd>A / D</kbd> Steer</span><span><kbd>S</kbd> Brake</span><span><kbd>W</kbd> Tuck</span><span class="kpl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg><p><b>1 &ndash; 8 Players</b>Solo vs bots or with friends</p></span></div>
+      <div class="kkeys"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10a5 5 0 0 1 4.8 6.4l-1.2 4A2.5 2.5 0 0 1 16.3 18L14 15h-4l-2.3 3a2.5 2.5 0 0 1-4.3-.6l-1.2-4A5 5 0 0 1 7 7zm1 3v2H6v2h2v2h2v-2h2v-2h-2v-2zm8 .5a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zm-2 3a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z"/></svg><span><kbd>A / D</kbd> Steer</span><span><kbd>S</kbd> Brake</span><span><kbd>Shift</kbd> Tuck</span><span class="kpl"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg><p><b>1 &ndash; 8 Players</b>Solo vs bots or with friends</p></span></div>
     </section>
     <aside class="kset" aria-label="Race setup">
       <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17h8v2H3zm0-6h4v2H3zm0-6h8v2H3zm10 0h8v2h-8zm4 6h4v2h-4zm-6 6h10v2H11zM13 3v4h-2V3zm-4 6v4H7V9zm6 6v4h-2v-4z"/></svg>Race options<button type="button" id="optX" class="hzx" aria-label="Close race options">&times;</button></h2>
@@ -1025,7 +1049,7 @@ body.touch .kbd{display:none}
       <details class="kmore"><summary>All controls</summary><ul class="keys">
         <li><b>A / D</b> or <b>&larr; &rarr;</b> steer</li>
         <li><b>S</b>, <b>&darr;</b> or <b>Space</b> brake</li>
-        <li><b>W</b>, <b>&uarr;</b> or <b>Shift</b> tuck: less air drag and more speed on straights, but weaker steering</li>
+        <li><b>Shift</b> tuck: less air drag and more speed on straights, but weaker steering</li>
         <li>Hold steer to force a tighter turn: you lose speed, and hold too long at speed and you tip over</li>
         <li><b>C</b> camera &middot; <b>R</b> restart &middot; <b>T</b> tuning &middot; <b>M</b> sound</li>
         <li>Online modes: <b>Q</b> power-ups, <b>E</b> balloon or oil, <b>X</b> boost &middot; <b>Enter</b> chat</li>

@@ -1,0 +1,70 @@
+{
+ "id": "drag",
+ "title": "Air drag & tuck",
+ "scenes": [
+  {
+   "scene": "drag",
+   "start": 0.6,
+   "lines": [
+    {
+     "text": "Let's understand how air drag affects your kart. It's the thing that slows you down.",
+     "start": 0.6,
+     "end": 5.165333333333333
+    },
+    {
+     "text": "You know when you put your hand out of a moving car's window, and the air pushes it back? Yeah, that push is drag.",
+     "start": 5.465333333333333,
+     "end": 11.801333333333332
+    },
+    {
+     "text": "And it grows really fast. Go twice as fast, and the air pushes four times as hard!",
+     "start": 12.101333333333333,
+     "end": 17.008
+    },
+    {
+     "text": "So when you sit upright, your body's like a big sail, just catching all that wind.",
+     "start": 17.308,
+     "end": 21.958666666666666
+    }
+   ],
+   "end": 22.658666666666665
+  },
+  {
+   "scene": "tuck",
+   "start": 22.658666666666665,
+   "lines": [
+    {
+     "text": "This is where tucking comes in. Hold Shift.",
+     "start": 22.658666666666665,
+     "end": 25.090666666666664
+    },
+    {
+     "text": "You crouch down low and small, like a cyclist racing downhill, and the air pushes about a third less.",
+     "start": 25.340666666666664,
+     "end": 31.377999999999997
+    },
+    {
+     "text": "So you hold on to more speed on the straights.",
+     "start": 31.627999999999997,
+     "end": 33.82533333333333
+    },
+    {
+     "text": "But... there's a catch.",
+     "start": 34.12533333333333,
+     "end": 35.40533333333333
+    },
+    {
+     "text": "Curled up like that, your arms are pinned in, and you can't throw your body into the turn. So your steering drops by nearly half.",
+     "start": 35.70533333333333,
+     "end": 42.89466666666666
+    },
+    {
+     "text": "Easy rule: tuck on the straights, sit up for the corners.",
+     "start": 43.194666666666656,
+     "end": 46.24533333333332
+    }
+   ],
+   "end": 46.94533333333332
+  }
+ ]
+}

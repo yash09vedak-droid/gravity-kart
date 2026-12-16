@@ -17,14 +17,22 @@ export function trackFacts(id, length = 1) {
   const bends = !isFinite(s.minR) ? 'no bends' : `tightest bend ${Math.round(s.minR)} m`;
   return `${t.name}${length > 1 ? ` ${length}×` : ''}: ${s.km.toFixed(1)} km, ${Math.round(s.drop)} m drop, ${bends}. It is ${t.blurb}.`;
 }
-export function drawPreview(canvas, id, length = 1) {
+// v1.64.1: routeOnly draws just the route, filling the canvas (the small map pills in the menu's map list)
+export function drawPreview(canvas, id, length = 1, routeOnly = false) {
   if (!canvas) return;
-  const tr = trackFor(id, { length }), g = canvas.getContext('2d'), W = canvas.width, H = canvas.height, mapH = H * 0.7, pad = 14;
+  const tr = trackFor(id, { length }), g = canvas.getContext('2d'), W = canvas.width, H = canvas.height, mapH = routeOnly ? H : H * 0.7, pad = routeOnly ? 12 : 14;
   g.clearRect(0, 0, W, H);
+  // routeOnly: turn the route so it fills the box (long, nearly straight maps would otherwise be a thin sliver)
+  let rot = 0;
+  const fit = (a) => { const c = Math.cos(a), s = Math.sin(a); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (let i = 0; i < tr.n; i += 4) { const x = tr.px[i] * c - tr.pz[i] * s, z = tr.px[i] * s + tr.pz[i] * c; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    return Math.min((W - 2 * pad) / Math.max(x1 - x0, 1), (mapH - 2 * pad) / Math.max(z1 - z0, 1)); };
+  if (routeOnly) { let best = fit(0); for (let d = 5; d < 180; d += 5) { const f = fit(d * Math.PI / 180); if (f > best * 1.0001) { best = f; rot = d * Math.PI / 180; } } }
+  const rc = Math.cos(rot), rs = Math.sin(rot), RX = (i) => tr.px[i] * rc - tr.pz[i] * rs, RZ = (i) => tr.px[i] * rs + tr.pz[i] * rc;
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
-  for (let i = 0; i < tr.n; i++) { x0 = Math.min(x0, tr.px[i]); x1 = Math.max(x1, tr.px[i]); z0 = Math.min(z0, tr.pz[i]); z1 = Math.max(z1, tr.pz[i]); }
+  for (let i = 0; i < tr.n; i++) { x0 = Math.min(x0, RX(i)); x1 = Math.max(x1, RX(i)); z0 = Math.min(z0, RZ(i)); z1 = Math.max(z1, RZ(i)); }
   const sc = Math.min((W - 2 * pad) / Math.max(x1 - x0, 1), (mapH - 2 * pad) / Math.max(z1 - z0, 1)), ox = (W - (x1 - x0) * sc) / 2 - x0 * sc, oz = (mapH - (z1 - z0) * sc) / 2 - z0 * sc;
-  const P = (i) => [tr.px[i] * sc + ox, tr.pz[i] * sc + oz];
+  const P = (i) => [RX(i) * sc + ox, RZ(i) * sc + oz];
   g.lineCap = 'round'; g.lineJoin = 'round';
   g.lineWidth = 8; g.strokeStyle = 'rgba(0,0,0,.35)'; g.beginPath(); for (let i = 0; i < tr.n; i += 2) { const [x, y] = P(i); i ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke();
   g.lineWidth = 5;
@@ -34,6 +42,7 @@ export function drawPreview(canvas, id, length = 1) {
   }
   const dot = (i, color) => { const [x, y] = P(i); g.fillStyle = '#111'; g.beginPath(); g.arc(x, y, 6.5, 0, 7); g.fill(); g.fillStyle = color; g.beginPath(); g.arc(x, y, 4.5, 0, 7); g.fill(); };
   dot(Math.min(tr.n - 1, 36), '#3fe36a'); dot(tr.n - 46 > 0 ? tr.n - 46 : tr.n - 1, '#ff4d3d');
+  if (routeOnly) return;
   // climb profile
   const top = mapH + 10, bot = H - 8, yMax = tr.py[0], yMin = tr.py[tr.n - 1];
   g.beginPath(); g.moveTo(pad, bot);

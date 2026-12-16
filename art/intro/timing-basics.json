@@ -1,0 +1,87 @@
+{
+ "id": "basics",
+ "title": "The basics",
+ "scenes": [
+  {
+   "scene": "title",
+   "start": 0.6,
+   "lines": [
+    {
+     "text": "Hey! Welcome to Gravity Karts. Let's start with the basics.",
+     "start": 0.6,
+     "end": 4.205333333333333
+    },
+    {
+     "text": "Now, here's the thing. These karts have no engine. No pedal, no motor, nothing.",
+     "start": 4.555333333333333,
+     "end": 9.334
+    },
+    {
+     "text": "Just gravity... and your friends.",
+     "start": 9.584,
+     "end": 11.546666666666667
+    }
+   ],
+   "end": 12.246666666666666
+  },
+  {
+   "scene": "gravity",
+   "start": 12.246666666666666,
+   "lines": [
+    {
+     "text": "So what actually makes you move? Gravity!",
+     "start": 12.246666666666666,
+     "end": 14.593333333333334
+    },
+    {
+     "text": "The whole track runs downhill, and gravity keeps pulling you down the slope. Think of a ball rolling down a hill.",
+     "start": 14.893333333333334,
+     "end": 21.058666666666667
+    },
+    {
+     "text": "And the steeper the hill gets, the faster you go.",
+     "start": 21.358666666666668,
+     "end": 23.790666666666667
+    },
+    {
+     "text": "That's why pressing W does nothing here. There's simply no accelerator to press.",
+     "start": 24.090666666666667,
+     "end": 28.698666666666668
+    }
+   ],
+   "end": 29.398666666666667
+  },
+  {
+   "scene": "keys",
+   "start": 29.398666666666667,
+   "lines": [
+    {
+     "text": "Which means you've only got three controls.",
+     "start": 29.398666666666667,
+     "end": 31.702666666666666
+    },
+    {
+     "text": "A and D, to steer.",
+     "start": 31.952666666666666,
+     "end": 33.019333333333336
+    },
+    {
+     "text": "S, to brake.",
+     "start": 33.21933333333334,
+     "end": 34.17933333333334
+    },
+    {
+     "text": "And Shift, to tuck.",
+     "start": 34.37933333333334,
+     "end": 35.44600000000001
+    },
+    {
+     "text": "That's all you need to start! Whenever you want the pro tips, check out the other lessons. Now go race!",
+     "start": 35.84600000000001,
+     "end": 41.43533333333335
+    }
+   ],
+   "end": 42.235333333333344
+  }
+ ]
+}

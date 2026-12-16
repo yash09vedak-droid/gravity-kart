@@ -1,0 +1,97 @@
+{
+ "id": "slipstream",
+ "title": "Slipstream & the slingshot",
+ "scenes": [
+  {
+   "scene": "slip",
+   "start": 0.6,
+   "lines": [
+    {
+     "text": "Let's understand the slipstream, the pro trick for overtaking.",
+     "start": 0.6,
+     "end": 4.056
+    },
+    {
+     "text": "The kart in front pushes the air out of the way, and leaves a pocket of calm air right behind it.",
+     "start": 4.356,
+     "end": 9.838666666666667
+    },
+    {
+     "text": "It's like walking behind a tall friend on a windy day. They take the wind... and you just walk easy.",
+     "start": 10.088666666666667,
+     "end": 15.784666666666666
+    },
+    {
+     "text": "So stay right behind them, within about fourteen metres. The closer you get, the less air hits you. Up to almost half less!",
+     "start": 16.084666666666667,
+     "end": 23.188666666666666
+    },
+    {
+     "text": "And if you tuck while you're in there, the air pushes about two thirds less than riding alone.",
+     "start": 23.488666666666667,
+     "end": 28.182000000000002
+    }
+   ],
+   "end": 28.882
+  },
+  {
+   "scene": "pass",
+   "start": 28.882,
+   "lines": [
+    {
+     "text": "Less drag means you keep picking up speed, while the kart in front is still fighting the wind.",
+     "start": 28.882,
+     "end": 33.76733333333333
+    },
+    {
+     "text": "The speed you carry is called momentum. Think of a cricket ball rolling down a slope. Once it's going, it keeps on going.",
+     "start": 34.06733333333333,
+     "end": 41.12866666666666
+    },
+    {
+     "text": "So, build up your momentum in the slipstream.",
+     "start": 41.42866666666666,
+     "end": 43.75399999999999
+    },
+    {
+     "text": "Then pull out to the side, and fly right past them, before the air catches up with you.",
+     "start": 44.00399999999999,
+     "end": 48.825333333333326
+    },
+    {
+     "text": "That's the slingshot overtake!",
+     "start": 49.12533333333332,
+     "end": 50.618666666666655
+    }
+   ],
+   "end": 51.31866666666666
+  },
+  {
+   "scene": "outro",
+   "start": 51.31866666666666,
+   "lines": [
+    {
+     "text": "So, remember. Gravity is your engine.",
+     "start": 51.31866666666666,
+     "end": 53.64399999999999
+    },
+    {
+     "text": "Tuck on the straights. Sit up, and brake for the corners.",
+     "start": 53.89399999999999,
+     "end": 56.688666666666656
+    },
+    {
+     "text": "Ride the slipstream, and slingshot past.",
+     "start": 56.938666666666656,
+     "end": 59.15733333333332
+    },
+    {
+     "text": "No engine. Just gravity... and your friends!",
+     "start": 59.50733333333332,
+     "end": 62.237999999999985
+    }
+   ],
+   "end": 63.03799999999998
+  }
+ ]
+}

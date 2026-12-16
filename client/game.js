@@ -33,6 +33,7 @@ import { byLength, statLine, MAP_GROUPS, groupOf, groupMaps } from '../shared/tr
 import { MISSIONS, TIERS, tierOpen, tierDone, inTier, titleFor, missionProgress, watchRun, tickRun, summarize } from '../shared/missions.js';
 import { getProgress, settleRace, noteAgain, doubleCoins } from './progress.js';
 import { GAME, GAME_NAME } from './which-game.js';
+import { setupIntro, offerIntro, playLesson, fillLessons } from './intro.js'; // v1.65.2: Gravity Karts lessons (videos)
 import { initCrazy, crazy } from './crazy.js';
 
 try { await Promise.race([Promise.all([document.fonts.load('400 56px Bungee'), document.fonts.load('700 36px Barlow')]), new Promise((r) => setTimeout(r, 2500))]); } catch (e) {}
@@ -797,7 +798,7 @@ function readInput() {
   if (keys.KeyA || keys.ArrowLeft || tb.tL) st -= 1;
   if (keys.KeyD || keys.ArrowRight || tb.tR) st += 1;
   if (keys.KeyS || keys.ArrowDown || keys.Space || tb.tB) br = 1;
-  if (keys.KeyW || keys.ArrowUp || keys.ShiftLeft || keys.ShiftRight || tb.tT) tk = 1;
+  if (keys.ShiftLeft || keys.ShiftRight || tb.tT) tk = 1; // v1.65: Shift only (W/Up read as an engine throttle; there is no engine)
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   for (const gp of pads) {
     if (!gp) continue;
@@ -889,7 +890,7 @@ function buildTrackButtons() {
   const seg = document.querySelector('.seg[data-k="track"]'); if (!seg || seg.children.length) return;
   for (const id of byLength()) {
     const b = document.createElement('button'), c = document.createElement('canvas'), n = document.createElement('b'), st = document.createElement('small');
-    b.dataset.v = id; b.className = 'ktrk'; b.title = TRACKS[id].blurb; c.width = 360; c.height = 190; c.dataset.tp = id; n.textContent = TRACKS[id].name; st.textContent = statLine(id);
+    b.dataset.v = id; b.className = 'ktrk'; b.title = TRACKS[id].blurb; c.width = 240; c.height = 130; c.dataset.tp = id; n.textContent = TRACKS[id].name; st.textContent = statLine(id); // v1.64.1: smaller canvas, route-only drawing
     b.append(c, n, st); seg.append(b);
   }
 }
@@ -1153,7 +1154,7 @@ function updatePhys(p) {
   const st = $('dSt'); st.textContent = p.tuck ? 'Tucked' : 'Upright'; st.classList.toggle('tuck', !!p.tuck);
   $('dN').style.width = Math.min(100, fN / top * 100) + '%'; $('dNn').textContent = nf(fN) + ' N';
   const parts = [];
-  if (p.tuck) parts.push(`tucked −${Math.round(TUCK_CUT * 100)}%`); else if (v > 4) parts.push('tuck (W / Shift) to cut drag');
+  if (p.tuck) parts.push(`tucked −${Math.round(TUCK_CUT * 100)}%`); else if (v > 4) parts.push('tuck (Shift) to cut drag');
   if (p.slip > 0.01) parts.push(`draft −${Math.round(p.slip * 100)}%`);
   $('dNote').textContent = parts.join(' · ') || ' ';
   const lanes = race.lanes, d = lanes ? null : draftTarget(race, p);
@@ -2219,7 +2220,7 @@ function showSection(which) {
   $('menu').classList.toggle('live', which === 'menu' && !!homeG); // the live START-gate scene shows through
   if (which === 'menu') { setTrack(Number(S.track) || 0); trackText(); drawTrackCards(); syncSeg(); } }
 let trackCardsDrawn = false;
-function drawTrackCards() { if (trackCardsDrawn) return; trackCardsDrawn = true; document.querySelectorAll('#menu canvas[data-tp]').forEach((c) => drawPreview(c, +c.dataset.tp)); }
+function drawTrackCards() { if (trackCardsDrawn) return; trackCardsDrawn = true; document.querySelectorAll('#menu canvas[data-tp]').forEach((c) => drawPreview(c, +c.dataset.tp, 1, true)); }
 $('goGravity').addEventListener('click', () => { AU.init(); showSection('menu'); });
 $('goBumpy').addEventListener('click', () => { AU.init(); showSection('bump'); });
 $('gHow').addEventListener('click', () => modal('howBox')); $('gSet').addEventListener('click', () => modal('setBox')); $('gWho').addEventListener('click', () => modal('setBox'));
@@ -2254,6 +2255,9 @@ row.addEventListener('scroll', cardPage, { passive: true }); addEventListener('r
 whoChip(); cardPage();
 // v1.53: one game per page (Gravity Karts on /, Bumpy Karts on /bumpy, or baked into a CrazyGames build): no Chaos Club home page
 showSection(GAME === 'bumpy' ? 'bump' : 'menu'); document.title = `Chaos Club presents ${GAME_NAME}`;
+// v1.65.2: lesson videos (Gravity Karts only); the basics opens on a first visit. The menu music pauses while one plays.
+setupIntro({ onOpen: () => AU.ctx?.suspend().catch(() => {}), onClose: () => AU.ctx?.resume().catch(() => {}), onError: () => toast('Could not load the intro video', true) });
+if (GAME === 'gravity') { offerIntro(); fillLessons($('howLessons'), (id) => { modal(null); playLesson(id); }); } else $('howLearn')?.remove();
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => AU.init(), { once: true, capture: true }); // browsers only allow sound after a first tap or key: the home music starts then
 
 syncSeg(); buildTune(); applyQuality();

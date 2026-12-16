@@ -33,6 +33,17 @@ SCENES = [
               ("That's the slingshot overtake!", 0.7, 1.0)]),
  ('outro',   [("So, remember. Gravity is your engine.", 0.25, 1.0), ("Tuck on the straights. Sit up, and brake for the corners.", 0.25, 1.02), ("Ride the slipstream, and slingshot past.", 0.35, 1.02),
               ("No engine. Just gravity... and your friends!", 0.8, 0.96)]),
+ ('jump',    [("Let's understand how to land your jumps, without losing speed.", 0.3, 1.02),
+              ("Big jumps throw your kart high into the air. And up there, your weight decides which way the kart tips.", 0.3, 1.02),
+              ("Hold Shift to tuck, and your weight moves forward, so the nose starts dipping down.", 0.3, 1.02),
+              ("Sit up, and your weight shifts back, so the nose starts lifting up.", 0.3, 1.02),
+              ("It's just like a seesaw. Whichever end you lean on, that end goes down.", 0.7, 1.02)]),
+ ('land',    [("Now, the landing.", 0.25, 1.0),
+              ("Come down nose first, and the front slams into the road. It's like tripping over your own feet. You lose a lot of speed.", 0.3, 1.04),
+              ("Come down tail first, and the back slams down instead. That bump knocks your speed away too.", 0.3, 1.04),
+              ("But land flat, parallel to the road, and you roll away with all your speed.", 0.35, 1.0),
+              ("So in the air, tuck and sit up, a little at a time, to keep the kart level. Watch the level on your screen. When it turns green, hold it.", 0.3, 1.04),
+              ("Land it flat, and keep your speed!", 0.8, 1.0)]),
 ]
 
 # v1.65.2: four separate lessons. The basics opens on a first visit; the rest are in How to Play and on the basics' end screen.
@@ -41,4 +52,5 @@ LESSONS = [
  ('drag', 'Air drag & tuck', ['drag', 'tuck']),
  ('corners', 'Corners & tipping', ['tip']),
  ('slipstream', 'Slipstream & the slingshot', ['slip', 'pass', 'outro']),
+ ('jumps', 'Jumps & landing', ['jump', 'land']),  # v1.66
 ]

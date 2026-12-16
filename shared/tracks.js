@@ -183,16 +183,16 @@ export const TRACKS = [
   { name: 'Hillside', blurb: 'banked hairpins', ctrl: HILLSIDE, grade: hill, minGrade: 0.03, smooth: 8 },
   { name: 'Long Haul', blurb: 'a marathon of long wiggly lanes', ctrl: LONG_HAUL, grade: (s) => 0.055 + 0.02 * Math.sin(s / 170) + 0.012 * Math.sin(s / 53) + (s < 60 ? -0.01 : 0), minGrade: 0.03, smooth: 8 },
   { name: 'Razor', blurb: 'hairpins and tight chicanes', ctrl: RAZOR, jumps: 0, grade: (s) => (s < 60 ? 0.05 : 0.085 + 0.015 * Math.sin(s / 70)), minGrade: 0.04, smooth: 8 },
-  { name: 'Straight Drop', blurb: 'dead straight, with sudden drops and flats', ctrl: STRAIGHT, grade: drop, minGrade: 0.005, smooth: 5, abreast: 4 },
+  { name: 'Straight Drop', blurb: 'dead straight, with sudden drops and flats', ctrl: STRAIGHT, grade: drop, minGrade: 0.005, smooth: 5, abreast: 4, jumpKick: 0 }, // v1.66: keeps its old jumps (fast and straight)
   { name: 'Slalom', blurb: 'fast esses that tighten', ctrl: SLALOM, grade: (s) => (s < 60 ? 0.05 : 0.09 + 0.012 * Math.sin(s / 90)), minGrade: 0.04, smooth: 8 },
   { name: 'Launch Pad', blurb: 'brake late and you fly off the outside', ctrl: LAUNCH_A.ctrl, grade: launchGrade(LAUNCH_A.marks, 0.14, 0.05), minGrade: 0.04, smooth: 10, launch: true, jumps: 0 },
   { name: 'Skyfall', blurb: 'faster, tighter, higher', ctrl: LAUNCH_B.ctrl, grade: launchGrade(LAUNCH_B.marks, 0.17, 0.05), minGrade: 0.04, smooth: 10, launch: true, jumps: 0 },
   // v1.50: the long routes are their own maps (they used to be 3x / 5x / 10x buttons). Ids 7 to 11, so saved settings and progress keep working.
   { name: 'Switchback Ridge', blurb: 'four kilometres of banked hairpins, tighter act by act', ctrl: HILL4K, grade: hillAct(1300), minGrade: 0.03, smooth: 8, jumps: 8 },
   { name: 'Grand Descent', blurb: 'seven kilometres of switchbacks in five acts', ctrl: HILL7K, grade: hillAct(1600), minGrade: 0.03, smooth: 8, jumps: 12 },
-  { name: 'Sheer Drop', blurb: '5 km dead straight: steps, chutes, washboard and a cliff', ctrl: line(5000), grade: DROP_5K, minGrade: 0.005, smooth: 5, abreast: 4, jumps: 6 },
-  { name: 'Free Fall', blurb: '8 km dead straight, nine kinds of slope', ctrl: line(8000), grade: DROP_8K, minGrade: 0.005, smooth: 5, abreast: 4, jumps: 9 },
-  { name: 'Terminal Velocity', blurb: '12 km dead straight: the longest fall', ctrl: line(12000), grade: DROP_12K, minGrade: 0.005, smooth: 5, abreast: 4, jumps: 13 },
+  { name: 'Sheer Drop', blurb: '5 km dead straight: steps, chutes, washboard and a cliff', ctrl: line(5000), grade: DROP_5K, minGrade: 0.005, smooth: 5, abreast: 4, jumps: 6 , jumpKick: 0 },
+  { name: 'Free Fall', blurb: '8 km dead straight, nine kinds of slope', ctrl: line(8000), grade: DROP_8K, minGrade: 0.005, smooth: 5, abreast: 4, jumps: 9 , jumpKick: 0 },
+  { name: 'Terminal Velocity', blurb: '12 km dead straight: the longest fall', ctrl: line(12000), grade: DROP_12K, minGrade: 0.005, smooth: 5, abreast: 4, jumps: 13 , jumpKick: 0 },
   { name: 'Misty Pass', blurb: 'forest run with a steel bridge, warning poles and a hairpin', ctrl: MISTY, grade: (s) => (s < 50 ? 0.05 : 0.082 + 0.018 * Math.sin(s / 120) + 0.01 * Math.sin(s / 41)), minGrade: 0.04, smooth: 8, jumps: 0,
     bridge: [[470, 650]], // the steel-railed bridge: green deck, cable railing instead of the green boards (drawn by the client; the road and walls underneath are the same)
     scenery: [ // [kind, metres along the road, side: 1 / -1, or 'out' / 'in' for outside / inside of the bend there, text]; all of it stands beside the road, outside the walls

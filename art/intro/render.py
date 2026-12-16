@@ -406,7 +406,65 @@ def render_sting(out_path, out=False, D=3.0):
         c.set_source_rgb(0, 0, 0); c.paint(); sting(c, n / FPS, D, out); surf.flush(); p.stdin.write(bytes(surf.get_data()))
     p.stdin.close(); assert p.wait() == 0; os.replace(out_path + '.tmp.mp4', out_path)
 
-SCENES = {'title': s_title, 'gravity': s_gravity, 'keys': s_keys, 'drag': s_drag, 'tuck': s_tuck, 'tip': s_tip, 'slip': s_slip, 'pass': s_pass, 'outro': s_outro}
+# ---------- v1.66: jumps & landing ----------
+def jump_ground(c, a=1):
+    # take-off run, crest at (440, 330), landing slope down to the right
+    c.move_to(0, 285); c.line_to(440, 330); c.line_to(1280, 610); c.line_to(1280, 720); c.line_to(0, 720); c.close_path(); rgba(c, (0.13, 0.48, 0.25), a); c.fill()
+    c.move_to(0, 285); c.line_to(440, 330); c.line_to(1280, 610); c.set_line_width(22); rgba(c, (0.62, 0.62, 0.6), a); c.stroke()
+def gy_jump(x): return 285 + 45 * x / 440 if x < 440 else 330 + (x - 440) * 280 / 840
+
+def s_jump(c, t, L, D):
+    bg(c); header(c, '', 'JUMPS: YOUR WEIGHT TIPS THE KART', t); jump_ground(c)
+    mode = 'level' if t < L[2] else 'tuck' if t < L[3] else 'up' if t < L[4] else ('tuck' if (t % 2.4) < 1.2 else 'up')
+    per = 2.4; u = (t % per) / per; x0, x1 = 440, 980
+    x = x0 + (x1 - x0) * u; y = gy_jump(x) - 16 - 150 * math.sin(math.pi * u) * (1 - 0.15 * u)
+    start = -math.atan(45 / 440); land = -math.atan(280 / 840)
+    target = {'level': start + (land - start) * u, 'tuck': start - 1.0 * u * u, 'up': start + 0.9 * u * u}[mode]
+    c.save(); c.translate(x, y); c.rotate(-target); kart_side(c, 0, 0, 78, KART_ME, 1.0 if mode == 'tuck' else 0.0, wheel_rot=-t * 8, cog=1); c.restore()
+    for k in range(1, 7):  # dotted flight path
+        uu = k / 7; xx = x0 + (x1 - x0) * uu; yy = gy_jump(xx) - 16 - 150 * math.sin(math.pi * uu) * (1 - 0.15 * uu)
+        c.arc(xx, yy - 30, 3, 0, 7); rgba(c, WHITE, 0.35); c.fill()
+    if t > L[1] and t < L[2]: chip(c, 'IN THE AIR, YOUR WEIGHT DECIDES', 640, 655, 30, a=ease((t - L[1]) / 0.4))
+    if mode == 'tuck': chip(c, 'SHIFT (TUCK): WEIGHT FORWARD = NOSE DOWN', 640, 655, 28, bg=YEL, fg=(0.1, 0.08, 0), border=WHITE)
+    if mode == 'up' and t < L[4]: chip(c, 'SIT UP: WEIGHT BACK = NOSE UP', 640, 655, 28, bg=RED, border=WHITE)
+    if t > L[2] and t < L[4]:  # a weight arrow on the kart
+        dx = 30 if mode == 'tuck' else -30; arrow(c, x + dx * math.cos(target), y - 175, x + dx * math.cos(target), y - 120, YEL if mode == 'tuck' else RED, 10)
+    if t > L[4]:  # seesaw
+        a = ease((t - L[4]) / 0.4); panel(c, 860, 360, 380, 200, a); text(c, 'like a seesaw', 1050, 395, 24, 'bold', WHITE, a=a)
+        tilt = 0.25 * math.sin(t * 2.6); c.save(); c.translate(1050, 500); c.move_to(-16, 26); c.line_to(16, 26); c.line_to(0, 0); c.close_path(); rgba(c, (0.8, 0.8, 0.8), a); c.fill()
+        c.rotate(tilt); rrect(c, -150, -10, 300, 14, 6); rgba(c, ORG, a); c.fill(); c.arc(-110 if tilt > 0 else 110, -26, 16, 0, 7); rgba(c, MASCOT, a); c.fill(); c.restore()
+
+def s_land(c, t, L, D):
+    bg(c); header(c, '', 'LANDING', t)
+    panels = [('NOSE FIRST', -0.65, '-50%', RED, L[1]), ('TAIL FIRST', 0.5, '-25%', RED, L[2]), ('FLAT', 0.0, '0%', LIME, L[3])]
+    show_level = t > L[4]
+    for i, (lab, off, loss, col, t0) in enumerate(panels):
+        if t < t0 or show_level: continue
+        a = ease((t - t0) / 0.4); cx = 230 + i * 410; panel(c, cx - 190, 105, 380, 470, a); text(c, lab, cx, 150, 32, 'title', WHITE, a=a, outline=6)
+        slope = 0.3; c.move_to(cx - 180, 380); c.line_to(cx + 180, 380 + 360 * slope); c.set_line_width(10); rgba(c, (0.62, 0.62, 0.6), a); c.stroke()
+        ph = ((t - t0) % 3.0) / 3.0; fall = min(1, ph / 0.55); px = cx - 120 + 200 * fall; gy = 380 + (px - cx + 180) * slope
+        py = gy - 18 - 160 * (1 - fall) ** 2; ang = -math.atan(slope) + off * (1 - 0.0 * fall)
+        if ph > 0.55 and i < 2: ang = ang + (-math.atan(slope) - ang) * min(1, (ph - 0.55) * 6)  # slams down onto the road
+        c.save(); c.translate(px, py); c.rotate(-ang); kart_side(c, 0, 0, 52, KART_ME, 0, a=a); c.restore()
+        if ph > 0.55:
+            k = pop(t, t0 + 3.0 * math.floor((t - t0) / 3.0) + 1.65, 0.25); c.save(); c.translate(cx, 520); c.scale(k, k); text(c, loss + ' speed' if i < 2 else 'NO SPEED LOST', 0, 0, 34, 'title', col, a=a, outline=8); c.restore()
+            if i < 2:
+                c.save(); c.translate(px + (40 if i == 0 else -40), gy - 6); rgba(c, YEL, a * (1 - (ph - 0.55) * 2))
+                for r in range(8): c.move_to(0, 0); c.line_to(34 * math.cos(r * 0.785), 34 * math.sin(r * 0.785))
+                c.set_line_width(5); c.stroke(); c.restore()
+    if show_level:  # the level on your screen, swinging into green
+        a = ease((t - L[4]) / 0.4); cx, cy = 640, 330
+        err = 0.5 * math.exp(-max(0, t - L[4] - 0.5) * 0.45) * math.cos((t - L[4]) * 3.2); ok = abs(err) < 0.09
+        rrect(c, cx - 230, cy - 110, 460, 220, 26); rgba(c, (0.02, 0.16, 0.08), 0.9 * a); c.fill_preserve(); rgba(c, LIME if ok else RED, a); c.set_line_width(6); c.stroke()
+        c.save(); c.translate(cx, cy + 50); c.rotate(0.32); rrect(c, -190, -8, 380, 16, 8); rgba(c, (0.8, 0.82, 0.8), a); c.fill(); c.restore()
+        c.save(); c.translate(cx, cy - 10); c.rotate(0.32 + err); rrect(c, -100, -22, 200, 44, 22); rgba(c, YEL, a); c.fill(); c.move_to(100, -14); c.line_to(130, 0); c.line_to(100, 14); c.close_path(); c.fill(); c.restore()
+        text(c, 'LEVEL: HOLD IT' if ok else ('NOSE UP: TUCK' if err < 0 else 'NOSE DOWN: SIT UP'), cx, cy + 160, 34, 'title', LIME if ok else WHITE, a=a, outline=8)
+        keycap(c, 'SHIFT', 1060, 260, w=150, h=56, a=a, lit=1); text(c, 'nose down', 1060, 320, 24, 'bold', WHITE, a=a)
+        text(c, 'let go: nose up', 220, 320, 24, 'bold', WHITE, a=a)
+    if t > L[5]:
+        k = pop(t, L[5]); c.save(); c.translate(640, 560); c.rotate(-0.04); c.scale(k, k); text(c, 'LAND IT FLAT!', 0, 0, 76, 'title', YEL, outline=14); c.restore()
+
+SCENES = {'title': s_title, 'gravity': s_gravity, 'keys': s_keys, 'drag': s_drag, 'tuck': s_tuck, 'tip': s_tip, 'slip': s_slip, 'pass': s_pass, 'outro': s_outro, 'jump': s_jump, 'land': s_land}
 TOTAL = T[-1]['end'] + 0.6
 
 # v1.65.1: the picture is drawn full size off screen, then shown at 84% at the top; captions get their own strip below, so they never cover it

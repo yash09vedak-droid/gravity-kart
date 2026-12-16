@@ -881,6 +881,17 @@ body.touch .kbd{display:none}
 .gkl-thumb em{position:absolute;left:6px;top:6px;width:24px;height:24px;border-radius:50%;background:#8cff4d;color:#0a301b;font:900 15px/24px Barlow,sans-serif;font-style:normal;text-align:center}
 .gkl-card b{padding:0 10px;font:900 italic 16px Rubik,sans-serif}
 .gkl-card small{padding:0 10px;font:600 13px Barlow,sans-serif;color:#cfe9d6}
+
+/* v1.66: in-air pitch level (your kart against the slope you will land on) */
+#pitchInd{position:fixed;left:50%;top:22%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px;opacity:0;transition:opacity .15s;pointer-events:none;z-index:6}
+#pitchInd.on{opacity:1}
+#pitchInd .pi-box{position:relative;width:150px;height:70px;border-radius:14px;background:rgba(4,30,16,.72);border:2px solid #ff5a4a;overflow:hidden}
+#pitchInd.ok .pi-box{border-color:#8cff4d;box-shadow:0 0 14px #8cff4d99}
+#piRoad{position:absolute;left:-20px;right:-20px;top:46px;height:6px;border-radius:3px;background:#cfd4cf;transform-origin:50% 50%}
+#piKart{position:absolute;left:43px;top:22px;width:64px;height:18px;border-radius:9px;background:#ffc21a;transform-origin:50% 50%}
+#piKart i{position:absolute;right:-9px;top:4px;border:5px solid transparent;border-left:10px solid #ffc21a}
+#pitchInd b{font:800 15px Barlow,sans-serif;color:#fff;text-shadow:0 2px 4px #000}
+#pitchInd.ok b{color:#b7ff8a}
 </style>
 </head>
 <body>
@@ -1131,6 +1142,7 @@ body.touch .kbd{display:none}
   <div id="hspd" class="hbox"><svg viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="spdG" x1="0" x2="1"><stop offset="0" stop-color="#ffc400"/><stop offset="1" stop-color="#ff4d1a"/></linearGradient></defs><path d="M38 150 A 78 78 0 1 1 162 150" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="13" stroke-linecap="round"/><path id="hArc" d="M38 150 A 78 78 0 1 1 162 150" fill="none" stroke="url(#spdG)" stroke-width="13" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><b id="hv">0</b><span>km/h</span></div>
   <canvas id="mini" width="260" height="260"></canvas>
   <ol id="board" aria-label="Race positions"></ol>
+  <div id="pitchInd" aria-hidden="true"><div class="pi-box"><div id="piRoad"></div><div id="piKart"><i></i></div></div><b id="piTxt">LEVEL</b></div>
   <div id="bal"><div class="tags"><span id="balT">Balance</span></div><div class="bar"><div class="fill" id="balF"></div></div></div>
   <div id="toasts"></div>
   <div id="rchat" aria-live="polite"></div>

@@ -6,6 +6,7 @@ export const LESSONS = [
   { id: 'drag', title: 'Air drag & tuck', sub: 'Why sitting up slows you, and what tucking costs', dur: '0:54' },
   { id: 'corners', title: 'Corners & tipping', sub: 'Centrifugal force and why karts tip over', dur: '0:40' },
   { id: 'slipstream', title: 'Slipstream & the slingshot', sub: 'Draft, build momentum, then overtake', dur: '1:10' },
+  { id: 'jumps', title: 'Jumps & landing', sub: 'Tuck and sit up in the air to land flat', dur: '1:00' }, // v1.66
 ];
 const SEEN = 'gk-intro-seen', DONE = 'gk-lessons';
 const url = (id, ext) => `${import.meta.env?.BASE_URL || '/'}intro/${id}.${ext}`;

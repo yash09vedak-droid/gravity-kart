@@ -31,6 +31,11 @@ export function wallTopAt(tr, s) {
 export const AIR_H = 0.05;     // metres above the road at which a kart counts as airborne (no grip, no brake)
 export const OIL_GRIP = 0.15;   // fraction of grip left while a kart is on an oil slick (oil mode)
 export const LAND_HARD = 3;    // m/s of downward impact on landing before it costs speed
+// v1.66: pitch in the air. On the road the kart lies along the road. At take-off it keeps part of the crest's nose-down spin (PITCH_INHERIT),
+// then the rider's weight tips it: tucked (weight forward) the nose drops, upright (weight back) the nose rises, PITCH_ACC rad/s^2 either way.
+// Landing more than LAND_TOL off parallel to the road costs speed, growing with the angle (nose-down digs in a little worse), up to half.
+export const PITCH_ACC = 0.7, PITCH_INHERIT = 0.3, LAND_TOL = 0.09, LAND_LOSS_MAX = 0.5;
+export function landingLoss(mis) { const m = Math.abs(mis) - LAND_TOL; return m <= 0 ? 0 : Math.min(LAND_LOSS_MAX, LAND_LOSS_MAX * Math.pow(m / 0.5, 1.2) * (mis < 0 ? 1.15 : 1)); }    // m/s of downward impact on landing before it costs speed
 export const TUNE_DEFAULT = { slope: 1.3, grip: 1.0, drag: 1.0, brake: 1.0, bots: 5, skill: 0.92 };
 
 
@@ -78,6 +83,9 @@ function makeRamps(fin, halfW) {
 // Only on long straights, so nobody lands into a wall. Up to three per track (designed long tracks say how many), spread out.
 export const JUMP_H_MAX = 1.0; // (old cap, kept for reference; no longer applied) the shape now gives ~0.4 m at 85 km/h, ~1.5 m at 120 km/h
 const JUMP_EASE = 0.09, JUMP_STEP = 0.2, JUMP_IN = 16, JUMP_TABLE = 4, JUMP_CREST = 8, JUMP_LAND = 34, JUMP_OUT = 30, JUMP_MIN_G = 0;
+// v1.66: bigger jumps without touching the road: a kart fast enough to fly leaves each jump's take-off point at a steeper angle,
+// as if the crest had a steeper lip (JUMP_KICK, radians). Maps that set jumpKick: 0 (Straight Drop, the dead-straight maps) keep the old jumps.
+export const JUMP_KICK = 0.06; // about 3.5 degrees steeper: twice the height (1.5 m, 1.1 s of air at 100 km/h), still landing on the landing slope
 export const JUMP_V = Math.sqrt(9.81 * JUMP_CREST / (1.5 * JUMP_STEP)); // ~16 m/s (58 km/h): smoothstep's sharpest bend is 1.5 x step / length
 // Launch maps: the outside of every corner is a bobsleigh wall. The road curves up into a quarter circle of radius RAMP_R and carries on
 // straight up for RAMP_WALL more. It starts well before the corner and rises out of the road over RAMP_TAPER metres at each end.
@@ -193,7 +201,7 @@ export function buildTrack(id = 0, { jumps = false, halfW = HALF_W, lanes = 0, l
   py[0] = 60;
   for (let i = 1; i < n; i++) py[i] = py[i - 1] - grade[i - 1] * DS;
   return { id, n, len: (n - 1) * DS, px, py, pz, tx, tz, kap, grade, bank, halfW, jumps: jumpAt, narrow: halfW < HALF_W, abreast: def.abreast || 2,
-    fin, ramps: jumps ? makeRamps(fin, halfW) : [], lanes, length, launch: !!def.launch, edge, edgeK, bridge: def.bridge || null, scenery: def.scenery || null };
+    fin, ramps: jumps ? makeRamps(fin, halfW) : [], lanes, length, launch: !!def.launch, jumpKick: jumps ? def.jumpKick ?? JUMP_KICK : 0, edge, edgeK, bridge: def.bridge || null, scenery: def.scenery || null };
 }
 
 export function sample(tr, s, o) {
@@ -227,7 +235,7 @@ export function makeRng(seed) {
 export function makeKart(id, s, d, isBot, skill, rng = Math.random) {
   return { id, s, d, psi: 0, v: 0, steer: 0, brake: 0, tuck: 0, isBot, skill, assist: false, rng, overtakes: 0, ahead: new Map(),
     offset: (rng() - 0.5) * 1.4, slip: 0, sliding: 0, wallHit: 0, bump: 0, tip: 0, fallen: 0, fallSide: 1, ghost: 0, falls: 0, latG: 0, maxAir: 0, airTime: 0, scrapeT: 0, over: false, wall: 0, out: 0,
-    finished: false, finishTime: 0, yaw: 0, maxV: 0, balloon: 0, reload: 0, daze: 0, boosts: 0, boostT: 0, boostHeld: 0, h: 0, vy: 0, oil: 0, oils: 0 };
+    finished: false, finishTime: 0, yaw: 0, maxV: 0, balloon: 0, reload: 0, daze: 0, boosts: 0, boostT: 0, boostHeld: 0, h: 0, vy: 0, oil: 0, oils: 0, att: 0, attV: 0, fly: 0, landN: 0, landMis: 0, landLoss: 0 };
 }
 
 // How fast the grade changes along the road (per metre). Positive on a crest, where the road bends downward.
@@ -329,7 +337,24 @@ export function stepKart(k, tr, tune, dt, o) {
       k.v += o.grade * impact / (1 + o.grade * o.grade); // the road takes the part of the motion square to its surface; on a downslope the rest of the fall becomes speed along it
       if (impact > LAND_HARD) k.v *= 1 - Math.min(0.3, (impact - LAND_HARD) * 0.05); // a hard landing scrubs speed
     }
+    if (k.fly) { // v1.66: the end of a real flight: how far off parallel to the road it came down
+      const mis = wrapAngle(k.att - -Math.atan(o.grade)), loss = landingLoss(mis);
+      k.v *= 1 - loss; k.landN = (k.landN || 0) + 1; k.landMis = mis; k.landLoss = loss; k.fly = 0;
+    }
     k.h = 0; k.vy = vRoad;
+  }
+  if (k.wall) k.fly = 0;
+  else if (k.h > AIR_H && !k.fly) { // flying from the moment it is clearly off the road until the wheels touch again
+    k.fly = 1;
+    if (tr.jumpKick) for (const j of tr.jumps) if (k.s > j - 20 && k.s < j + 6) { k.vy += k.v * tr.jumpKick; break; } // v1.66: leaving a jump: the steeper lip
+  }
+  if (k.fly) { // flying: the rider's weight tips it (a kart can't flip right over: it stops at about 55 degrees nose-down, 45 nose-up)
+    k.attV += (k.tuck ? -PITCH_ACC : PITCH_ACC) * dt; k.att += k.attV * dt;
+    if (k.att < -0.96) { k.att = -0.96; k.attV = Math.max(0, k.attV); } else if (k.att > 0.79) { k.att = 0.79; k.attV = Math.min(0, k.attV); }
+  }
+  else { // on the road: along the road, turning with it (what it takes off with)
+    const gi = Math.max(1, Math.min(tr.n - 2, Math.round(k.s / DS))), dg = (tr.grade[gi + 1] - tr.grade[gi - 1]) / (2 * DS);
+    k.att = -Math.atan(o.grade); k.attV = -dg / (1 + o.grade * o.grade) * sdot * PITCH_INHERIT;
   }
   if (k.h > AIR_H) { k.airTime += dt; if (k.h > k.maxAir) k.maxAir = k.h; } // awards
   if (k.wallHit > 0.3) k.scrapeT += dt;
@@ -496,6 +521,10 @@ export function botControl(k, tr, tune, o, o2, dt = 0) {
   k.brake = brake;
   sample(tr, k.s + 25, o2);
   k.tuck = !k.noTuck && !brake && Math.abs(o.kap) < 0.015 && Math.abs(o2.kap) < 0.015 ? 1 : 0;
+  if (k.fly) { // v1.66: in the air, tuck and sit up to come down parallel to the road it will land on
+    sample(tr, k.s + Math.max(8, k.v * 0.6), o2);
+    k.tuck = k.att + k.attV * 0.35 - -Math.atan(o2.grade) > 0 ? 1 : 0;
+  }
 }
 
 // v1.47: where to draw a kart t seconds after its newest physics step (t < one step). The physics moves in steps of 1/120 s but a
@@ -564,7 +593,7 @@ function tickStatus(k, dt, tr) {
   if (k.boostT > 0) k.boostT = Math.max(0, k.boostT - dt);
   if (k.oil > 0) k.oil = Math.max(0, k.oil - dt);
   if (!(k.fallen > 0)) { k.out = 0; return false; }
-  k.fallen -= dt; k.v *= Math.exp(-dt * 3); k.steer = 0; k.brake = 0; k.tuck = 0; k.h = 0; k.vy = 0;
+  k.fallen -= dt; k.v *= Math.exp(-dt * 3); k.steer = 0; k.brake = 0; k.tuck = 0; k.h = 0; k.vy = 0; k.fly = 0;
   if (k.fallen <= 0) { k.fallen = 0; k.psi = 0; k.v = 2; k.ghost = GHOST_TIME; const c = k.laneC ?? 0, m = k.laneC != null ? k.laneW / 2 - 0.6 : Math.min(2.8, (tr?.halfW || HALF_W) - (tr?.launch ? RAMP_R + 0.1 : 0.9)); k.d = Math.max(c - m, Math.min(c + m, k.d)); }
   return true;
 }
@@ -662,13 +691,13 @@ export function standings(race) {
 const r2 = (x) => Math.round(x * 100) / 100, r3 = (x) => Math.round(x * 1000) / 1000;
 
 export function packKart(k) {
-  const flags = (k.tuck ? 1 : 0) | (k.finished ? 2 : 0) | (k.fallSide > 0 ? 4 : 0) | (k.assist ? 8 : 0) | (k.balloon ? 16 : 0) | (k.boostHeld ? 32 : 0) | (k.out ? 64 : 0) | (k.wall ? 128 : 0);
-  return [k.id, r2(k.s), r2(k.d), r3(k.psi), r2(k.v), r3(k.steer), r2(k.brake), r3(k.tip), r3(k.fallen), r2(k.ghost), r3(k.slip), r3(k.yaw), flags, r2(k.daze), k.boosts, r2(k.boostT), r2(k.h), r2(k.vy), r2(k.oil), k.oils];
+  const flags = (k.tuck ? 1 : 0) | (k.finished ? 2 : 0) | (k.fallSide > 0 ? 4 : 0) | (k.assist ? 8 : 0) | (k.balloon ? 16 : 0) | (k.boostHeld ? 32 : 0) | (k.out ? 64 : 0) | (k.wall ? 128 : 0) | (k.fly ? 256 : 0);
+  return [k.id, r2(k.s), r2(k.d), r3(k.psi), r2(k.v), r3(k.steer), r2(k.brake), r3(k.tip), r3(k.fallen), r2(k.ghost), r3(k.slip), r3(k.yaw), flags, r2(k.daze), k.boosts, r2(k.boostT), r2(k.h), r2(k.vy), r2(k.oil), k.oils, r3(k.att), r3(k.attV)];
 }
 
 export function unpackKart(a, k) {
-  const [id, s, d, psi, v, steer, brake, tip, fallen, ghost, slip, yaw, flags, daze = 0, boosts = 0, boostT = 0, h = 0, vy = 0, oil = 0, oils = 0] = a;
-  Object.assign(k, { id, s, d, psi, v, steer, brake, tip, fallen, ghost, slip, yaw, daze, boosts, boostT, h, vy, oil, oils, boostHeld: flags & 32 ? 1 : 0,
-    tuck: flags & 1 ? 1 : 0, finished: !!(flags & 2), fallSide: flags & 4 ? 1 : -1, assist: !!(flags & 8), balloon: flags & 16 ? 1 : 0, out: flags & 64 ? 1 : 0, wall: flags & 128 ? 1 : 0 });
+  const [id, s, d, psi, v, steer, brake, tip, fallen, ghost, slip, yaw, flags, daze = 0, boosts = 0, boostT = 0, h = 0, vy = 0, oil = 0, oils = 0, att = 0, attV = 0] = a;
+  Object.assign(k, { id, s, d, psi, v, steer, brake, tip, fallen, ghost, slip, yaw, daze, boosts, boostT, h, vy, oil, oils, att, attV, boostHeld: flags & 32 ? 1 : 0,
+    tuck: flags & 1 ? 1 : 0, finished: !!(flags & 2), fallSide: flags & 4 ? 1 : -1, assist: !!(flags & 8), balloon: flags & 16 ? 1 : 0, out: flags & 64 ? 1 : 0, wall: flags & 128 ? 1 : 0, fly: flags & 256 ? 1 : 0 });
   return k;
 }

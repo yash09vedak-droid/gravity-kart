@@ -1,0 +1,75 @@
+{
+ "id": "jumps",
+ "title": "Jumps & landing",
+ "scenes": [
+  {
+   "scene": "jump",
+   "start": 0.6,
+   "lines": [
+    {
+     "text": "Let's understand how to land your jumps, without losing speed.",
+     "start": 0.6,
+     "end": 3.992
+    },
+    {
+     "text": "Big jumps throw your kart high into the air. And up there, your weight decides which way the kart tips.",
+     "start": 4.292,
+     "end": 10.286666666666665
+    },
+    {
+     "text": "Hold Shift to tuck, and your weight moves forward, so the nose starts dipping down.",
+     "start": 10.586666666666666,
+     "end": 15.088
+    },
+    {
+     "text": "Sit up, and your weight shifts back, so the nose starts lifting up.",
+     "start": 15.388,
+     "end": 18.886666666666667
+    },
+    {
+     "text": "It's just like a seesaw. Whichever end you lean on, that end goes down.",
+     "start": 19.186666666666667,
+     "end": 23.304000000000002
+    }
+   ],
+   "end": 24.004
+  },
+  {
+   "scene": "land",
+   "start": 24.004,
+   "lines": [
+    {
+     "text": "Now, the landing.",
+     "start": 24.004,
+     "end": 24.964000000000002
+    },
+    {
+     "text": "Come down nose first, and the front slams into the road. It's like tripping over your own feet. You lose a lot of speed.",
+     "start": 25.214000000000002,
+     "end": 31.87
+    },
+    {
+     "text": "Come down tail first, and the back slams down instead. That bump knocks your speed away too.",
+     "start": 32.17,
+     "end": 37.546
+    },
+    {
+     "text": "But land flat, parallel to the road, and you roll away with all your speed.",
+     "start": 37.846,
+     "end": 42.17666666666666
+    },
+    {
+     "text": "So in the air, tuck and sit up, a little at a time, to keep the kart level. Watch the level on your screen. When it turns green, hold it.",
+     "start": 42.526666666666664,
+     "end": 50.44133333333333
+    },
+    {
+     "text": "Land it flat, and keep your speed!",
+     "start": 50.74133333333333,
+     "end": 52.59733333333333
+    }
+   ],
+   "end": 53.39733333333333
+  }
+ ]
+}

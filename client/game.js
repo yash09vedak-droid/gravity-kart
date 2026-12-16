@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { wrapAngle, HALF_W, FINISH_PAD, FALL_TIME, OFF_TIME, TUNE_DEFAULT, LANE_W, LAND_W, RAMP_L, RAMP_H, RAMP_AT, RAMP_R, RAMP_WALL, wallAt, moveOn as moveOnCore, finishS, laneStarts, trackFor, sample, worldPos, createRace, stepRace, standings, dragForce, draftTarget, DRAFT, TUCK_CUT, wallTopAt, WALL_TOP } from '../shared/core.js';
+import { wrapAngle, LAND_TOL, HALF_W, FINISH_PAD, FALL_TIME, OFF_TIME, TUNE_DEFAULT, LANE_W, LAND_W, RAMP_L, RAMP_H, RAMP_AT, RAMP_R, RAMP_WALL, wallAt, moveOn as moveOnCore, finishS, laneStarts, trackFor, sample, worldPos, createRace, stepRace, standings, dragForce, draftTarget, DRAFT, TUCK_CUT, wallTopAt, WALL_TOP } from '../shared/core.js';
 import { createMusic, pickSection } from './music.js';
 import { initFullscreen } from './fullscreen.js';
 import { createSfx } from './sfx.js';
@@ -635,6 +635,10 @@ function placeKart(k, mesh, t) {
   if (!flying) {
     const i = Math.max(1, Math.min(tr.n - 2, Math.round(k.s / DSTEP))), g = tr.grade[i], dg = (tr.grade[i + 1] - tr.grade[i - 1]) / (2 * DSTEP);
     ud.pitch = -Math.atan(g); ud.pRate = -dg / (1 + g * g) * k.v * Math.cos(k.psi);
+  } else if (k.fly && k.att != null) { // v1.66: the physics now owns the pitch in the air (tuck noses down, upright lifts the nose)
+    ud.pitch = k.att;
+    hF.set(vF.x, 0, vF.z).normalize(); vF.copy(hF).multiplyScalar(Math.cos(ud.pitch)).addScaledVector(UPV, Math.sin(ud.pitch)).normalize();
+    vX.crossVectors(vF, UPV).normalize(); vN.crossVectors(vX, vF).normalize();
   } else if (ud.pitch != null && dt < 1) {
     ud.pitch = Math.max(-0.9, Math.min(0.6, ud.pitch + ud.pRate * dt));
     hF.set(vF.x, 0, vF.z).normalize(); vF.copy(hF).multiplyScalar(Math.cos(ud.pitch)).addScaledVector(UPV, Math.sin(ud.pitch)).normalize();
@@ -1130,6 +1134,7 @@ function updHud() {
   $('hArc').setAttribute('stroke-dashoffset', String(100 - Math.min(100, spd * 3.6 / 1.3))); // dial: full at 130 km/h
   $('momF').style.width = Math.min(100, w.v / 30 * 100) + '%';
   updatePhys(w);
+  airHud(p);
   $('slip').style.opacity = w.slip > 0.05 ? 1 : 0;
   const bal = $('bal'); const showBal = p.tip > 0.02 || Math.abs(p.steer) > 1.02;
   bal.style.opacity = showBal ? 1 : 0; $('balF').style.width = Math.min(100, p.tip * 100) + '%';
@@ -1142,6 +1147,28 @@ function updHud() {
   else if (race.time < 0.8) { cd.style.display = 'flex'; $('cdN').textContent = 'GO!'; }
   else cd.style.display = 'none';
   drawMini();
+}
+// ---- v1.66: in the air a small level shows your kart's nose against the slope you will land on; each landing says how it went ----
+const PO = {}; let shownLand = null, flyFrom = 0, wasFly = false;
+function airHud(p) {
+  const pi = $('pitchInd'), fl = !!p.fly && !(p.fallen > 0) && !p.finished;
+  if (fl && !wasFly) flyFrom = race.time; wasFly = fl;
+  if (pi) {
+    pi.classList.toggle('on', fl);
+    if (fl) {
+      sample(tr, p.s + Math.max(8, p.v * 0.6), PO); const tgt = -Math.atan(PO.grade), off = p.att - tgt, ok = Math.abs(off) < LAND_TOL;
+      $('piKart').style.transform = `rotate(${(-p.att * 57.3).toFixed(1)}deg)`; $('piRoad').style.transform = `rotate(${(-tgt * 57.3).toFixed(1)}deg)`;
+      pi.classList.toggle('ok', ok); $('piTxt').textContent = ok ? 'LEVEL: hold it' : off > 0 ? 'Nose up: tuck (Shift)' : 'Nose down: sit up';
+    }
+  }
+  if (p.landN !== shownLand) {
+    if (shownLand != null && p.landN > shownLand && race.time - flyFrom > 0.45) {
+      const L = p.landLoss || 0;
+      if (L > 0.03) { toast(`${p.landMis < 0 ? 'Nose-down' : 'Nose-up'} landing: -${Math.round(L * 100)}% speed`, true); shake = Math.max(shake, 0.2 + L); }
+      else toast('Clean landing! No speed lost', false);
+    }
+    shownLand = p.landN;
+  }
 }
 // ---- air drag and slipstream readouts ----
 const physOn = () => !$('phys').classList.contains('off');

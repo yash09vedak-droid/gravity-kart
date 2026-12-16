@@ -1,5 +1,5 @@
 # Gravity Karts intro video (v1.65.0)
-Makes the four Gravity Karts lessons in `client/public/intro/`: basics, drag, corners, slipstream (`<id>.mp4` + `<id>.jpg` thumbnail; 1280x720, captions in their own strip under the picture). `LESSONS` in script.py says which scenes go in which lesson.
+Makes the five Gravity Karts lessons in `client/public/intro/`: basics, drag, corners, slipstream, jumps (v1.66) (`<id>.mp4` + `<id>.jpg` thumbnail; 1280x720, captions in their own strip under the picture). `LESSONS` in script.py says which scenes go in which lesson.
 1. `script.py`: the narration, one list per scene, one caption per line. Edit lines here.
 2. `voice.py [voice]`: Kokoro TTS (kokoro-onnx, Apache 2.0, commercial use allowed), v1.65.1 uses `python3 voice.py af_heart+af_bella:0.6` (a 60/40 blend, Yash's pick). Lines in script.py can carry their own pause and speed. Needs `pip install kokoro-onnx soundfile` and the full-quality `kokoro-v1.0.onnx` (not int8: it sounds flatter) + `voices-v1.0.bin` from the kokoro-onnx GitHub releases. Writes voice-<lesson>.wav and timing-<lesson>.json for each lesson (add lesson ids after the voice to redo only those) (about 4 min on 2 CPU cores).
    Other voices to try: am_michael, am_fenrir, bf_emma, bm_george.

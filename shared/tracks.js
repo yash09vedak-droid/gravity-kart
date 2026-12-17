@@ -183,7 +183,7 @@ export const TRACKS = [
   { name: 'Hillside', blurb: 'banked hairpins', ctrl: HILLSIDE, grade: hill, minGrade: 0.03, smooth: 8 },
   { name: 'Long Haul', blurb: 'a marathon of long wiggly lanes', ctrl: LONG_HAUL, grade: (s) => 0.055 + 0.02 * Math.sin(s / 170) + 0.012 * Math.sin(s / 53) + (s < 60 ? -0.01 : 0), minGrade: 0.03, smooth: 8 },
   { name: 'Razor', blurb: 'hairpins and tight chicanes', ctrl: RAZOR, jumps: 0, grade: (s) => (s < 60 ? 0.05 : 0.085 + 0.015 * Math.sin(s / 70)), minGrade: 0.04, smooth: 8 },
-  { name: 'Straight Drop', blurb: 'dead straight, with sudden drops and flats', ctrl: STRAIGHT, grade: drop, minGrade: 0.005, smooth: 5, abreast: 4, jumpKick: 0 }, // v1.66: keeps its old jumps (fast and straight)
+  { name: 'Straight Drop', blurb: 'dead straight, with sudden drops and flats', ctrl: STRAIGHT, grade: drop, minGrade: 0.005, smooth: 5, abreast: 4 }, // v1.67.4: launches like the other maps now (Yash wants the air); v1.66 had kept its old jumps
   { name: 'Slalom', blurb: 'fast esses that tighten', ctrl: SLALOM, grade: (s) => (s < 60 ? 0.05 : 0.09 + 0.012 * Math.sin(s / 90)), minGrade: 0.04, smooth: 8 },
   { name: 'Launch Pad', blurb: 'brake late and you fly off the outside', ctrl: LAUNCH_A.ctrl, grade: launchGrade(LAUNCH_A.marks, 0.14, 0.05), minGrade: 0.04, smooth: 10, launch: true, jumps: 0 },
   { name: 'Skyfall', blurb: 'faster, tighter, higher', ctrl: LAUNCH_B.ctrl, grade: launchGrade(LAUNCH_B.marks, 0.17, 0.05), minGrade: 0.04, smooth: 10, launch: true, jumps: 0 },

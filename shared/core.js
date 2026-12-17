@@ -35,6 +35,12 @@ export const LAND_HARD = 3;    // m/s of downward impact on landing before it co
 // then the rider's weight tips it: tucked (weight forward) the nose drops, upright (weight back) the nose rises, PITCH_ACC rad/s^2 either way.
 // Landing more than LAND_TOL off parallel to the road costs speed, growing with the angle (nose-down digs in a little worse), up to half.
 export const PITCH_ACC = 0.7, PITCH_INHERIT = 0.3, LAND_TOL = 0.09, LAND_LOSS_MAX = 0.5;
+// v1.67.4 (Yash): sitting up is stronger than tucking. Upright, the rider's weight sits at the back (PITCH_BACK) and the rider's body, high above
+// the low sleek kart, catches the wind (PITCH_DRAG * v^2): both lift the nose, the drag more the faster you go (capped at PITCH_UP_MAX).
+// Tucked, the weight moves forward: nose down at PITCH_ACC. And the posture you leave the ramp in sets the first spin: sitting up as the
+// kart leaves the lip kicks the nose up (TAKEOFF_UP rad/s at 90 km/h and above; 0.3 + 0.0008 v^2 = 0.8 rad/s^2 at 90 km/h), tucked tips it down a little (TAKEOFF_TUCK).
+export const PITCH_BACK = 0.3, PITCH_DRAG = 0.0008, PITCH_UP_MAX = 1.6, TAKEOFF_UP = 0.35, TAKEOFF_TUCK = 0.1;
+export const pitchAcc = (tuck, v) => (tuck ? -PITCH_ACC : Math.min(PITCH_UP_MAX, PITCH_BACK + PITCH_DRAG * v * v));
 export function landingLoss(mis) { const m = Math.abs(mis) - LAND_TOL; return m <= 0 ? 0 : Math.min(LAND_LOSS_MAX, LAND_LOSS_MAX * Math.pow(m / 0.5, 1.2) * (mis < 0 ? 1.15 : 1)); }    // m/s of downward impact on landing before it costs speed
 export const TUNE_DEFAULT = { slope: 1.3, grip: 1.0, drag: 1.0, brake: 1.0, bots: 5, skill: 0.92 };
 
@@ -347,9 +353,10 @@ export function stepKart(k, tr, tune, dt, o) {
   else if (k.h > AIR_H && !k.fly) { // flying from the moment it is clearly off the road until the wheels touch again
     k.fly = 1;
     if (tr.jumpKick) for (const j of tr.jumps) if (k.s > j - 20 && k.s < j + 6) { k.vy += k.v * tr.jumpKick; break; } // v1.66: leaving a jump: the steeper lip
+    k.attV += k.tuck ? -TAKEOFF_TUCK : TAKEOFF_UP * Math.min(1, k.v / 25); // v1.67.4: the posture you leave the lip in
   }
   if (k.fly) { // flying: the rider's weight tips it (a kart can't flip right over: it stops at about 55 degrees nose-down, 45 nose-up)
-    k.attV += (k.tuck ? -PITCH_ACC : PITCH_ACC) * dt; k.att += k.attV * dt;
+    k.attV += pitchAcc(k.tuck, k.v) * dt; k.att += k.attV * dt;
     if (k.att < -0.96) { k.att = -0.96; k.attV = Math.max(0, k.attV); } else if (k.att > 0.79) { k.att = 0.79; k.attV = Math.min(0, k.attV); }
   }
   else { // on the road: along the road, turning with it (what it takes off with)

@@ -100,6 +100,6 @@ test('jumps: real flights, higher the faster you go, and still modest at 119 km/
       for (let n = 0; n < 4 * 120 && k.s < j + 70; n++) { stepKart(k, tr, T, H, O); k.v = Math.max(k.v, v); maxH = Math.max(maxH, k.h); } return maxH; };
     const h24 = fly(24), h33 = fly(33);
     assert.ok(h33 > h24 * 2, `${h24.toFixed(2)} m at 86 km/h, ${h33.toFixed(2)} m at 119 km/h`);
-    assert.ok(h33 > 0.8 && h33 < JUMP_H_MAX * 2, `${h33.toFixed(2)} m at 119 km/h`);
+    assert.ok(h33 > 0.8 && h33 < 3.2, `${h33.toFixed(2)} m at 119 km/h`); // v1.67.4: Straight Drop has the launch kick now (Yash wants the air); still lands on the downslope
   }
 });

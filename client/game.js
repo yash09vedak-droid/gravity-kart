@@ -13,7 +13,8 @@ import { createSumo, floorTex } from './sumo.js';
 import { computeAwards } from '../shared/awards.js';
 import { TRACKS, lengthsOf } from '../shared/tracks.js';
 import { initLobby } from './lobby.js';
-import { loadModels, modelsReady, buildKartModel, buildBumperModel, CHAR_NAMES } from './models.js';
+import { loadModels, modelsReady, buildKartModel, buildBumperModel, CHAR_NAMES, loadKart, kartLoaded } from './models.js';
+import { KARTS, botKart } from '../shared/garage.js'; // v1.67: the Garage
 import { ROSTER, pickRivals, watchRace, preRaceTalk, line as rivalLine, tally, liveGrudge, remember, cleanMemory, emptyMemory, aggroFor } from '../shared/rivals.js';
 import { createTilt } from './tilt.js';
 import { initPhone } from './phone.js';
@@ -31,9 +32,9 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { drawPreview, trackFacts } from './preview.js';
 import { byLength, statLine, MAP_GROUPS, groupOf, groupMaps } from '../shared/trackstats.js';
 import { MISSIONS, TIERS, tierOpen, tierDone, inTier, titleFor, missionProgress, watchRun, tickRun, summarize } from '../shared/missions.js';
-import { getProgress, settleRace, noteAgain, doubleCoins } from './progress.js';
+import { getProgress, settleRace, noteAgain, doubleCoins, buyItem, equipItem, myKart } from './progress.js';
 import { GAME, GAME_NAME } from './which-game.js';
-import { setupIntro, offerIntro, playLesson, fillLessons } from './intro.js'; // v1.65.2: Gravity Karts lessons (videos)
+import { setupIntro, offerIntro, playLesson, fillLessons, introOpen } from './intro.js'; // v1.65.2: Gravity Karts lessons (videos)
 import { initCrazy, crazy } from './crazy.js';
 
 try { await Promise.race([Promise.all([document.fonts.load('400 56px Bungee'), document.fonts.load('700 36px Barlow')]), new Promise((r) => setTimeout(r, 2500))]); } catch (e) {}
@@ -482,7 +483,8 @@ const visorM = lam({ color: '#0e1a24' }), helmetM = lam({ color: '#f4f4f4' }), g
 const blobM = new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false });
 // Which of the eight riders a racer is: online it comes from the server, solo you pick yours and the bots get a spread of the others.
 const charOf = (k, i, me) => { const mine = (+S.char || 0) % 8; if (k.char !== undefined) return k.char; if (me) return mine; const c = (i * 3 + 1) % 8; return c === mine ? (c + 1) % 8 : c; };
-loadModels(); // Blender kart and riders; until they arrive (or if they fail) the built-in kart is used
+loadModels().then(() => { if (GAME === 'gravity') { loadKart(myKart()); setTimeout(() => KARTS.forEach((K) => loadKart(K.id)), 1500); } }); // yours first // Blender kart and riders; until they arrive (or if they fail) the built-in kart is used. v1.67: then the Garage karts, in the background (bots drive them too)
+const kartIdOf = (k, i, me) => (GAME !== 'gravity' ? 'toy' : k.kart || (me ? myKart() : botKart(k.name || 'Bot ' + i))); // v1.67: online karts bring theirs; bots pick from their name
 const kartColor = (k, i, me) => (k.color !== undefined ? COLORS[k.color] : me ? '#ff6a1a' : KCOL[i % KCOL.length]); // online karts bring their colour
 
 const _Y = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3();
@@ -520,7 +522,7 @@ function buddyRider(col, hat = 3) {
 const dropKart = (m) => { scene.remove(m); if (m.userData.buddy) disposeBuddy(m.userData.buddy); }; // the Buddy's meshes are its own
 // The same kart built from the Blender models. Pieces keep the names and positions the animation below relies on (upper, bar, lever, pupils).
 function glbKart(k, i, player, col) {
-  const ch = charOf(k, i, player), g = new THREE.Group(), m = buildKartModel(ch, col, !shiny()), r = buddyRider(col, ch);
+  const ch = charOf(k, i, player), g = new THREE.Group(), m = buildKartModel(ch, col, !shiny(), kartIdOf(k, i, player)), r = buddyRider(col, ch);
   m.parts.forEach((p) => g.add(p)); g.add(r.upper); g.userData.buddy = r.buddy;
   const plate = new THREE.Mesh(geo.plate, numberPlate(i + 1)); plate.position.set(0, 0.36, -0.94); plate.rotation.set(-0.5, Math.PI, 0); g.add(plate);
   const armGeo = bake([[geo.limb2, col, 0, 0, 0]]);
@@ -1298,7 +1300,7 @@ function showCoins(r) {
   }
   box.hidden = false;
 }
-function refreshCoins() { const p = getProgress(); $('gCoins').textContent = p.coins; $('misCoins').textContent = p.coins; $('misTitle').textContent = p.title ? 'Title: ' + p.title : 'Finish a whole tier to earn a title'; }
+function refreshCoins() { const p = getProgress(); $('gCoins').textContent = p.coins; $('garCoins').textContent = p.coins; $('misCoins').textContent = p.coins; $('misTitle').textContent = p.title ? 'Title: ' + p.title : 'Finish a whole tier to earn a title'; }
 function drawMissions() {
   refreshCoins(); const p = getProgress(), box = $('misList'); box.replaceChildren();
   for (const { tier, title } of TIERS) {
@@ -1311,6 +1313,32 @@ function drawMissions() {
   }
 }
 $('gMis').addEventListener('click', () => { drawMissions(); modal('misBox'); }); $('misClose').addEventListener('click', () => modal(null));
+// ---- v1.67: Garage: buy karts with coins (looks only; every kart drives the same) ----
+let garSure = null, garSureT = 0; const GAR_SURE_MS = 8000; const nIN = (n) => n.toLocaleString('en-IN');
+function drawGarage() {
+  const p = getProgress(), mine = myKart(); $('garCoins').textContent = p.coins;
+  $('garList').replaceChildren(...KARTS.map((K) => {
+    const owned = K.price === 0 || p.owned.includes('kart:' + K.id), card = document.createElement('div'); card.className = 'gar' + (mine === K.id ? ' on' : '');
+    card.innerHTML = `<img alt="" loading="lazy" src="${import.meta.env?.BASE_URL || '/'}karts/${K.id}.jpg"><div><b>${K.name}</b><small>${K.tag}</small></div>`;
+    const b = document.createElement('button'); b.type = 'button';
+    if (mine === K.id) { b.textContent = 'Driving'; b.disabled = true; }
+    else if (owned) { b.textContent = 'Drive this'; b.className = 'own'; b.addEventListener('click', () => { equipItem('kart:' + K.id); garDone(); }); }
+    else if (p.coins < K.price) { b.textContent = `${nIN(K.price)} coins · need ${nIN(K.price - p.coins)} more`; b.disabled = true; }
+    else {
+      const sure = garSure === K.id && performance.now() - garSureT < GAR_SURE_MS; // tap twice to buy, so a stray tap never spends coins
+      b.textContent = sure ? `Tap again to buy for ${nIN(K.price)}` : `Buy · ${nIN(K.price)} coins`; if (sure) b.className = 'sure';
+      b.addEventListener('click', () => {
+        if (!(garSure === K.id && performance.now() - garSureT < GAR_SURE_MS)) { garSure = K.id; garSureT = performance.now(); drawGarage(); return; }
+        garSure = null; const r = buyItem('kart:' + K.id, true);
+        if (r.ok) { toast(`${K.name} is yours!`, true); loadKart(K.id); } else toast(r.why === 'coins' ? 'Not enough coins yet' : 'Could not buy that', true);
+        garDone();
+      });
+    }
+    card.querySelector('div').append(b); return card;
+  }));
+}
+function garDone() { refreshCoins(); drawGarage(); lobby.resendLook?.(); loadKart(myKart()).then(() => { homeLook = ''; }); }
+$('gGar').addEventListener('click', () => { drawGarage(); modal('garBox'); }); $('misGar').addEventListener('click', () => { drawGarage(); modal('garBox'); }); $('garClose').addEventListener('click', () => modal(null));
 refreshCoins();
 
 // ---------- watching the racers who are still going (after you finish) ----------
@@ -1351,16 +1379,17 @@ const HOME = { s: 43, kartD: -1.2, kartPsi: -0.9, buddyD: 0.9, dist: 6.0, camH: 
 let homeG = null, homeBuddy = null, homeLook = '';
 const homeOn = () => !!homeG && ($('menu').style.display !== 'none' || lobbyBg()) && state === 'menu';
 function placeOnTrack(obj, s, d, psi) { const k = { s, d, psi, h: 0, vy: 0, v: 1 }; kartFrame(k); wheelFit(k); obj.position.copy(vP); const m = new THREE.Matrix4().makeBasis(vX, vN, vF.clone().negate()); obj.quaternion.setFromRotationMatrix(m); } // v1.62.1: sits on all four wheels, none sunk into a sloping road
+const homeKey = (look) => `${look ? look.color + '|' + look.char : ''}|${myKart()}|${kartLoaded(myKart())}`; // v1.67: + your Garage kart, once it has loaded
 function homeScene(on, look = null) { // look: { color, char } in a friends' room, so the mascot and kart are yours (v1.60.1)
-  homeLook = look ? `${look.color}|${look.char}` : '';
+  homeLook = homeKey(look);
   if (homeG) { scene.remove(homeG); homeG = null; homeBuddy = null; if (camera.view?.enabled) camera.clearViewOffset(); }
   if (!on) return;
   homeG = new THREE.Group(); scene.add(homeG);
-  if (modelsReady()) { const k = new THREE.Group(), m = buildKartModel(0, look?.color || '#ffb21a', !shiny()); k.add(...m.parts); placeOnTrack(k, HOME.s, HOME.kartD, HOME.kartPsi); homeG.add(k); } // an empty kart, waiting
+  if (modelsReady()) { const k = new THREE.Group(), m = buildKartModel(0, look?.color || '#ffb21a', !shiny(), myKart()); k.add(...m.parts); placeOnTrack(k, HOME.s, HOME.kartD, HOME.kartPsi); homeG.add(k); } // an empty kart, waiting
   if (buddyReady()) { homeBuddy = makeBuddy(look?.color || '#ffc21a', look ? look.char % 8 : 3, !shiny(), !lowQ()); placeOnTrack(homeBuddy.root, HOME.s + 0.3, HOME.buddyD, 0); homeG.add(homeBuddy.root); }
 }
 function homeTick(t) {
-  const want = lobbyBg() ? lobby.look() : null; if ((want ? `${want.color}|${want.char}` : '') !== homeLook) homeScene(true, want); // the lobby shows your own look
+  const want = lobbyBg() ? lobby.look() : null; if (homeKey(want) !== homeLook) homeScene(true, want); // the lobby shows your own look
   kartFrame({ s: HOME.s, d: (HOME.kartD + HOME.buddyD) / 2, psi: 0, h: 0, vy: 0, v: 1 }); // between the Buddy and the kart; vF points downhill, toward the camera
   sun.position.set(vP.x + 70, vP.y + 95, vP.z + 45); sun.target.position.copy(vP);
   const C = vP.clone().addScaledVector(vN, HOME.aim), sway = Math.sin(t * 0.25) * 0.3;
@@ -2066,6 +2095,7 @@ function lagCheck(ms) { // Low is still too slow after the automatic resolution 
 function frame(now) {
   requestAnimationFrame(frame);
   crazy.playing(((state === 'race' || state === 'online') && race && player && $('res').style.display !== 'flex') || (state === 'sumo' && $('suEnd').hidden)); // tells CrazyGames when someone is actually playing
+  if (introOpen() && state !== 'race' && state !== 'online') { last = now; return; } // v1.67.1: a lesson covers the menu: stop drawing the 3D scene so the video gets the graphics card (it stalled on laptops)
   if (S.quality === 'lite' && S.fps !== 'max' && now - lastDraw < 29) return; lastDraw = now; // Lite: 30 fps by default (the 120 Hz simulation is unaffected)
   renderer.info.reset();
   const real = Math.max(0, Math.min(0.25, (now - last) / 1000)); // online must make 120 inputs a second even at low frame rates
@@ -2266,7 +2296,7 @@ for (const [id, key] of [['musR', 'music'], ['sfxR', 'sfx']]) { // volume slider
 }
 // ---- Chaos Club home: top bar, settings and how-to panels, the card row
 function whoChip() { const n = $('mName').value.trim() || 'Racer'; $('hName').textContent = n; $('kName').textContent = n; $('gName').textContent = n; $('hAv').textContent = n[0].toUpperCase(); }
-function modal(id) { for (const m of ['setBox', 'howBox', 'misBox']) $(m).hidden = m !== id; document.querySelectorAll('.hnav button').forEach((b) => b.classList.toggle('on', b.id === { setBox: 'nSet', howBox: 'nHow' }[id] || (!id && b.id === 'nHome'))); }
+function modal(id) { for (const m of ['setBox', 'howBox', 'misBox', 'garBox']) $(m).hidden = m !== id; document.querySelectorAll('.hnav button').forEach((b) => b.classList.toggle('on', b.id === { setBox: 'nSet', howBox: 'nHow' }[id] || (!id && b.id === 'nHome'))); }
 $('nHome').addEventListener('click', () => { modal(null); $('home').scrollTo({ top: 0, behavior: 'smooth' }); });
 $('hLogo').addEventListener('click', (e) => { e.preventDefault(); modal(null); });
 $('nGames').addEventListener('click', () => { modal(null); $('games').scrollIntoView({ behavior: 'smooth', block: 'end' }); $('goGravity').focus({ preventScroll: true }); });
@@ -2284,6 +2314,7 @@ whoChip(); cardPage();
 showSection(GAME === 'bumpy' ? 'bump' : 'menu'); document.title = `Chaos Club presents ${GAME_NAME}`;
 // v1.65.2: lesson videos (Gravity Karts only); the basics opens on a first visit. The menu music pauses while one plays.
 setupIntro({ onOpen: () => AU.ctx?.suspend().catch(() => {}), onClose: () => AU.ctx?.resume().catch(() => {}), onError: () => toast('Could not load the intro video', true) });
+if (GAME !== 'gravity') { $('gGar').remove(); $('misGar').remove(); } // v1.67: the Garage is Gravity Karts only (for now)
 if (GAME === 'gravity') { offerIntro(); fillLessons($('howLessons'), (id) => { modal(null); playLesson(id); }); } else $('howLearn')?.remove();
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => AU.init(), { once: true, capture: true }); // browsers only allow sound after a first tap or key: the home music starts then
 

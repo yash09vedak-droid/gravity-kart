@@ -7,8 +7,9 @@ export const LESSONS = [
   { id: 'corners', title: 'Corners & tipping', sub: 'Centrifugal force and why karts tip over', dur: '0:40' },
   { id: 'slipstream', title: 'Slipstream & the slingshot', sub: 'Draft, build momentum, then overtake', dur: '1:10' },
   { id: 'jumps', title: 'Jumps & landing', sub: 'Tuck and sit up in the air to land flat', dur: '1:00' }, // v1.66
+  { id: 'lines', title: 'Racing lines', sub: 'Outside, apex, outside, and keep your momentum', dur: '1:10' }, // v1.67
 ];
-const SEEN = 'gk-basics-shown', DONE = 'gk-lessons'; // v1.66.1: a new key, so people who saw the old single intro get the basics lesson once
+const DONE = 'gk-lessons'; // lessons watched to the end. v1.67.1: the basics opens on every visit until it has been watched to the end (Skip does not count; the old 'gk-basics-shown' key is no longer used)
 const url = (id, ext) => `${import.meta.env?.BASE_URL || '/'}intro/${id}.${ext}`;
 let box = null, hooks = {}, lists = [];
 
@@ -29,7 +30,7 @@ export function fillLessons(root, onPick) {
 }
 
 export function playLesson(id = 'basics') {
-  store.set(SEEN, 1); const L = LESSONS.find((x) => x.id === id) || LESSONS[0];
+  const L = LESSONS.find((x) => x.id === id) || LESSONS[0];
   if (box) closeIntro(true);
   box = el('div', 'gkintro'); box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', `Lesson: ${L.title}`);
   const v = el('video'); v.src = url(L.id, 'mp4'); v.poster = url(L.id, 'jpg'); v.controls = false; v.playsInline = true; v.preload = 'auto'; v.disablePictureInPicture = true; v.setAttribute('controlsList', 'nodownload nofullscreen noremoteplayback'); // v1.66.2: an intro, not a video player: no pause, timeline or volume, only Skip
@@ -62,8 +63,8 @@ function endScreen(L) {
 export function closeIntro(quiet) {
   if (!box) return; const v = box.querySelector('video'); v.pause(); v.removeAttribute('src'); v.load(); box.remove(); box = null; if (!quiet) hooks.onClose?.();
 }
-// First visit to Gravity Karts: open the basics right away
-export function offerIntro() { if (!store.get(SEEN, 0) && !box) playLesson('basics'); }
+// Opening Gravity Karts: show the basics until it has been watched to the end once
+export function offerIntro() { if (!watched().has('basics') && !box) playLesson('basics'); }
 export const introOpen = () => !!box;
 export function setupIntro(h) {
   hooks = h || {};

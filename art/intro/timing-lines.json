@@ -1,0 +1,75 @@
+{
+ "id": "lines",
+ "title": "Racing lines",
+ "scenes": [
+  {
+   "scene": "line",
+   "start": 0.6,
+   "lines": [
+    {
+     "text": "Let's understand the racing line, the fastest way around every corner.",
+     "start": 0.6,
+     "end": 4.504
+    },
+    {
+     "text": "Every corner has a speed limit. Go in faster than your tyres can grip, and you slide wide, or tip over.",
+     "start": 4.803999999999999,
+     "end": 11.14
+    },
+    {
+     "text": "But here's the secret. The wider your curve, the faster you can take it. Think of running around a lamp post, compared to running around a big field.",
+     "start": 11.440000000000001,
+     "end": 19.824
+    },
+    {
+     "text": "So use the whole road. Start on the outside. Cut in, to just touch the inside of the corner. That's called the apex. Then let the kart run back out to the outside.",
+     "start": 20.124000000000002,
+     "end": 30.236000000000004
+    },
+    {
+     "text": "Outside, inside, outside. That's the racing line.",
+     "start": 30.536000000000005,
+     "end": 33.693333333333335
+    }
+   ],
+   "end": 34.39333333333334
+  },
+  {
+   "scene": "flow",
+   "start": 34.39333333333334,
+   "lines": [
+    {
+     "text": "Now, let's keep your momentum.",
+     "start": 34.39333333333334,
+     "end": 36.05733333333334
+    },
+    {
+     "text": "With no engine, every bit of speed you lose is gone, until gravity slowly gives it back.",
+     "start": 36.30733333333334,
+     "end": 41.74733333333334
+    },
+    {
+     "text": "So brake before the corner, while you're still going straight. Then roll through it, nice and smooth.",
+     "start": 42.047333333333334,
+     "end": 47.31666666666667
+    },
+    {
+     "text": "And aim to come out of the corner fast. A fast exit means you're quicker all the way down the next straight.",
+     "start": 47.61666666666667,
+     "end": 53.312666666666665
+    },
+    {
+     "text": "Watch out for the speed killers. Sliding sideways, scraping the walls, and braking when you don't need to.",
+     "start": 53.61266666666666,
+     "end": 59.54333333333333
+    },
+    {
+     "text": "Smooth is fast. Find the line, and keep it rolling!",
+     "start": 59.84333333333333,
+     "end": 62.85133333333333
+    }
+   ],
+   "end": 63.651333333333326
+  }
+ ]
+}

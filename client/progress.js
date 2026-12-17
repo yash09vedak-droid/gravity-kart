@@ -1,6 +1,6 @@
 // v1.49: the player's progress on this device (coins, missions, totals), kept in localStorage under gk-progress.
 // Every change is an op (shared/progress.js). Ops also wait in an outbox so v1.50 can send them to the shared wallet.
-import { cleanProgress, applyOp, newOpId, raceCoins, bumpTotals } from '../shared/progress.js';
+import { cleanProgress, applyOp, newOpId, raceCoins, bumpTotals, kartOf } from '../shared/progress.js';
 import { checkMissions, MISSION_BY_ID } from '../shared/missions.js';
 
 const KEY = 'gk-progress', OUT_KEEP = 300;
@@ -41,3 +41,8 @@ export function settleRace(summary, awards = 0) {
 // v1.54: the race's coins again, after a rewarded ad (CrazyGames). Pays once per race.
 export function doubleCoins(raceId, coins) { return !!raceId && coins > 0 && push({ id: 'x2' + raceId, t: 'bonus', coins }); }
 export function noteAgain() { push({ id: newOpId(), t: 'again' }); }
+// v1.67: the Garage. Returns { ok, why } (why: 'coins', 'owned', 'not owned', 'unknown item').
+function tryOp(op) { const r = applyOp(data, op); if (!r.ok) return r; data = r.data; outbox.push(op); if (outbox.length > OUT_KEEP) outbox.shift(); save(); return { ok: true }; }
+export const buyItem = (item, equip = true) => tryOp({ id: newOpId(), t: 'buy', item, equip });
+export const equipItem = (item) => tryOp({ id: newOpId(), t: 'equip', item });
+export const myKart = () => kartOf(data);

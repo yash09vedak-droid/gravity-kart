@@ -464,7 +464,145 @@ def s_land(c, t, L, D):
     if t > L[5]:
         k = pop(t, L[5]); c.save(); c.translate(640, 560); c.rotate(-0.04); c.scale(k, k); text(c, 'LAND IT FLAT!', 0, 0, 76, 'title', YEL, outline=14); c.restore()
 
-SCENES = {'title': s_title, 'gravity': s_gravity, 'keys': s_keys, 'drag': s_drag, 'tuck': s_tuck, 'tip': s_tip, 'slip': s_slip, 'pass': s_pass, 'outro': s_outro, 'jump': s_jump, 'land': s_land}
+# ---------- v1.67: racing lines lesson ----------
+def phase(t, a, b=1e9, fi=0.4, fo=0.35): return ease((t - a) / fi) * (1 - ease((t - b + fo) / fo))
+CX, CY, CR, RW = 720, 480, 300, 92  # corner: up the left side, a right turn round (CX, CY), out to the right
+def corner_pt(u, off):  # u 0..1 along the centreline (straight in, quarter arc, straight out); off = metres-ish to the left of travel (px)
+    L1, L2, L3 = 330, math.pi * CR / 2, 700; d = u * (L1 + L2 + L3)
+    if d < L1: return CX - CR - off, CY + L1 - d, -math.pi / 2
+    if d < L1 + L2:
+        a = math.pi + (d - L1) / CR; r = CR + off; return CX + r * math.cos(a), CY + r * math.sin(a), a + math.pi / 2
+    return CX + (d - L1 - L2), CY - CR - off, 0.0
+def draw_corner(c, a=1):
+    c.save(); rgba(c, (0.13, 0.45, 0.24), a); c.paint(); c.set_line_cap(C.LINE_CAP_BUTT)
+    pts = [corner_pt(i / 120, 0) for i in range(121)]
+    for w, col in ((RW * 2 + 28, (0.05, 0.05, 0.05)), (RW * 2 + 28, None), (RW * 2, (0.58, 0.58, 0.56))):
+        c.move_to(*pts[0][:2]); [c.line_to(*p[:2]) for p in pts[1:]]; c.set_line_width(w); c.set_line_join(C.LINE_JOIN_ROUND)
+        if col: rgba(c, col, a); c.stroke()
+        else:
+            c.set_dash([28, 28]); rgba(c, YEL, a); c.stroke(); c.set_dash([])
+    c.move_to(*pts[0][:2]); [c.line_to(*p[:2]) for p in pts[1:]]; c.set_line_width(4); c.set_dash([40, 34]); rgba(c, WHITE, 0.5 * a); c.stroke(); c.set_dash([])
+    c.restore()
+def path_line(c, pts, col, a=1, upto=1.0, w=9, dash=None):
+    n = max(2, int(len(pts) * clamp(upto)))
+    c.move_to(*pts[0]); [c.line_to(*p) for p in pts[1:n]]; c.set_line_width(w); c.set_line_cap(C.LINE_CAP_ROUND); c.set_line_join(C.LINE_JOIN_ROUND)
+    if dash: c.set_dash(dash)
+    rgba(c, col, a); c.stroke(); c.set_dash([])
+def bez(p0, p1, p2, p3, n=40): return [((1-u)**3*p0[0]+3*(1-u)**2*u*p1[0]+3*(1-u)*u*u*p2[0]+u**3*p3[0], (1-u)**3*p0[1]+3*(1-u)**2*u*p1[1]+3*(1-u)*u*u*p2[1]+u**3*p3[1]) for u in (i / n for i in range(n + 1))]
+TIGHT = [corner_pt(i / 160, -RW + 22)[:2] for i in range(161)]
+_ap = (CX + (CR - RW + 22) * math.cos(1.25 * math.pi), CY + (CR - RW + 22) * math.sin(1.25 * math.pi))
+_OX, _OY = CX - CR - (RW - 22), CY - CR - (RW - 22)  # outside of the road: left on the way in, top on the way out
+RACE = [(_OX, 760)] + bez((_OX, 620), (_OX, CY + 10), (_ap[0] - 120, _ap[1] + 120), _ap) + bez(_ap, (_ap[0] + 120, _ap[1] - 120), (CX - 10, _OY), (CX + 150, _OY)) + [(1400, _OY)]
+def along(pts, u):
+    u = clamp(u) * (len(pts) - 1); i = min(len(pts) - 2, int(u)); f = u - i; (x0, y0), (x1, y1) = pts[i], pts[i + 1]
+    return x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, math.atan2(y1 - y0, x1 - x0)
+def s_line(c, t, L, D):
+    draw_corner(c); header(c, '', 'RACING LINES', t)
+    # 1. too fast on the tight line: slides wide
+    a1 = phase(t, L[1], L[2])
+    if a1 > 0:
+        path_line(c, TIGHT, RED, 0.8 * a1, w=7, dash=[18, 14])
+        u = clamp((t - L[1] - 0.6) / 3.4); u = u * u * (3 - 2 * u) * 0.62
+        x, y, ang = along(TIGHT, u); slide = ease((u - 0.33) / 0.2) if u > 0.33 else 0
+        if slide > 0:  # past the grip limit: drifts out toward the wall
+            nx, ny = math.cos(ang - math.pi / 2), math.sin(ang - math.pi / 2); x += nx * slide * 120; y += ny * slide * 120; ang -= 0.5 * slide
+            for k in range(6): c.arc(x - math.cos(ang) * (40 + k * 18), y - math.sin(ang) * (40 + k * 18), 6, 0, 7); rgba(c, (0.1, 0.1, 0.1), 0.5 * a1 * slide); c.fill()
+        kart_top(c, x, y, 38, KART_ME, ang, a1)
+        chip(c, 'EVERY CORNER HAS A SPEED LIMIT', 900, 600, 26, a=a1)
+        if slide > 0.5: text(c, 'TOO FAST: SLIDES WIDE!', 900, 380, 40, 'title', RED, a=a1 * pop(t, L[1] + 2.6), outline=8)
+    # 2. lamp post versus a big field
+    a2 = phase(t, L[2], L[3])
+    if a2 > 0:
+        panel(c, 820, 300, 410, 410, a2)
+        text(c, 'THE WIDER THE CURVE,', 1025, 342, 26, 'title', WHITE, a=a2); text(c, 'THE FASTER YOU CAN GO', 1025, 374, 26, 'title', LIME, a=a2)
+        for (cy, r, lab, col, sp) in ((445, 38, 'LAMP POST: tight, slow', RED, 1.0), (580, 72, 'BIG FIELD: wide, fast', LIME, 1.6)):
+            cx = 930 if r < 60 else 930
+            c.arc(cx, cy, r, 0, 7); c.set_line_width(5); c.set_dash([12, 10]); rgba(c, col, a2); c.stroke(); c.set_dash([])
+            if r < 60: c.rectangle(cx - 5, cy - 30, 10, 60); rgba(c, (0.75, 0.75, 0.75), a2); c.fill(); c.arc(cx, cy - 34, 11, 0, 7); rgba(c, YEL, a2); c.fill()
+            else: c.arc(cx, cy, 11, 0, 7); rgba(c, (0.35, 0.65, 0.3), a2); c.fill()
+            ang = (t - L[2]) * sp * (2.2 if r < 60 else 1.0); c.arc(cx + r * math.cos(ang), cy + r * math.sin(ang), 11, 0, 7); rgba(c, ORG, a2); c.fill()
+            for i, w in enumerate(lab.split(': ')): text(c, w.upper() if i == 0 else w, 1030, cy - 6 + i * 30, 24 if i == 0 else 22, 'title' if i == 0 else 'bold', col if i == 0 else WHITE, 'l', a=a2)
+    # 3. the racing line: outside, apex, outside
+    if t > L[3]:
+        a3 = ease((t - L[3]) / 0.4); draw = clamp((t - L[3] - 0.4) / 8.5)
+        if t > L[4]: path_line(c, TIGHT, RED, 0.55 * ease((t - L[4]) / 0.5), w=6, dash=[18, 14])
+        path_line(c, RACE, LIME, a3, upto=draw, w=11)
+        x, y, ang = along(RACE, draw); kart_top(c, x, y, 38, KART_ME, ang, a3)
+        for (tt, lab, (lx, ly), col) in ((L[3] + 1.6, 'OUTSIDE', (RACE[0][0] - 110, 620), YEL), (L[3] + 3.6, 'APEX', (_ap[0] + 62, _ap[1] + 62), WHITE), (L[3] + 7.0, 'OUTSIDE', (1080, CY - CR - RW - 30), YEL)):
+            if t > tt:
+                k = pop(t, tt); chip(c, lab, lx, ly, 26, bg=col if col != WHITE else DG1, fg=(0.1, 0.08, 0) if col != WHITE else WHITE, border=WHITE, a=k)
+                if lab == 'APEX': c.arc(*_ap, 16, 0, 7); rgba(c, RED, k); c.fill_preserve(); rgba(c, WHITE, k); c.set_line_width(4); c.stroke()
+    if t > L[4]:
+        k = pop(t, L[4]); chip(c, 'OUTSIDE  ·  INSIDE  ·  OUTSIDE', 900, 600, 32, bg=YEL, fg=(0.1, 0.08, 0), border=WHITE, a=k)
+        text(c, 'tight line', 600, 470, 26, 'title', RED, a=k, outline=5); text(c, 'racing line', 225, 520, 26, 'title', LIME, a=k, outline=5)
+
+def graph(c, x, y, w, h, a, xlab, ylab):
+    panel(c, x - 30, y - 50, w + 60, h + 110, a)
+    c.move_to(x, y); c.line_to(x, y + h); c.line_to(x + w, y + h); c.set_line_width(4); rgba(c, WHITE, 0.8 * a); c.stroke()
+    text(c, ylab, x + 8, y - 14, 22, 'bold', WHITE, 'l', a=a); text(c, xlab, x + w, y + h + 34, 22, 'bold', WHITE, 'r', a=a)
+def curve(c, x, y, w, h, f, upto, col, a, lw=7):
+    n = max(2, int(80 * clamp(upto))); c.move_to(x, y + h * (1 - f(0)))
+    for i in range(1, n + 1): u = i / 80; c.line_to(x + w * u, y + h * (1 - f(u)))
+    c.set_line_width(lw); c.set_line_cap(C.LINE_CAP_ROUND); rgba(c, col, a); c.stroke()
+def s_flow(c, t, L, D):
+    bg(c); header(c, '', 'KEEP YOUR MOMENTUM', t)
+    # 1. lost speed comes back only slowly
+    a1 = phase(t, L[1], L[2])
+    if a1 > 0:
+        gx, gy, gw, gh = 200, 200, 880, 300; graph(c, gx, gy, gw, gh, a1, 'time', 'SPEED')
+        def sp(u): return 0.8 - 0.45 * ease((u - 0.3) / 0.05) + 0.42 * ease((u - 0.36) / 0.6) * (u > 0.3)
+        curve(c, gx, gy, gw, gh, lambda u: 0.8, 1, WHITE, 0.25 * a1, 4); curve(c, gx, gy, gw, gh, sp, (t - L[1]) / 4.0, YEL, a1)
+        if t > L[1] + 1.4: text(c, 'SPEED LOST: GONE', gx + gw * 0.33 + 20, gy + gh * 0.55, 30, 'title', RED, 'l', a=a1 * pop(t, L[1] + 1.4), outline=6)
+        if t > L[1] + 3.0: text(c, 'gravity gives it back, slowly', gx + gw * 0.62, gy + 40, 26, 'bold', LIME, a=a1 * ease((t - L[1] - 3.0) / 0.5), outline=5)
+    # 2. brake on the straight, then roll through the corner
+    a2 = phase(t, L[2], L[3])
+    if a2 > 0:
+        y0 = 300
+        c.move_to(60, y0 + 70); c.line_to(760, y0 + 70); c.curve_to(980, y0 + 70, 1080, y0 + 20, 1220, y0 - 120)
+        c.set_line_width(140); rgba(c, (0.58, 0.58, 0.56), a2); c.stroke()
+        c.rectangle(430, y0 + 2, 300, 136); rgba(c, RED, 0.35 * a2); c.fill(); text(c, 'BRAKE HERE', 580, y0 - 50, 30, 'title', RED, a=a2, outline=6)
+        text(c, 'ROLL THROUGH', 1000, y0 + 190, 30, 'title', LIME, a=a2, outline=6)
+        u = clamp((t - L[2] - 0.3) / 4.6); kx = 80 + 1100 * (u * 0.9 + 0.1 * u * u)
+        kx = min(kx, 1180); ky = y0 + 70 if kx < 760 else y0 + 70 - 190 * ((kx - 760) / 460) ** 1.8; ang = 0 if kx < 760 else -0.9 * ((kx - 760) / 460) ** 1.2
+        kart_top(c, kx, ky, 40, KART_ME, ang, a2); braking = 430 < kx < 730
+        keycap(c, 'S', 640, 560, a=a2, lit=1 if braking else 0)
+    # 3. a fast exit pays all the way down the next straight
+    a3 = phase(t, L[3], L[4])
+    if a3 > 0:
+        gx, gy, gw, gh = 200, 200, 880, 300; graph(c, gx, gy, gw, gh, a3, 'next straight', 'SPEED')
+        dt = (t - L[3]) / 3.5
+        curve(c, gx, gy, gw, gh, lambda u: 0.55 + 0.35 * u, dt, LIME, a3); curve(c, gx, gy, gw, gh, lambda u: 0.3 + 0.35 * u, dt, RED, a3)
+        text(c, 'FAST EXIT', gx + gw - 10, gy + gh * 0.1 - 20, 30, 'title', LIME, 'r', a=a3 * ease((dt - 0.2) / 0.4), outline=6)
+        text(c, 'SLOW EXIT', gx + gw - 10, gy + gh * 0.35 + 60, 30, 'title', RED, 'r', a=a3 * ease((dt - 0.2) / 0.4), outline=6)
+    # 4. speed killers
+    a4 = phase(t, L[4], L[5])
+    if a4 > 0:
+        text(c, 'SPEED KILLERS', 640, 170, 48, 'title', RED, a=a4, outline=8)
+        for i, (tt, lab) in enumerate(((L[4] + 1.6, 'SLIDING SIDEWAYS'), (L[4] + 2.8, 'SCRAPING WALLS'), (L[4] + 4.0, 'BRAKING FOR NOTHING'))):
+            if t < tt: continue
+            k = pop(t, tt) * a4; x = 250 + i * 390; panel(c, x - 170, 230, 340, 300, k)
+            if i == 0:
+                kart_top(c, x, 360, 46, KART_ME, 0.7 + 0.08 * math.sin(t * 9), k)
+                for j in range(5): c.arc(x - 70 - j * 20, 390 + j * 8, 7, 0, 7); rgba(c, (0.05, 0.05, 0.05), 0.6 * k); c.fill()
+            elif i == 1:
+                c.rectangle(x - 150, 300, 300, 18); rgba(c, (0.05, 0.05, 0.05), k); c.fill()
+                for j in range(9): c.rectangle(x - 150 + j * 34, 300, 17, 18); rgba(c, YEL, k); c.fill()
+                kart_top(c, x, 352, 46, KART_ME, 0, k)
+                for j in range(7):
+                    ang = -2.6 + j * 0.25 + 0.2 * math.sin(t * 20 + j); c.move_to(x - 30, 322); c.line_to(x - 30 + 50 * math.cos(ang), 322 + 50 * math.sin(ang)); c.set_line_width(4); rgba(c, ORG, k); c.stroke()
+                text(c, '-35% SPEED', x, 440, 30, 'title', RED, a=k, outline=6)
+            else:
+                keycap(c, 'S', x, 360, a=k, crossed=1)
+            text(c, lab, x, 500, 24, 'title', WHITE, a=k, outline=5)
+    # 5. smooth is fast
+    if t > L[5]:
+        k = pop(t, L[5]); u = (t - L[5]) / 4.0
+        c.rectangle(0, 470, W, 120); rgba(c, (0.58, 0.58, 0.56), ease(u * 3)); c.fill()
+        kart_top(c, -80 + 1400 * clamp(u), 530, 44, KART_ME, 0)
+        c.save(); c.translate(640, 330); c.rotate(-0.05); c.scale(k, k); text(c, 'SMOOTH IS FAST!', 0, 0, 96, 'title', YEL, outline=14); c.restore()
+
+
+SCENES = {'title': s_title, 'gravity': s_gravity, 'keys': s_keys, 'drag': s_drag, 'tuck': s_tuck, 'tip': s_tip, 'slip': s_slip, 'pass': s_pass, 'outro': s_outro, 'jump': s_jump, 'land': s_land, 'line': s_line, 'flow': s_flow}
 TOTAL = T[-1]['end'] + 0.6
 
 # v1.65.1: the picture is drawn full size off screen, then shown at 84% at the top; captions get their own strip below, so they never cover it

@@ -62,9 +62,10 @@ export class Room {
     this.race?.drop(client);
     this.broadcast();
   }
-  setProfile(client, name, color, char) {
+  setProfile(client, name, color, char, kart) {
     client.name = name;
     if (Number.isInteger(char)) client.char = char;
+    if (kart) client.kart = kart;
     let err = null;
     if (color !== client.color) {
       if (this.players.some((p) => p !== client && p.color === color)) err = 'Someone already has that colour.';
@@ -163,7 +164,7 @@ export class Room {
   lobby() {
     return msg(S2C.LOBBY, {
       code: this.code, host: this.host?.id ?? null,
-      players: this.players.map(({ id, name, color, char, device, ready }) => ({ id, name, color, char, device, ready })),
+      players: this.players.map(({ id, name, color, char, kart, device, ready }) => ({ id, name, color, char, kart, device, ready })),
       settings: { ...this.settings, bots: this.botCount },
     });
   }

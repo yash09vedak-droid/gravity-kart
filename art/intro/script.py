@@ -44,6 +44,17 @@ SCENES = [
               ("But land flat, parallel to the road, and you roll away with all your speed.", 0.35, 1.0),
               ("So in the air, tuck and sit up, a little at a time, to keep the kart level. Watch the level on your screen. When it turns green, hold it.", 0.3, 1.04),
               ("Land it flat, and keep your speed!", 0.8, 1.0)]),
+ ('line',    [("Let's understand the racing line, the fastest way around every corner.", 0.3, 1.02),
+              ("Every corner has a speed limit. Go in faster than your tyres can grip, and you slide wide, or tip over.", 0.3, 1.02),
+              ("But here's the secret. The wider your curve, the faster you can take it. Think of running around a lamp post, compared to running around a big field.", 0.3, 1.04),
+              ("So use the whole road. Start on the outside. Cut in, to just touch the inside of the corner. That's called the apex. Then let the kart run back out to the outside.", 0.3, 1.02),
+              ("Outside, inside, outside. That's the racing line.", 0.7, 1.0)]),
+ ('flow',    [("Now, let's keep your momentum.", 0.25, 1.0),
+              ("With no engine, every bit of speed you lose is gone, until gravity slowly gives it back.", 0.3, 1.02),
+              ("So brake before the corner, while you're still going straight. Then roll through it, nice and smooth.", 0.3, 1.02),
+              ("And aim to come out of the corner fast. A fast exit means you're quicker all the way down the next straight.", 0.3, 1.02),
+              ("Watch out for the speed killers. Sliding sideways, scraping the walls, and braking when you don't need to.", 0.3, 1.04),
+              ("Smooth is fast. Find the line, and keep it rolling!", 0.8, 1.0)]),
 ]
 
 # v1.65.2: four separate lessons. The basics opens on a first visit; the rest are in How to Play and on the basics' end screen.
@@ -53,4 +64,5 @@ LESSONS = [
  ('corners', 'Corners & tipping', ['tip']),
  ('slipstream', 'Slipstream & the slingshot', ['slip', 'pass', 'outro']),
  ('jumps', 'Jumps & landing', ['jump', 'land']),  # v1.66
+ ('lines', 'Racing lines', ['line', 'flow']),  # v1.67
 ]

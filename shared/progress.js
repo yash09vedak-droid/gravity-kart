@@ -7,6 +7,7 @@ export const PROGRESS_V = 1;
 export const MAX_RACE_COINS = 150;   // one race can never pay more than this (missions are paid on top, from the table)
 export const SEEN_KEEP = 200;        // op ids remembered, to ignore a repeat
 import { TRACK_COUNT } from './tracks.js';
+import { shopItem, cleanKart, DEFAULT_KART } from './garage.js';
 export { TRACK_COUNT };
 
 export const newProgress = () => ({
@@ -90,7 +91,25 @@ export function applyOp(data, op) {
     p.totals.lastPlayed = at;
     return done();
   }
+  if (op.t === 'buy') { // v1.67: { id, t:'buy', item:'kart:<id>' }. The price comes from the catalogue, never from the op.
+    const it = shopItem(op.item);
+    if (!it) return { data: cleanProgress(data), ok: false, why: 'unknown item' };
+    if (it.price === 0 || p.owned.includes(op.item)) return { data: cleanProgress(data), ok: false, why: 'owned' };
+    if (p.coins < it.price) return { data: cleanProgress(data), ok: false, why: 'coins' };
+    p.coins -= it.price; p.owned = [...p.owned, op.item];
+    if (op.equip) p.look = { ...p.look, [it.slot]: it.id };
+    return done();
+  }
+  if (op.t === 'equip') { // v1.67: { id, t:'equip', item:'kart:<id>' } (free items, or ones you own)
+    const it = shopItem(op.item);
+    if (!it) return { data: cleanProgress(data), ok: false, why: 'unknown item' };
+    if (it.price > 0 && !p.owned.includes(op.item)) return { data: cleanProgress(data), ok: false, why: 'not owned' };
+    p.look = { ...p.look, [it.slot]: it.id };
+    return done();
+  }
   return { data: cleanProgress(data), ok: false, why: 'unknown op' };
 }
+// v1.67: the kart this player drives (falls back to the free toy kart if the saved one is unknown or not owned)
+export function kartOf(p) { const id = cleanKart(p?.look?.kart); return id === DEFAULT_KART || (p.owned || []).includes('kart:' + id) ? id : DEFAULT_KART; }
 
 export const MISSION_COINS_TOTAL = MISSIONS.reduce((a, m) => a + m.reward, 0);

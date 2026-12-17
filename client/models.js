@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export const CHAR_NAMES = ['Cap', 'Beanie', 'Crown', 'Propeller', 'Bunny', 'Curly wig', 'Pigtails', 'Afro']; // v1.57: the mascot's head items (same list as HAT_NAMES in bridge-models.js)
 let kartSrc = null, bumperSrc = null;
+const garageSrc = new Map(), garageLoad = new Map(); // v1.67: the Garage karts (kart-<id>.glb), loaded once, in the background
 // Blender numbers repeated names (Upper, Upper001, ...), so look nodes up by prefix
 const byPrefix = (root, prefix) => { let f = null; root.traverse((o) => { if (!f && o !== root && o.name.startsWith(prefix) && !o.isMesh) f = o; }); return f; };
 const meshByPrefix = (root, prefix) => { let f = null; root.traverse((o) => { if (!f && o.isMesh && o.name.startsWith(prefix)) f = o; }); return f; };
@@ -66,9 +67,21 @@ function skin(root, paint, low) {
   });
 }
 
+// v1.67: load a Garage kart (once). Resolves true when it is ready; until then buildKartModel falls back to the toy kart.
+export function loadKart(id, base = import.meta.env?.BASE_URL || '/') {
+  if (!id || id === 'toy') return Promise.resolve(true);
+  if (!garageLoad.has(id)) garageLoad.set(id, new GLTFLoader().loadAsync(`${base}models/kart-${id}.glb`).then((g) => {
+    if (!['Bar', 'Lever', 'Body'].every((n) => g.scene.getObjectByName(n))) throw new Error('model nodes missing');
+    garageSrc.set(id, g.scene); return true;
+  }).catch((e) => { console.warn('kart model unavailable', id, e); garageLoad.delete(id); return false; }));
+  return garageLoad.get(id);
+}
+export const kartLoaded = (id) => !id || id === 'toy' || garageSrc.has(id);
+
 // Returns { parts: [kart children], bar, lever } for one racer, without a rider. The caller adds `parts` to its own group.
-export function buildKartModel(charIdx, paint, low) {
-  const kart = kartSrc.clone(true); skin(kart, paint, low);
+// kartId: a Garage kart (v1.67); the toy kart if it is not loaded (yet).
+export function buildKartModel(charIdx, paint, low, kartId = 'toy') {
+  const kart = (garageSrc.get(kartId) || kartSrc).clone(true); skin(kart, paint, low);
   return { parts: [...kart.children], bar: kart.getObjectByName('Bar'), lever: kart.getObjectByName('Lever') };
 }
 

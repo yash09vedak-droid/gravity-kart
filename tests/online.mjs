@@ -1,3 +1,4 @@
+import { botKart } from '../shared/garage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer } from '../server/app.js';
@@ -196,3 +197,18 @@ for (const [lagMs, jitterMs] of [[100, 0], [120, 40]]) {
     } finally { await srv.close(); }
   });
 }
+
+test('v1.67: a bought kart travels from HELLO to the lobby and the race roster; bots bring theirs', async () => {
+  const srv = await startServer({ port: 0 });
+  try {
+    const [a, b] = await room(srv, clockNow);
+    a.link.send(C2S.HELLO, { name: 'Yash', color: 0, kart: 'comet', device: 'pc' });
+    b.link.send(C2S.HELLO, { name: 'Viraj', color: 1, kart: 'not-a-kart', device: 'pc' });
+    await until(() => a.lobby.players[0].kart === 'comet' && b.lobby.players[1].kart === 'toy', 2000, 'karts in the lobby');
+    a.link.send(C2S.START); await until(() => a.online && b.online, 2000, 'start');
+    const K = b.online.race.karts;
+    assert.equal(K[a.online.myId].kart, 'comet'); assert.equal(K[b.online.myId].kart, 'toy', 'an unknown kart becomes the toy kart');
+    for (const k of K.slice(0, 5)) assert.equal(k.kart, botKart(k.name), 'bots: from their name');
+    for (const p of [a, b]) p.link.close();
+  } finally { await srv.close(); }
+});

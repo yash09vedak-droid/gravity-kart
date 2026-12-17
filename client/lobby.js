@@ -1,3 +1,4 @@
+import { myKart } from './progress.js'; // v1.67: your Garage kart goes with your look
 import { connect, OnlineRace } from './net.js';
 import { OnlineSumo } from './sumo-net.js';
 import { COLORS, C2S, S2C, cleanName, cleanCode, cleanChat, CHAT_MAX } from '../shared/protocol.js';
@@ -34,7 +35,7 @@ export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = ()
 
   const say = (text = '', bad = true) => { const el = $('lMsg'); el.textContent = text; el.className = bad ? 'bad' : 'good'; };
   const saveProfile = () => store.set('gk-profile', JSON.stringify(profile));
-  const hello = () => net.send(C2S.HELLO, { name: cleanName(profile.name), color: profile.color, char: getChar(), device, token: store.get('gk-token') || '' });
+  const hello = () => net.send(C2S.HELLO, { name: cleanName(profile.name), color: profile.color, char: getChar(), kart: myKart(), device, token: store.get('gk-token') || '' });
   const setHash = (code) => history.replaceState(null, '', location.pathname + location.search + (code ? '#' + code : ''));
 
   function onMessage(m) {
@@ -174,7 +175,7 @@ export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = ()
   }));
   $('lChars').replaceChildren(...CHAR_NAMES.map((n, i) => {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = n;
-    b.addEventListener('click', () => { setChar(i); const mine = room?.players.find((p) => p.id === me); if (mine) net.send(C2S.HELLO, { name: cleanName(profile.name), color: mine.color, char: i, device }); render(); }); // keep the colour the room gave us
+    b.addEventListener('click', () => { setChar(i); const mine = room?.players.find((p) => p.id === me); if (mine) net.send(C2S.HELLO, { name: cleanName(profile.name), color: mine.color, char: i, kart: myKart(), device }); render(); }); // keep the colour the room gave us
     return b;
   }));
   $('lName').value = profile.name;
@@ -182,7 +183,7 @@ export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = ()
   $('lName').addEventListener('change', () => {
     if (!room) return;
     const mine = room.players.find((p) => p.id === me); // keep the colour the room gave us
-    net.send(C2S.HELLO, { name: cleanName(profile.name), color: mine.color, char: getChar(), device });
+    net.send(C2S.HELLO, { name: cleanName(profile.name), color: mine.color, char: getChar(), kart: myKart(), device });
   });
   $('lCode').addEventListener('input', (e) => { e.target.value = cleanCode(e.target.value); });
   const join = () => { const code = cleanCode($('lCode').value); if (code.length !== 4) return say('Type the 4-letter room code.'); request(C2S.JOIN, { code }); };
@@ -253,6 +254,7 @@ export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = ()
   // CrazyGames: join a friend's room from an invite, or make a room at once (instant multiplayer)
   const joinCode = (code) => { if (room?.code === code) return; if (room) leaveRoom(); open(code); request(C2S.JOIN, { code }); };
   const instant = () => { open(); request(C2S.CREATE); };
-  const look = () => { const mine = room?.players.find((p) => p.id === me); return { color: COLORS[mine ? mine.color : profile.color], char: mine?.char ?? getChar() }; }; // v1.60.1: the mascot behind the lobby wears your colour and head item
-  return { look, isHost: () => !!room && room.host === me, roomTrack: () => (room ? room.settings.track || 0 : null), setTrack: (id) => { if (room && room.host === me) { say(); settings({ track: id }); } }, joinCode, instant, chatRule, open, game: () => room?.settings.game, isOpen: () => isOpen && !online, openFromLink: fromHash, showRoom, rematch, quit, sendChat, inRoom: () => !!room };
+  const look = () => { const mine = room?.players.find((p) => p.id === me); return { color: COLORS[mine ? mine.color : profile.color], char: mine?.char ?? getChar(), kart: myKart() }; }; // v1.60.1 (v1.67: + kart): the mascot behind the lobby wears your colour and head item
+  const resendLook = () => { const mine = room?.players.find((p) => p.id === me); if (mine) net.send(C2S.HELLO, { name: cleanName(profile.name), color: mine.color, char: getChar(), kart: myKart(), device }); }; // v1.67: after a Garage change
+  return { look, resendLook, isHost: () => !!room && room.host === me, roomTrack: () => (room ? room.settings.track || 0 : null), setTrack: (id) => { if (room && room.host === me) { say(); settings({ track: id }); } }, joinCode, instant, chatRule, open, game: () => room?.settings.game, isOpen: () => isOpen && !online, openFromLink: fromHash, showRoom, rematch, quit, sendChat, inRoom: () => !!room };
 }

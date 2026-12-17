@@ -894,6 +894,20 @@ body.touch .kbd{display:none}
 #piKart i{position:absolute;right:-9px;top:4px;border:5px solid transparent;border-left:10px solid #ffc21a}
 #pitchInd b{font:800 15px Barlow,sans-serif;color:#fff;text-shadow:0 2px 4px #000}
 #pitchInd.ok b{color:#b7ff8a}
+
+/* v1.67: Garage */
+@media (max-width:440px){#gGar{display:none}} /* portrait phones: no room in the bar; Missions has a Garage button */
+#misGar{align-self:flex-start}
+#garBox{width:min(820px,calc(100% - 24px))}
+#garList{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;overflow-y:auto;touch-action:pan-y;min-height:0}
+.gar{display:flex;flex-direction:column;border-radius:14px;border:2px solid #8cff4d66;background:linear-gradient(180deg,#14502d,#0a301b);overflow:hidden}
+.gar.on{border-color:#ffd84a;box-shadow:0 0 14px #ffd84a66}
+.gar img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;background:#dfe6ef}
+.gar div{padding:8px 10px 10px;display:flex;flex-direction:column;gap:2px}
+.gar b{font:900 italic 17px Rubik,sans-serif}.gar small{font:600 13px Barlow,sans-serif;color:#cfe9d6}
+.gar button{margin-top:6px;padding:8px 8px;font-size:14px!important;border-radius:10px;border:0;font:800 15px Rubik,sans-serif;cursor:pointer;background:linear-gradient(180deg,#fff07a,#ffc21a);color:#1b1300}
+.gar button.own{background:#8cff4d;color:#0a301b}.gar button[disabled]{background:#ffffff22;color:#ffffffaa;cursor:default}
+.gar button.sure{background:#ff8a1a;color:#fff}
 </style>
 </head>
 <body>
@@ -981,9 +995,15 @@ body.touch .kbd{display:none}
   <p class="note"><b>M</b> mutes the sound. Music and sound levels are in Settings.</p>
 </div>
 
+<div id="garBox" class="panel modal" role="dialog" aria-label="Garage" hidden>
+  <div class="mtop"><h2>Garage</h2><button type="button" class="btn" id="garClose">Done</button></div>
+  <p class="sub"><b id="garCoins">0</b> coins &middot; Buy karts with the coins you earn racing and from missions. Every kart drives the same: the look is yours to pick. In a race the body takes your racer colour.</p>
+  <div id="garList"></div>
+</div>
 <div id="misBox" class="panel modal" role="dialog" aria-label="Missions" hidden>
   <div class="mtop"><h2>Missions</h2><button type="button" class="btn" id="misClose">Done</button></div>
-  <p class="sub"><b id="misCoins">0</b> coins &middot; <span id="misTitle"></span><br>Coins come from racing, solo or with friends, and missions pay extra. Nothing is random and nothing is for sale.</p>
+  <p class="sub"><b id="misCoins">0</b> coins &middot; <span id="misTitle"></span><br>Coins come from racing, solo or with friends, and missions pay extra. Spend them on new karts in the Garage. Nothing is random and nothing costs real money.</p>
+  <button type="button" class="btn" id="misGar">Spend coins in the Garage</button>
   <div id="misList"></div>
 </div>
 <div id="bump" style="display:none">
@@ -1032,6 +1052,7 @@ body.touch .kbd{display:none}
       <button type="button" id="gHow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg><span>How to Play</span></button>
       <button type="button" id="gSet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7 7 0 0 0-1.7-1L15 3h-4l-.4 2.9a7 7 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.2 1.6 2 3.5 2.5-1a7 7 0 0 0 1.7 1L11 21h4l.4-2.9a7 7 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg><span>Settings</span></button>
       <button type="button" id="gMis"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.1 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg><span>Missions</span><b id="gCoins" class="coinchip">0</b></button>
+      <button type="button" id="gGar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11l1.6-4.2A2 2 0 0 1 8.5 5.5h7a2 2 0 0 1 1.9 1.3L19 11h1a1 1 0 0 1 1 1v5h-2a2.5 2.5 0 0 1-5 0h-4a2.5 2.5 0 0 1-5 0H3v-5a1 1 0 0 1 1-1zm2.2 0h9.6l-1.2-3.3a.6.6 0 0 0-.6-.4H9a.6.6 0 0 0-.6.4z"/></svg><span>Garage</span></button>
     </nav>
     <button type="button" class="who" id="gWho"><i></i><b id="gName">Racer</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.5"/></svg></button>
   </header>

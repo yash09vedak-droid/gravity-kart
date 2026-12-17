@@ -1,3 +1,4 @@
+import { cleanKart } from '../shared/garage.js';
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -63,9 +64,9 @@ export function startServer({ port = 8787, emptyRoomMs = 60000, heartbeatMs = 10
     if (m.t === C2S.PING) return c.send(msg(S2C.PONG, { ping: m.ping, server: now() }));
     if (m.t === C2S.HELLO) {
       const name = cleanName(m.name), color = Number.isInteger(m.color) && COLORS[m.color] ? m.color : 0;
-      const char = cleanChar(m.char, color % 8);
-      if (c.room) return c.room.setProfile(c, name, color, char);
-      Object.assign(c, { name, color, char, device: m.device === 'phone' ? 'phone' : 'pc', page: m.page === 'bridge' ? 'bridge' : 'main', hello: true }); // page: which game page the player is on (Bridge rooms and kart rooms are separate)
+      const char = cleanChar(m.char, color % 8), kart = cleanKart(m.kart); // v1.67: the kart they bought and chose (looks only)
+      if (c.room) return c.room.setProfile(c, name, color, char, kart);
+      Object.assign(c, { name, color, char, kart, device: m.device === 'phone' ? 'phone' : 'pc', page: m.page === 'bridge' ? 'bridge' : 'main', hello: true }); // page: which game page the player is on (Bridge rooms and kart rooms are separate)
       c.token = typeof m.token === 'string' && m.token.length <= 64 && m.token ? m.token : c.token || randomUUID();
       return c.send(msg(S2C.WELCOME, { you: c.id, token: c.token }));
     }

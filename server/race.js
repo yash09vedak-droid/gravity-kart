@@ -1,4 +1,5 @@
 // One running race. The server is the referee: it steps core.js at 120 Hz and sends snapshots at 20 Hz.
+import { cleanKart, botKart } from '../shared/garage.js';
 import { trackFor, createRace, stepRace, standings, packKart } from '../shared/core.js';
 import { TRACKS } from '../shared/tracks.js';
 import { startBalloons, stepBalloons } from '../shared/balloons.js';
@@ -37,7 +38,8 @@ export class RaceRun {
     const botNames = pickRivals(bots).map((r) => r.name); // online bots get real names too; the roster goes to every client, so all see the same ones
     this.roster = this.race.karts.map((k) => {
       const p = k.isBot ? null : players[k.id - bots];
-      return { id: k.id, name: p ? p.name : (botNames[k.id] || `Bot ${k.id + 1}`), color: p ? p.color : spare[k.id], char: p ? (Number.isInteger(p.char) ? p.char : p.color % 8) : spare[k.id] % 8, bot: k.isBot, pid: p ? p.id : null, s: k.s, d: k.d, lane: k.laneC ?? null }; // grid slot (random order); lane centre in lanes mode
+      const nm = p ? p.name : (botNames[k.id] || `Bot ${k.id + 1}`);
+      return { id: k.id, name: nm, kart: p ? cleanKart(p.kart) : botKart(nm), color: p ? p.color : spare[k.id], char: p ? (Number.isInteger(p.char) ? p.char : p.color % 8) : spare[k.id] % 8, bot: k.isBot, pid: p ? p.id : null, s: k.s, d: k.d, lane: k.laneC ?? null }; // grid slot (random order); lane centre in lanes mode
     });
     this.startAt = now() + START_LEAD_MS + COUNTDOWN_MS; // the moment of GO, in server time
     this.inputs = new Map(); this.reported = 0; this.firstHuman = null; this.done = false; this.timer = null;

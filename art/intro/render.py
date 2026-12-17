@@ -5,6 +5,7 @@ import cairocffi as C
 from PIL import Image
 
 W, H, FPS = 1280, 720, 30
+OS = 1.5; OW, OH = int(W * OS), int(H * OS)   # v1.67.3: drawn in 1280x720 units, output 1920x1080 (sharper on laptop screens)
 HERE = os.path.dirname(os.path.abspath(__file__))
 LESSON = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith('-') else 'basics'
 T = json.load(open(f'{HERE}/timing-{LESSON}.json'))['scenes']
@@ -21,8 +22,8 @@ def rgba(c, col, a=1): c.set_source_rgba(*col, a)
 def png(path, crop=None):
     im = Image.open(path).convert('RGB')
     if crop: im = im.crop(crop)
-    im = im.resize((int(W * 1.12), int(H * 1.12)), Image.LANCZOS); p = path + '.png'; im.save(p); return C.ImageSurface.create_from_png(p)
-STILL = {'menu': png(f'{HERE}/still-menu.jpg'), 'grid': png(f'{HERE}/still-grid.jpg', (180, 95, 1100, 612))}
+    im = im.resize((int(W * 1.12 * OS), int(H * 1.12 * OS)), Image.LANCZOS); p = path + '.png'; im.save(p); return C.ImageSurface.create_from_png(p)
+STILL = {'menu': png(f'{HERE}/still-menu2.png'), 'grid': png(f'{HERE}/still-grid2.png', (360, 190, 2200, 1224))}  # v1.67.3: game captured at 2x on High (was 1x, half-res, enlarged)
 
 def rrect(c, x, y, w, h, r):
     c.new_sub_path(); c.arc(x + w - r, y + r, r, -math.pi / 2, 0); c.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
@@ -63,7 +64,7 @@ def bg(c, top=(0.08, 0.36, 0.2), bot=(0.02, 0.14, 0.08)):
 
 def photo(c, name, t, dur, zoom=(1.0, 1.08), dark=0.35):
     s = STILL[name]; z = zoom[0] + (zoom[1] - zoom[0]) * ease(t / dur); c.save()
-    sc = z / 1.12; c.translate(W / 2, H / 2); c.scale(sc, sc); c.translate(-s.get_width() / 2, -s.get_height() / 2); c.set_source_surface(s, 0, 0); c.paint(); c.restore()
+    sc = z / (1.12 * OS); c.translate(W / 2, H / 2); c.scale(sc, sc); c.translate(-s.get_width() / 2, -s.get_height() / 2); c.set_source_surface(s, 0, 0); c.paint(); c.restore()
     g = C.LinearGradient(0, 0, 0, H); g.add_color_stop_rgba(0, 0, 0, 0, dark * 0.4); g.add_color_stop_rgba(0.55, 0, 0, 0, dark * 0.3); g.add_color_stop_rgba(1, 0, 0, 0, dark + 0.35); c.set_source(g); c.paint()
 
 def keycap(c, label, x, y, w=96, h=90, a=1, lit=0, crossed=0):
@@ -399,8 +400,8 @@ def sting(c, t, D=3.0, out=False):
     if fin > 0: rgba(c, (0, 0, 0), fin); c.paint()
 
 def render_sting(out_path, out=False, D=3.0):
-    surf = C.ImageSurface(C.FORMAT_RGB24, W, H); c = C.Context(surf)
-    p = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'bgra', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
+    surf = C.ImageSurface(C.FORMAT_RGB24, OW, OH); c = C.Context(surf); c.scale(OS, OS)
+    p = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'bgra', '-s', f'{OW}x{OH}', '-r', str(FPS), '-i', '-',
                           '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-tune', 'animation', out_path + '.tmp.mp4'], stdin=subprocess.PIPE)
     for n in range(round(D * FPS)):
         c.set_source_rgb(0, 0, 0); c.paint(); sting(c, n / FPS, D, out); surf.flush(); p.stdin.write(bytes(surf.get_data()))
@@ -607,7 +608,7 @@ TOTAL = T[-1]['end'] + 0.6
 
 # v1.65.1: the picture is drawn full size off screen, then shown at 84% at the top; captions get their own strip below, so they never cover it
 SS = 0.84; SX, SY = (W - W * SS) / 2, 10; BAND = SY + H * SS + 8
-_scene = C.ImageSurface(C.FORMAT_RGB24, W, H); _sc = C.Context(_scene)
+_scene = C.ImageSurface(C.FORMAT_RGB24, OW, OH); _sc = C.Context(_scene); _sc.scale(OS, OS)
 
 def frame(c, idx, t_abs):
     sc = T[idx]; s0 = 0 if idx == 0 else sc['start']; s1 = TOTAL if idx == len(T) - 1 else T[idx + 1]['start']
@@ -618,15 +619,15 @@ def frame(c, idx, t_abs):
     _scene.flush()
     g = C.LinearGradient(0, 0, 0, H); g.add_color_stop_rgb(0, 0.03, 0.16, 0.09); g.add_color_stop_rgb(1, 0.01, 0.07, 0.04); c.set_source(g); c.paint()
     c.save(); rrect(c, SX - 3, SY - 3, W * SS + 6, H * SS + 6, 14); rgba(c, LIME, 0.9); c.fill(); c.restore()
-    c.save(); rrect(c, SX, SY, W * SS, H * SS, 12); c.clip(); c.translate(SX, SY); c.scale(SS, SS); c.set_source_surface(_scene, 0, 0); c.paint(); c.restore()
+    c.save(); rrect(c, SX, SY, W * SS, H * SS, 12); c.clip(); c.translate(SX, SY); c.scale(SS / OS, SS / OS); c.set_source_surface(_scene, 0, 0); c.paint(); c.restore()
     captions(c, sc, t_abs); progress(c, t_abs, TOTAL)
     if idx == len(T) - 1: fo = ease((t_abs - (TOTAL - 0.8)) / 0.8); rgba(c, (0, 0, 0), fo); c.paint() if fo > 0 else None
 
 def render_scene(idx, out):
     sc = T[idx]; s0 = 0 if idx == 0 else sc['start']; s1 = TOTAL if idx == len(T) - 1 else T[idx + 1]['start']
     n0, n1 = round(s0 * FPS), round(s1 * FPS)
-    surf = C.ImageSurface(C.FORMAT_RGB24, W, H); c = C.Context(surf)
-    p = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'bgra', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
+    surf = C.ImageSurface(C.FORMAT_RGB24, OW, OH); c = C.Context(surf); c.scale(OS, OS)
+    p = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'bgra', '-s', f'{OW}x{OH}', '-r', str(FPS), '-i', '-',
                           '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-tune', 'animation', out + '.tmp.mp4'], stdin=subprocess.PIPE)
     for n in range(n0, n1):
         c.set_source_rgb(0, 0, 0); c.paint(); frame(c, idx, n / FPS); surf.flush(); p.stdin.write(bytes(surf.get_data()))
@@ -636,14 +637,14 @@ if __name__ == '__main__':
     args = [a for a in sys.argv[2:]] if len(sys.argv) > 1 and not sys.argv[1].startswith('-') else sys.argv[1:]
     if args and args[0] == '--sting':  # sting stills: --sting in:1.5 out:2.0
         for spec in args[1:]:
-            w, tt = spec.split(':'); surf = C.ImageSurface(C.FORMAT_RGB24, W, H); c = C.Context(surf); sting(c, float(tt), 3.0, w == 'out'); surf.write_to_png(f'{HERE}/frames/sting-{w}-{tt}.png')
+            w, tt = spec.split(':'); surf = C.ImageSurface(C.FORMAT_RGB24, OW, OH); c = C.Context(surf); c.scale(OS, OS); sting(c, float(tt), 3.0, w == 'out'); surf.write_to_png(f'{HERE}/frames/sting-{w}-{tt}.png')
         sys.exit()
     if args and args[0] == '--make-stings':
         render_sting(f'{HERE}/parts/sting-in.mp4'); render_sting(f'{HERE}/parts/sting-out.mp4', out=True); sys.exit()
     if args and args[0] in ('--still', '--poster'):
         for spec in args[1:]:
             name, tt = spec.split(':'); idx = [s['scene'] for s in T].index(name); s0 = 0 if idx == 0 else T[idx]['start']
-            surf = C.ImageSurface(C.FORMAT_RGB24, W, H); c = C.Context(surf); c.set_source_rgb(0, 0, 0); c.paint(); frame(c, idx, s0 + float(tt))
+            surf = C.ImageSurface(C.FORMAT_RGB24, OW, OH); c = C.Context(surf); c.scale(OS, OS); c.set_source_rgb(0, 0, 0); c.paint(); frame(c, idx, s0 + float(tt))
             surf.write_to_png(f'{HERE}/frames/{LESSON}-{name}-{tt}.png' if args[0] == '--still' else f'{HERE}/poster-{LESSON}.png')
         sys.exit()
     os.makedirs(f'{HERE}/parts/{LESSON}', exist_ok=True)

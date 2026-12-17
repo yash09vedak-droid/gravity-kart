@@ -57,8 +57,8 @@ class Kart:
         bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=d.length, location=(a + b) / 2, vertices=verts); o = bpy.context.object
         o.rotation_euler = d.to_track_quat('Z', 'Y').to_euler(); bpy.ops.object.transform_apply(rotation=True); return self._put(kind, o)
     def path(self, kind, pts, r, verts=10):
-        for a, b in zip(pts, pts[1:]): self.tube(kind, a, b, r, verts)
-        for p in pts[1:-1]: self.sph(kind, r, p, seg=8)
+        out = [self.tube(kind, a, b, r, verts) for a, b in zip(pts, pts[1:])]
+        return out + [self.sph(kind, r, p, seg=8) for p in pts[1:-1]]
     def torus(self, kind, R, r, loc, axis='X', seg=24):
         rot = (0, 90, 0) if axis == 'X' else (90, 0, 0) if axis == 'Y' else (0, 0, 0)
         bpy.ops.mesh.primitive_torus_add(major_radius=R, minor_radius=r, major_segments=seg, minor_segments=6, location=loc, rotation=[math.radians(a) for a in rot])
@@ -225,7 +225,7 @@ class Kart:
                 wn = o.modifiers.new('wn', 'WEIGHTED_NORMAL'); wn.keep_sharp = True; bpy.ops.object.modifier_apply(modifier='wn')
             o.parent = self.root
         tris = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in bpy.data.objects if o.type == 'MESH')
-        out = os.path.join(ROOT, f'client/public/models/kart-{out_id}.glb')
+        out = os.path.join(ROOT, 'client/public/models/kart.glb' if out_id == 'toy' else f'client/public/models/kart-{out_id}.glb')  # v1.67.3: 'toy' is the default kart
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, f'gk-kart-{out_id}.blend'))
         bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_apply=True, export_yup=True)
         print(f'{out_id}: {tris} triangles, {os.path.getsize(out) // 1024} KB', flush=True)
@@ -356,7 +356,55 @@ def rhino():  # 5 Jungle Rhino: chunky green off-roader, narrow tub between big 
     k.wheels(R, W, hub='Accent', knobs=10, x=X, wf=WF2, wr=WR2, hubR=0.62)
     k.build('rhino', 1300)
 
-DESIGNS = {'cruiser': cruiser, 'trailblazer': trailblazer, 'striker': striker, 'rhino': rhino, 'comet': comet}
+def handlebar(k, loc=(0, 0.10, 0.76), half=0.32):
+    """The default kart's T handlebar on node Bar (upright: game.js turns it about the vertical), grips, gloves and hand markers."""
+    bar = bpy.data.objects.new('Bar', None); bpy.context.scene.collection.objects.link(bar); bar.location = loc; bar.parent = k.root; bpy.context.view_layer.update()
+    X, Y, Z = loc; n0 = {kk: len(v) for kk, v in k.parts.items()}
+    col = [k.tube('Dark', (X, Y + 0.02, Z - 0.02), (X, Y + 0.16, Z - 0.40), 0.028, 10)]
+    cross = k.path('Chrome', [(X - half + 0.08, Y - 0.04, Z + 0.03), (X - 0.08, Y, Z), (X + 0.08, Y, Z), (X + half - 0.08, Y - 0.04, Z + 0.03)], 0.02)
+    grips = [k.cyl('Dark', 0.042, 0.16, (sx * half, Y - 0.05, Z + 0.03), rot=(0, 90, 0), verts=14) for sx in (-1, 1)]
+    mitts = [k.sph('White', 1, (sx * half, Y - 0.05, Z + 0.06), (0.07, 0.08, 0.06), 12) for sx in (-1, 1)]
+    for kk, v in k.parts.items(): del v[n0[kk]:]
+    def into(objs, name, kind):
+        bpy.ops.object.select_all(action='DESELECT')
+        for o in objs: o.select_set(True)
+        bpy.context.view_layer.objects.active = objs[0]
+        if len(objs) > 1: bpy.ops.object.join()
+        o = bpy.context.object; o.name = name; o.data.name = name; o.data.materials.clear(); o.data.materials.append(k.M[kind])
+        for f in o.data.polygons: f.use_smooth = True
+        mw = o.matrix_world.copy(); o.parent = bar; o.matrix_world = mw
+    into(col, 'BarChrome', 'Dark'); into(cross, 'BarBend', 'Chrome'); into(grips, 'BarGrip', 'Dark'); into(mitts, 'BarMitts', 'White')
+    for g, sx in (('GripL', -1), ('GripR', 1)):
+        e = bpy.data.objects.new(g, None); bpy.context.scene.collection.objects.link(e); e.parent = bar; e.location = (sx * half, -0.05, 0.05)
+    k.bar = bar
+
+def toy():  # the free default kart (Yash's 17 Dec picture): yellow tub, open cockpit, high-back grey seat, black roll hoop, T handlebar,
+            # twin white stripes, chequered side decal, grey wrap-around bumper with amber light strips, grey side skirts, black wheels, grey rims
+    R, W, X, WF2, WR2 = 0.235, 0.22, 0.58, 0.64, -0.66
+    k = Kart('#ffb21a', accent='#4a4e57', light='#ffb43a')
+    body = [(-1.14, 0.50, 0.17, 0.56), (-1.04, 0.60, 0.13, 0.67), (-0.75, 0.64, 0.13, 0.71), (-0.40, 0.64, 0.13, 0.67), (-0.05, 0.63, 0.13, 0.58),
+            (0.35, 0.62, 0.13, 0.53), (0.70, 0.62, 0.13, 0.51), (0.98, 0.58, 0.14, 0.45), (1.14, 0.48, 0.16, 0.37), (1.20, 0.36, 0.19, 0.29)]
+    k.loft('shell', body, 28, 2.6)
+    k.wells(R, W, X, (WF2, WR2), 0.04); k.cut((0.92, 1.56, 1.0), (0, -0.22, 0.84), 0.16)   # long open cockpit, from the seat to the handlebar
+    k.rbox('Accent', (0.62, 0.58, 0.12), (0, -0.50, 0.27), 0.05, 3)                        # seat cushion
+    k.rbox('Accent', (0.66, 0.14, 0.74), (0, -1.01, 0.68), 0.07, 3, rot=(-12, 0, 0))       # high seat back
+    for i in range(3): k.rbox('Dark', (0.46, 0.02, 0.025), (0, -0.935 - 0.012 * i, 0.56 + i * 0.13), 0.008, 1, rot=(-12, 0, 0))   # stitched ribs
+    for sx in (-1, 1): k.rbox('Accent', (0.10, 0.50, 0.14), (sx * 0.30, -0.50, 0.36), 0.04, 2)   # side bolsters
+    k.rbox('Dark', (0.84, 1.40, 0.04), (0, -0.20, 0.20), 0.01, 1)                          # cockpit floor
+    k.path('Dark', [(-0.30, -1.12, 0.62), (-0.30, -1.13, 1.04), (-0.20, -1.13, 1.15), (0.20, -1.13, 1.15), (0.30, -1.13, 1.04), (0.30, -1.12, 0.62)], 0.035)   # roll hoop
+    k.path('Accent', [(-0.62, 0.78, 0.22), (-0.58, 1.10, 0.22), (-0.36, 1.27, 0.22), (0.36, 1.27, 0.22), (0.58, 1.10, 0.22), (0.62, 0.78, 0.22)], 0.08)   # wrap bumper
+    for sx in (-1, 1):
+        k.stripe('White', body, sx * 0.075, 0.62, 1.16, 0.10)
+        k.rbox('Light', (0.22, 0.03, 0.045), (sx * 0.30, 1.345, 0.22), 0.015, 1)          # amber light strips
+        k.rbox('Accent', (0.05, 0.84, 0.09), (sx * 0.635, -0.01, 0.17), 0.02, 2)           # side skirts
+        for i in range(4):
+            for j in range(2): k.rbox('White' if (i + j) % 2 else 'Paint', (0.012, 0.07, 0.07), (sx * 0.648, -0.18 - i * 0.07, 0.42 + j * 0.07), 0, 1)
+        k.rbox('Glow', (0.20, 0.03, 0.05), (sx * 0.30, -1.15, 0.46), 0.01, 1)             # tail lights
+    handlebar(k); k.lever()
+    k.wheels(R, W, hub='Accent', spokes=5, x=X, wf=WF2, wr=WR2, hubR=0.6)
+    k.build('toy', 1200)
+
+DESIGNS = {'toy': toy, 'cruiser': cruiser, 'trailblazer': trailblazer, 'striker': striker, 'rhino': rhino, 'comet': comet}
 if __name__ == '__main__':
     args = [a for a in sys.argv[1:] if a in DESIGNS] or list(DESIGNS)
     for n in args: DESIGNS[n]()

@@ -1,10 +1,10 @@
-# Chaos Club (Gravity Kart repo): handoff (as of v1.67.2 built, deploy commands given, push NOT confirmed, 17 Dec 2026)
+# Chaos Club (Gravity Kart repo): handoff (as of v1.67.3 built, deploy commands given, push NOT confirmed, 17 Dec 2026)
 
 Paste this whole file into a new Claude chat to continue. It is written to be enough on its own. Per-version detail is in `claude/changelog-v*.md` in the Project "Chaos Club Party Game" (v1.48.0 to v1.50.0 are there).
 
 ## 0. Read first: what is on GitHub and what to ask Yash
 - CrazyGames SDK and ads are in since v1.54.0 (CrazyGames builds only). Yash made `gravity-karts-crazygames.zip` but is NOT uploading to CrazyGames yet.
-- **On `main`: v1.66.2** (`651808c`, live on Render; Yash confirmed with a recording 17 Dec). **v1.67.0 (Garage with five karts for coins + lesson 6 Racing lines) + v1.67.1 (lesson playback fix, basics opens until watched) + v1.67.2 (the five karts rebuilt as twins of Yash's sheet, steering wheels) built, one zip `chaos-v1.67.2.zip`, push not confirmed.**
+- **On `main`: v1.66.2** (`651808c`, live on Render; Yash confirmed with a recording 17 Dec). **v1.67.0 (Garage with five karts for coins + lesson 6 Racing lines) + v1.67.1 (lesson playback fix, basics opens until watched) + v1.67.2 (the five karts rebuilt as twins of Yash's sheet, steering wheels) + v1.67.3 (new default kart from Yash's picture, lessons at 1080p with sharp backgrounds) built, one zip `chaos-v1.67.3.zip`, push not confirmed.**
 - **Yash (17 Dec): no Unity, and don't follow the gamedev-toolkit audit lists; keep to our plan.** (Claude had given a feel audit and a UI/scene/model audit; Yash set both aside.)
 - **Yash's 17 Dec plan:** points 1 (racing-line lesson) and 2 (more karts for coins, toy kart stays default) = v1.67.0. Points 3 to 6 only after a successful CrazyGames launch: parts/paint/decals/vinyls, helmets for coins, a separate kart design tool (chamfer, fillet, mirror, pattern, push/pull; sell designs to players), a separate wind tunnel tool. Doc: `claude/roadmap-garage-and-design-tools.md`. Yash has not yet answered on the kart previews (sent 17 Dec); shape tweaks are quick in `art/gk_karts.py`.
 - **Yash (16 Dec): do NOT change track layout, design or elevation** (it would become a big build). Bigger jumps were done as a launch kick (`JUMP_KICK`), not by reshaping the road.
@@ -18,7 +18,7 @@ Paste this whole file into a new Claude chat to continue. It is written to be en
 - **Big change (13 Dec):** the pack is now **three separate games** for CrazyGames, each "Chaos Club presents …": **Gravity Karts** (`/`), **Bumpy Karts** (`/bumpy`), **Dunk Dash** (`/bridge`, formerly Bridge Basket Blast). No Chaos Club home page. `npm run pack` makes `dist-cg/<game>/` for upload. **Ads are now allowed, through the CrazyGames SDK only** (still no loot boxes or paid items). Gravity Karts is published first. v1.54.0 added the CrazyGames SDK in all three (`client/crazy.js`). Next: upload Gravity Karts to the CrazyGames Developer Portal and test with their QA tool; then "land directly in gameplay" for Full Launch. The server must be always-on for public play (Render free sleeps): Yash to decide hosting.
 - **Not seen yet on a real screen:** Render deploy of v1.50.3 (16 maps), Razor/Slalom jerks, Misty Pass, map picker, chin cam, emotes, and now Wrecking Run on phone/PC with a real GPU.
 - Workspace clone: re-clone `yash09vedak-droid/gravity-kart` (public) to `/home/claude/yash09vedak-droid/gravity-kart`. Claude cannot reach `gravity-kart.onrender.com`. A local headless Chrome + Playwright works for screenshots (see section 3).
-- Build in ONE chat at a time (and one tool: no parallel Codex builds). **Next version: v1.67.3 for fixes, v1.68.0 next (build 3: lighting, still pending)** (shared progress moved to a later number).
+- Build in ONE chat at a time (and one tool: no parallel Codex builds). **Next version: v1.67.4 for fixes, v1.68.0 next (build 3: lighting, still pending)** (shared progress moved to a later number).
 
 ## 0b. Current direction: the Hexagon Gauntlet (Bridge Basket Blast)
 Six courses round a hexagon over the pool; one runner, everyone else attacks; whole lap timed. Docs in the Project: `claude/ninja-course-design.md`, `claude/course2-wrecking-run.md`, `claude/raft-escape-design.md`, `claude/council-hexagon-courses-4-6.md`.
@@ -49,9 +49,9 @@ Build order (council): course 2 (done) → join bridge + course 2 as the start o
 - **Deploy routine:** Claude builds and tests in the cloud workspace, zips every changed file (cumulative: an incomplete zip once broke a Render deploy) and sends it with `SendUserFile`. Yash runs these **from the repo folder**, ONE LINE AT A TIME:
 ```
 cd "C:\YASH VEDAK\Game development\GKO\Claude downloads\gravity-kart-v1.7\gravity-kart"
-Expand-Archive "C:\Users\Yash Vedak\Downloads\chaos-v1.67.2.zip" -DestinationPath . -Force
+Expand-Archive "C:\Users\Yash Vedak\Downloads\chaos-v1.67.3.zip" -DestinationPath . -Force
 git add -A
-git commit -m "v1.67.2: Garage with five karts like the reference sheet, Racing lines lesson, smooth lesson playback"
+git commit -m "v1.67.3: new default kart, Garage with five karts, 1080p lessons, Racing lines lesson"
 git push
 ```
   If stray `.blend`/`.blend1` files show up, use an explicit `git add <file list>` instead of `-A`. "LF will be replaced by CRLF" warnings are harmless.
@@ -77,6 +77,7 @@ tests/   about 47 files; new/changed in v1.50.0: kart-legs.mjs (new), lengths.mj
 - **Track data flow:** `TRACKS[id]` (name, blurb, ctrl, grade fn, minGrade, smooth, jumps, abreast, launch, **bridge**, **scenery**) -> `trackFor(id)` builds the centreline (`getSpacedPoints`, 1 m steps, exact arc length) and returns `tr` including `tr.bridge` and `tr.scenery`. The server and client clamp track ids by `TRACK_COUNT` (16). The old `length` plumbing is dormant: `lengthsOf` returns `[1]`, `ALL_LENGTHS=[1]`.
 
 ## 4. Recent versions (newest first; details in the changelogs)
+- **v1.67.3:** new default kart from Yash's picture (`toy` design in `art/gk_karts.py` -> `kart.glb`; T handlebar on upright `Bar` with grip markers; old model kept as `art/kart-toy-v1.64.glb`); lesson videos at 1920x1080 (`OS = 1.5` in art/intro/render.py, CRF 26) with backgrounds recaptured at 2560x1440 on High (`still-menu2.png`, `still-grid2.png`; capture script reapplies High to undo the automatic resolution drop). Details: `changelog-v1.67.3.md`.
 - **v1.67.2:** the five Garage karts rebuilt to match Yash's reference sheet (`art/gk_karts.py`: loft bodies, wheel wells and cockpit cut, own wheels/ride height per kart; steering wheel on a tilted `Bar` with `GripL`/`GripR` hand markers read by `glbKart`; `Glow2` material; Low keeps emissive). Render check tool `/home/claude/tools/render_kart.py` (mascot seated, sheet camera). Details: `changelog-v1.67.2.md`.
 - **v1.67.1:** lessons: the 3D menu stops drawing while a lesson is open (`introOpen()` early return in `frame()`; Yash's laptop froze after the sting); the basics opens on every visit until watched to the end (`gk-basics-shown` retired). Details: `changelog-v1.67.1.md`.
 - **v1.67.0:** Garage: five Blender karts (`art/gk_karts.py` -> `kart-<id>.glb`; Classic Cruiser 500, Trailblazer 800, Striker GT 1,200, Jungle Rhino 1,500, Comet X 2,000; toy kart free), looks only, body in the racer colour; `shared/garage.js` (KARTS, botKart), progress ops `buy`/`equip` + `kartOf`; `loadKart` in models.js; Garage window `#garBox` + nav `#gGar` (hidden under 440 px; `#misGar` in Missions); kart goes HELLO -> room -> roster; bots pick from their name. Lesson 6 Racing lines (`lines`, 1:10; scenes `line` and `flow` in art/intro/render.py). Tests `tests/garage.mjs` + one in online.mjs; 319 pass. Details: `changelog-v1.67.0.md`.

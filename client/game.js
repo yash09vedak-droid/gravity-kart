@@ -527,6 +527,7 @@ function glbKart(k, i, player, col) {
   const plate = new THREE.Mesh(geo.plate, numberPlate(i + 1)); plate.position.set(0, 0.36, -0.94); plate.rotation.set(-0.5, Math.PI, 0); g.add(plate);
   const armGeo = bake([[geo.limb2, col, 0, 0, 0]]);
   const arms = [-1, 1].map((sx) => { const a = new THREE.Mesh(armGeo, kartMat); a.castShadow = true; g.add(a); return { arm: a, shoulder: new THREE.Vector3(sx * 0.21, 0.4, -0.05), glove: { position: new THREE.Vector3(sx * 0.36, 0.03, 0.02) } }; });
+  arms.forEach((a, n) => { const gp = m.bar?.getObjectByName(n ? 'GripR' : 'GripL'); if (gp) a.glove = { position: gp.position.clone() }; }); // v1.67.2: Garage karts have a steering wheel; the hands go where the model says
   g.userData.bar = m.bar; g.userData.lever = m.lever; g.userData.upper = r.upper; g.userData.arms = arms; g.userData.pupils = r.pupils;
   const blob = new THREE.Mesh(geo.blob, blobM); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.03; g.add(blob); g.userData.blob = blob;
   if (k.name && !player) g.userData.label = nameLabel(k.name, col, g);

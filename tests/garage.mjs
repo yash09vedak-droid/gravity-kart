@@ -35,17 +35,24 @@ test('bots pick their kart from their name, and use the whole catalogue', () => 
 
 const load = async (f) => { const b = fs.readFileSync(new URL(`../client/public/models/${f}`, import.meta.url)); return { size: b.byteLength, g: await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), '') }; };
 const box = (o) => new THREE.Box3().setFromObject(o);
-test('the five karts: same rig as the toy kart, same size class, light files', async () => {
-  const toy = (await load('kart.glb')).g.scene; toy.updateMatrixWorld(true); const tb = box(toy), tBar = toy.getObjectByName('Bar').getWorldPosition(new THREE.Vector3());
+test('the five karts: own shapes round the same seated rider, steering wheel with hand markers, light files', async () => {
+  const toy = (await load('kart.glb')).g.scene; toy.updateMatrixWorld(true); const tb = box(toy); const sizes = [];
   for (const id of KART_IDS.slice(1)) {
     const { size, g } = await load(`kart-${id}.glb`), s = g.scene; s.updateMatrixWorld(true);
-    assert.ok(size < 250000, `${id}: ${size} bytes`);
-    for (const n of ['Bar', 'Lever', 'Body']) assert.ok(s.getObjectByName(n), `${id}: ${n}`);
+    assert.ok(size < 300000, `${id}: ${size} bytes`);
+    for (const n of ['Bar', 'Lever', 'Body', 'GripL', 'GripR']) assert.ok(s.getObjectByName(n), `${id}: ${n}`);
     let paint = false, tris = 0; s.traverse((o) => { if (o.isMesh) { tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; if (o.material.name === 'Paint') paint = true; } });
     assert.ok(paint, `${id}: has a Paint material (takes the racer colour)`); assert.ok(tris < 10000, `${id}: ${tris} triangles`);
-    const b = box(s), bar = s.getObjectByName('Bar').getWorldPosition(new THREE.Vector3());
-    assert.ok(Math.abs(b.min.y - tb.min.y) < 0.03, `${id}: stands on the road like the toy kart (${b.min.y.toFixed(3)} vs ${tb.min.y.toFixed(3)})`);
-    assert.ok(bar.distanceTo(tBar) < 0.001, `${id}: handlebar where the rider's hands are`);
-    assert.ok(b.max.x - b.min.x < 1.6 && b.max.z - b.min.z < 2.7, `${id}: about kart-sized`);
+    const b = box(s); sizes.push(b.getSize(new THREE.Vector3()));
+    assert.ok(Math.abs(b.min.y - tb.min.y) < 0.03, `${id}: stands on the road (${b.min.y.toFixed(3)})`);
+    assert.ok(b.max.x - b.min.x < 1.75 && b.max.z - b.min.z < 2.7, `${id}: about kart-sized`);
+    // the hands must be in reach of the rider's shoulders (game.js: up group at (0, 0.46, 0.44), shoulders (±0.21, 0.4, -0.05))
+    const bar = s.getObjectByName('Bar'); bar.updateMatrix();
+    for (const [n, sx] of [['GripL', -1], ['GripR', 1]]) {
+      const hand = s.getObjectByName(n).position.clone().applyMatrix4(bar.matrix), sh = new THREE.Vector3(sx * 0.21, 0.86, 0.39);
+      const d = hand.distanceTo(sh); assert.ok(d > 0.25 && d < 0.6, `${id}: ${n} ${d.toFixed(2)} m from the shoulder`);
+    }
   }
-});
+  const spread = (f) => Math.max(...sizes.map(f)) - Math.min(...sizes.map(f));
+  assert.ok(spread((v) => v.y) > 0.15, 'the karts are not all the same height');
+})

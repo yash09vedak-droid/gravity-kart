@@ -1,9 +1,11 @@
 # v1.67.0: the five shop karts from Yash's reference sheet (17 Dec): Classic Cruiser, Trailblazer, Striker GT, Jungle Rhino, Comet X.
+# v1.67.2: rebuilt as five different vehicles like the sheet (own size, wheels, ride height; body up to the rider's chest; steering wheel).
 # Run headless:  python3 art/gk_karts.py [id ...]   (bpy 4.x/5.x). Writes client/public/models/kart-<id>.glb and art/gk-kart-<id>.blend.
 # Same contract as the toy kart (kart.glb, art/gk_kart_toy.py): KartRoot > Body (material Paint = the racer's colour), Dark, Chrome, Rubber,
-# White, Light, plus fixed colours Accent / Accent2 / Glow; Bar (the rider's hands, taken from kart.glb) > BarChrome, BarGrip, BarMitts, Lever.
-# Seat, steering column and Bar are where the toy kart has them, so the rider sits the same in every kart. Blender +Y = front, +Z up,
-# tyre bottoms on z = 0, wheel spots at x ±0.56, front y +0.62, rear y -0.64 (WHEELS in game.js). Looks only: every kart drives the same.
+# White, Light, plus fixed colours Accent / Accent2 / Glow; Bar = the steering wheel (tilted; game.js turns it with rotation.y, which spins it
+# about its own column) > BarGrip (rim), BarChrome (column), BarMitts (gloves), GripL / GripR (empties: where the rider's hands go, read by
+# game.js); Lever (hand brake, child of KartRoot: game.js sets its z). The rider sits where game.js puts it in every kart (mascot body
+# x ±0.37, y -0.96..-0.10, z 0.32..1.11), so each body is built round that. Blender +Y = front, +Z up, tyre bottoms on z = 0.
 import bpy, bmesh, math, os, sys
 from mathutils import Vector
 
@@ -16,21 +18,21 @@ def srgb(h):
     return tuple(x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c)
 
 class Kart:
-    def __init__(self, paint, accent='#ffffff', accent2='#ffcc22', glow='#26e6ff'):
+    def __init__(self, paint, accent='#ffffff', accent2='#ffcc22', glow='#26e6ff', glow2='#b04dff', light='#fff2c0'):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         bpy.ops.import_scene.gltf(filepath=SRC)
-        for o in list(bpy.data.objects):  # keep only KartRoot and the Bar subtree from the toy kart
-            if o.name != 'KartRoot' and not (o.name == 'Bar' or (o.parent and o.parent.name == 'Bar')): bpy.data.objects.remove(o, do_unlink=True)
-        self.root = bpy.data.objects['KartRoot']; self.bar = bpy.data.objects['Bar']
+        for o in list(bpy.data.objects):  # keep only KartRoot from the toy kart (v1.67.2: the steering wheel is built here)
+            if o.name != 'KartRoot': bpy.data.objects.remove(o, do_unlink=True)
+        self.root = bpy.data.objects['KartRoot']
         def mat(name, col, rough=0.45, metal=0.0, emit=None, strength=1.5):
             m = bpy.data.materials.get(name) or bpy.data.materials.new(name); m.use_nodes = True
             b = m.node_tree.nodes.get('Principled BSDF'); b.inputs['Base Color'].default_value = (*srgb(col), 1); b.inputs['Roughness'].default_value = rough; b.inputs['Metallic'].default_value = metal
             if emit: b.inputs['Emission Color'].default_value = (*srgb(emit), 1); b.inputs['Emission Strength'].default_value = strength
             return m
         self.M = {'Paint': mat('Paint', paint, 0.3), 'Dark': mat('Dark', '#1c1e24', 0.55), 'Chrome': mat('Chrome', '#c4c8d0', 0.25, 0.9),
-                  'Rubber': mat('Rubber', '#141416', 0.85), 'White': mat('White', '#f4f4f4', 0.4), 'Light': mat('Light', '#fff7d8', 0.2, 0, '#fff2c0'),
-                  'Accent': mat('Accent', accent, 0.4), 'Accent2': mat('Accent2', accent2, 0.35), 'Glow': mat('Glow', glow, 0.25, 0, glow, 3.0)}
-        self.parts = {k: [] for k in self.M}; self.shell = []
+                  'Rubber': mat('Rubber', '#141416', 0.85), 'White': mat('White', '#f4f4f4', 0.4), 'Light': mat('Light', light, 0.2, 0, light, 2.0),
+                  'Accent': mat('Accent', accent, 0.4), 'Accent2': mat('Accent2', accent2, 0.35), 'Glow': mat('Glow', glow, 0.25, 0, glow, 3.0), 'Glow2': mat('Glow2', glow2, 0.25, 0, glow2, 3.0)}
+        self.parts = {k: [] for k in self.M}; self.shell = []; self.cuts = []
 
     # ---- primitive helpers (each adds a mesh to a material group, or to the soft body shell) ----
     def _put(self, kind, o):
@@ -89,29 +91,100 @@ class Kart:
         me = bpy.data.meshes.new('arch'); bm.to_mesh(me); bm.free(); o = bpy.data.objects.new('arch', me); bpy.context.scene.collection.objects.link(o)
         return self._put(kind, o)
 
+    def loft(self, kind, secs, n=24, ex=2.6, x=0.0):
+        """A rounded body swept along y: secs = [(y, half width, z bottom, z top), ...] front to back or back to front; each cross-section
+        is a superellipse (ex 2 = ellipse, bigger = boxier). x shifts it sideways (pods, fenders)."""
+        bm = bmesh.new(); rings = []
+        for (y, w, zb, zt) in secs:
+            zc, h = (zb + zt) / 2, (zt - zb) / 2; ring = []
+            for i in range(n):
+                a = 2 * math.pi * i / n; c, sn = math.cos(a), math.sin(a)
+                ring.append(bm.verts.new((x + w * math.copysign(abs(c) ** (2 / ex), c), y, zc + h * math.copysign(abs(sn) ** (2 / ex), sn))))
+            rings.append(ring)
+        for A, B in zip(rings, rings[1:]):
+            for i in range(n): bm.faces.new((A[i], A[(i + 1) % n], B[(i + 1) % n], B[i]))
+        bm.faces.new(rings[0]); bm.faces.new(rings[-1][::-1]); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        me = bpy.data.meshes.new('loft'); bm.to_mesh(me); bm.free(); o = bpy.data.objects.new('loft', me); bpy.context.scene.collection.objects.link(o)
+        return self._put(kind, o)
+    def cut(self, size, loc, bev=0.12, rot=(0, 0, 0)):
+        """A rounded box taken out of the body shell (the cockpit opening) before it is smoothed."""
+        o = self.rbox('Dark', size, loc, bev, 3, rot); self.parts['Dark'].remove(o); self.cuts.append(o); return o
+
+    def wells(self, R, W, x, ys, gap=0.05):
+        """Wheel wells: cylinders cut out of the body round each wheel, so the tyres sit in arches."""
+        for y in ys:
+            for sx in (-1, 1):
+                bpy.ops.mesh.primitive_cylinder_add(radius=R + gap, depth=W + 0.3, location=(sx * (x + 0.1), y, R), rotation=(0, math.radians(90), 0), vertices=28)
+                self.cuts.append(bpy.context.object)
+    @staticmethod
+    def top(secs, y):
+        """Height of a loft's top at y (straight between sections)."""
+        pts = sorted((a[0], a[3]) for a in secs)
+        for (y0, z0), (y1, z1) in zip(pts, pts[1:]):
+            if y0 <= y <= y1: return z0 + (z1 - z0) * (y - y0) / (y1 - y0)
+        return pts[0][1] if y < pts[0][0] else pts[-1][1]
+    def stripe(self, kind, secs, x, y0, y1, w=0.09, lift=0.006, n=10):
+        """A thin strip lying on a loft's top from y0 to y1 at side offset x."""
+        for i in range(n):
+            ya, yb = y0 + (y1 - y0) * i / n, y0 + (y1 - y0) * (i + 1) / n; za, zb = self.top(secs, ya) + lift, self.top(secs, yb) + lift
+            self.tube(kind, (x, ya, za), (x, yb, zb), 0.001) if False else None
+            d = math.hypot(yb - ya, zb - za); ang = math.degrees(math.atan2(zb - za, yb - ya))
+            self.rbox(kind, (w, d + 0.004, 0.014), (x, (ya + yb) / 2, (za + zb) / 2), 0.004, 1, rot=(ang, 0, 0))
+
     # ---- shared pieces ----
-    def cockpit(self, seat_kind='Dark'):
-        """Seat, backrest, bolsters, steering column and floor exactly where the toy kart has them (the rider is placed for these)."""
-        self.rbox(seat_kind, (0.50, 0.48, 0.12), (0, -0.42, 0.50), 0.05)
-        self.rbox(seat_kind, (0.52, 0.12, 0.46), (0, -0.70, 0.72), 0.05, 3, rot=(-14, 0, 0))
-        for sx in (-1, 1): self.rbox(seat_kind, (0.08, 0.42, 0.20), (sx * 0.27, -0.46, 0.60), 0.03, 2)
-        self.tube('Dark', (0, 0.34, 0.44), (0, 0.10, 0.60), 0.035)
-        self.rbox('Dark', (0.70, 1.20, 0.05), (0, -0.05, 0.17), 0.02, 1)
-    def wheels(self, R=0.215, W=0.22, hub='Chrome', spokes=0, whitewall=False, knobs=0, rim=None, x=WX):
+    def seat(self, kind='Dark', back=1.0):
+        """Seat cushion under the rider and a backrest behind its backpack (the rider is placed by game.js, the same in every kart)."""
+        self.rbox(kind, (0.70, 0.62, 0.10), (0, -0.52, 0.27), 0.04)
+        self.rbox(kind, (0.74, 0.12, 0.62 * back), (0, -1.03, 0.32 + 0.31 * back), 0.05, 3, rot=(-10, 0, 0))
+        self.rbox('Dark', (0.84, 1.0, 0.04), (0, -0.45, 0.22), 0.01, 1)   # cockpit floor
+    def steering(self, loc=(0, 0.12, 0.70), tilt=58, R=0.17, rim='Dark', col_len=0.4):
+        """The steering wheel on node Bar, tilted so it faces the rider; Bar's local Z is the column, so game.js's rotation.y turns it."""
+        bar = bpy.data.objects.new('Bar', None); bpy.context.scene.collection.objects.link(bar)
+        bar.location = loc; bar.rotation_euler = (math.radians(tilt), 0, 0); bar.parent = self.root; bpy.context.view_layer.update()
+        M = bar.matrix_world; rot = (tilt, 0, 0); W = lambda p: tuple(M @ Vector(p))
+        def into(objs, name, kind):
+            bpy.ops.object.select_all(action='DESELECT')
+            for o in objs: o.select_set(True)
+            bpy.context.view_layer.objects.active = objs[0]
+            if len(objs) > 1: bpy.ops.object.join()
+            o = bpy.context.object; o.name = name; o.data.name = name; o.data.materials.clear(); o.data.materials.append(self.M[kind])
+            for f in o.data.polygons: f.use_smooth = True
+            mw = o.matrix_world.copy(); o.parent = bar; o.matrix_world = mw
+        n0 = {k: len(v) for k, v in self.parts.items()}
+        bpy.ops.mesh.primitive_torus_add(major_radius=R, minor_radius=0.026, major_segments=28, minor_segments=8, location=loc, rotation=[math.radians(r) for r in rot]); ring = [bpy.context.object]
+        bpy.ops.object.transform_apply(rotation=True)
+        ring.append(self.cyl(rim, 0.055, 0.05, W((0, 0, 0.0)), rot=(tilt, 0, 0), verts=16))
+        for ang in (180, 0, 270): ring.append(self.tube(rim, W((0, 0, 0)), W((R * math.cos(math.radians(ang)), R * math.sin(math.radians(ang)), 0)), 0.018, 8))
+        col = [self.tube('Dark', W((0, 0, -0.02)), W((0, 0, -col_len)), 0.03, 10)]
+        mitts = [self.sph('White', 1, W((sx * R, 0.01, 0.025)), (0.07, 0.085, 0.06), 12) for sx in (-1, 1)]
+        for k, v in self.parts.items(): del v[n0[k]:]   # these belong to the wheel, not the kart body
+        into(ring, 'BarGrip', rim); into(col, 'BarChrome', 'Dark'); into(mitts, 'BarMitts', 'White')
+        for g, sx in (('GripL', -1), ('GripR', 1)):
+            e = bpy.data.objects.new(g, None); bpy.context.scene.collection.objects.link(e); e.parent = bar; e.location = (sx * R, 0.01, 0.025)
+        self.bar = bar
+    def lever(self, x=0.36, z=0.46):
+        """Hand brake beside the rider; game.js sets its z (three) to -0.07 + 0.05 * brake, so it sits at Blender y = 0.07."""
+        o = self.tube('Dark', (x, 0.07, z - 0.16), (x, 0.07, z), 0.022, 8); k = self.sph('Accent2', 0.04, (x, 0.07, z), seg=10)
+        for v in (o, k): self.parts['Dark' if v is o else 'Accent2'].remove(v)
+        bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); k.select_set(True); bpy.context.view_layer.objects.active = o; bpy.ops.object.join()
+        o = bpy.context.object; o.name = 'Lever'; o.data.name = 'Lever'; o.data.materials.clear(); o.data.materials.append(self.M['Dark'])
+        mw = o.matrix_world.copy(); o.parent = self.root; o.matrix_world = mw
+    def wheels(self, R=0.215, W=0.22, hub='Chrome', spokes=0, whitewall=False, knobs=0, rim=None, x=WX, wf=WF, wr=WR, tyre_rim=None, hubR=0.52):
         z = R + (0.034 if knobs else 0)  # tread blocks stick out: lift the axle so they stand on the road, not in it
-        for (y) in (WF, WR):
+        for (y) in (wf, wr):
             for sx in (-1, 1):
                 t = self.cyl('Rubber', R, W, (sx * x, y, z), rot=(0, 90, 0), verts=22)
                 m = t.modifiers.new('b', 'BEVEL'); m.width = min(0.06, R * 0.25); m.segments = 2; m.limit_method = 'NONE'
                 bpy.context.view_layer.objects.active = t; bpy.ops.object.modifier_apply(modifier='b')
                 fx = sx * (x + W / 2)
                 if whitewall: self.cyl('White', R * 0.78, 0.012, (fx + sx * 0.003, y, z), rot=(0, 90, 0), verts=22)
-                self.cyl(hub, R * 0.52, 0.035, (fx + sx * 0.01, y, z), rot=(0, 90, 0), verts=16)
+                self.cyl(hub, R * hubR, 0.035, (fx + sx * 0.01, y, z), rot=(0, 90, 0), verts=20)
                 self.cyl(hub if hub != 'Chrome' else 'Chrome', R * 0.18, 0.06, (fx + sx * 0.025, y, z), rot=(0, 90, 0), verts=10)
                 for k in range(spokes):
                     a = 2 * math.pi * k / spokes
-                    self.tube('Chrome', (fx + sx * 0.02, y, z), (fx + sx * 0.02, y + R * 0.5 * math.cos(a), z + R * 0.5 * math.sin(a)), 0.012, 6)
+                    self.tube('Dark' if hub == 'Chrome' else 'Chrome', (fx + sx * 0.03, y, z), (fx + sx * 0.03, y + R * hubR * 0.95 * math.cos(a), z + R * hubR * 0.95 * math.sin(a)), 0.016, 6)
                 if rim: self.torus(rim, R * 0.62, 0.018, (fx + sx * 0.015, y, z), 'X', 24)
+                if tyre_rim: self.torus(tyre_rim, R * 0.9, 0.022, (fx + sx * 0.004, y, z), 'X', 28)   # glowing ring on the tyre wall
                 for k in range(knobs):  # chunky tread blocks round an off-road tyre
                     a = 2 * math.pi * (k + 0.5) / knobs
                     self.rbox('Rubber', (W * 0.86, 0.07, 0.05), (sx * x, y + (R + 0.01) * math.cos(a), z + (R + 0.01) * math.sin(a)), 0.012, 1, rot=(-math.degrees(a) + 90, 0, 0))
@@ -120,11 +193,15 @@ class Kart:
         if rim: self.torus('Chrome', r * 1.05, 0.014, (loc[0], loc[1] - 0.005, loc[2]), 'Y', 18)
 
     # ---- finish: fuse the shell, join by material, export ----
-    def build(self, out_id, shell_faces=1150, voxel=0.019):
+    def build(self, out_id, shell_faces=1500, voxel=0.02):
         if self.shell:
             bpy.ops.object.select_all(action='DESELECT')
             for o in self.shell: o.select_set(True)
             bpy.context.view_layer.objects.active = self.shell[0]; bpy.ops.object.join(); sh = bpy.context.object
+            m = sh.modifiers.new('fuse', 'REMESH'); m.mode = 'VOXEL'; m.voxel_size = voxel; bpy.ops.object.modifier_apply(modifier='fuse')   # one closed solid
+            for c in self.cuts:   # cockpit openings
+                b = sh.modifiers.new('cut', 'BOOLEAN'); b.operation = 'DIFFERENCE'; b.object = c; b.solver = 'EXACT'; bpy.ops.object.modifier_apply(modifier='cut')
+                bpy.data.objects.remove(c, do_unlink=True)
             for kind, cfg in (('REMESH', dict(mode='VOXEL', voxel_size=voxel)), ('SMOOTH', dict(factor=0.6, iterations=3))):
                 m = sh.modifiers.new(kind, kind)
                 for k, v in cfg.items(): setattr(m, k, v)
@@ -147,123 +224,137 @@ class Kart:
             if kind != 'Paint':
                 wn = o.modifiers.new('wn', 'WEIGHTED_NORMAL'); wn.keep_sharp = True; bpy.ops.object.modifier_apply(modifier='wn')
             o.parent = self.root
-        for o in self.bar.children_recursive:  # the bar's own materials -> ours, so colours match
-            if o.type == 'MESH':
-                for s in o.material_slots:
-                    nm = s.material.name.split('.')[0] if s.material else ''
-                    if nm in self.M: s.material = self.M[nm]
         tris = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in bpy.data.objects if o.type == 'MESH')
         out = os.path.join(ROOT, f'client/public/models/kart-{out_id}.glb')
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, f'gk-kart-{out_id}.blend'))
         bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_apply=True, export_yup=True)
         print(f'{out_id}: {tris} triangles, {os.path.getsize(out) // 1024} KB', flush=True)
 
+
 # ======================================================================================================================
-def cruiser():  # 4 Classic Cruiser: teal retro roadster, cream bonnet with a star, round chrome lamps, chrome grille and bumpers, white walls
-    k = Kart('#1aa595', accent='#f4e6c4', accent2='#ffc21a'); k.cockpit()
-    k.rbox('shell', (1.00, 1.95, 0.32), (0, -0.05, 0.40), 0.16)
+# v1.67.2: the sheet's karts, each built round the seated rider. Every body: a loft (Paint shell), wheel wells and the cockpit cut out of it.
+def striker():  # 1 Striker GT: low wide red sports car, high rear haunches, swept headlights, twin white stripes, chequered flank, big wing
+    R, W, X, WF2, WR2 = 0.27, 0.27, 0.62, 0.68, -0.70
+    k = Kart('#d81e1e', glow='#ff2a2a', light='#ffc83a'); k.seat('Dark'); k.steering((0, 0.14, 0.63), 64, 0.18); k.lever()
+    body = [(-1.12, 0.46, 0.22, 0.58), (-1.02, 0.60, 0.15, 0.70), (-0.80, 0.67, 0.13, 0.74), (-0.45, 0.66, 0.13, 0.70), (-0.05, 0.66, 0.13, 0.69),
+            (0.30, 0.66, 0.13, 0.67), (0.62, 0.67, 0.13, 0.62), (0.88, 0.64, 0.13, 0.56), (1.04, 0.58, 0.14, 0.48), (1.13, 0.46, 0.16, 0.38)]
+    k.loft('shell', body, 28, 2.8)
     for sx in (-1, 1):
-        for y in (WF, WR): k.sph('shell', 1, (sx * 0.5, y, 0.40), (0.24, 0.44, 0.24), 20)  # round fenders
-    k.rbox('shell', (0.92, 0.42, 0.26), (0, -0.9, 0.50), 0.13)       # rounded tail
-    k.rbox('shell', (0.86, 0.36, 0.20), (0, -0.72, 0.62), 0.10)      # rear cowl behind the seat
-    k.rbox('shell', (0.66, 0.78, 0.14), (0, 0.6, 0.53), 0.07)       # raised bonnet
-    k.rbox('Accent', (0.56, 0.7, 0.02), (0, 0.6, 0.592), 0.01, 1)   # cream panel on it
-    k.star('Accent2', (0, 0.62, 0.6), 0.1, 0.018)
-    for sx in (-1, 1): k.lamp((sx * 0.5, 0.86, 0.58), 0.1, (1, 0.55, 1))
-    for i in range(7): k.tube('Chrome', (-0.21 + i * 0.07, 1.0, 0.26), (-0.21 + i * 0.07, 1.0, 0.44), 0.014, 6)  # grille bars
-    k.rbox('Dark', (0.5, 0.05, 0.2), (0, 0.985, 0.35), 0.02, 1)
-    k.path('Chrome', [(-0.64, 0.92, 0.22), (-0.55, 1.08, 0.22), (0.55, 1.08, 0.22), (0.64, 0.92, 0.22)], 0.035)   # bumpers
-    k.path('Chrome', [(-0.6, -1.0, 0.26), (-0.5, -1.13, 0.26), (0.5, -1.13, 0.26), (0.6, -1.0, 0.26)], 0.03)
-    k.tube('Chrome', (0.38, -0.85, 0.7), (0.4, -0.92, 1.3), 0.01, 6); k.sph('White', 0.045, (0.4, -0.92, 1.33), seg=10)  # antenna
-    k.wheels(0.215, 0.2, hub='Chrome', whitewall=True)
-    k.build('cruiser')
-
-def trailblazer():  # 2 Trailblazer: yellow buggy, roll cage with a 3-lamp light bar, bull bar, knobby tyres, mountain decal
-    R = 0.27; k = Kart('#ffc21a', accent='#ff8a1a'); k.cockpit()
-    k.rbox('shell', (0.86, 1.35, 0.26), (0, -0.2, 0.42), 0.1)
-    k.rbox('shell', (0.86, 0.55, 0.30), (0, 0.78, 0.55), 0.1)       # bonnet
+        k.loft('shell', [(-0.98, 0.10, 0.34, 0.66), (-0.74, 0.15, 0.30, 0.82), (-0.50, 0.14, 0.30, 0.78), (-0.34, 0.08, 0.34, 0.66)], 16, 2.2, x=sx * 0.56)   # rear haunch
+        k.loft('shell', [(0.40, 0.08, 0.30, 0.62), (0.66, 0.13, 0.28, 0.72), (0.92, 0.11, 0.28, 0.62), (1.06, 0.06, 0.30, 0.50)], 16, 2.2, x=sx * 0.56)      # front fender
+    k.wells(R, W, X, (WF2, WR2)); k.cut((0.86, 1.02, 1.0), (0, -0.50, 0.86), 0.16)
+    k.rbox('Dark', (0.76, 0.26, 0.06), (0, 0.16, 0.62), 0.03, 2, rot=(-14, 0, 0))   # dash
     for sx in (-1, 1):
-        for y in (WF, WR): k.arch(sx * WX, y, R, R + 0.03, R + 0.09, 0.36, a0=-10, a1=190)   # fender flares
-        k.prism('White', [(0.6, 0.48), (0.78, 0.66), (0.96, 0.48)], sx * 0.435, 0.012)      # mountain decal
-        k.prism('Dark', [(0.62, 0.48), (0.68, 0.54), (0.74, 0.48)], sx * 0.44, 0.012)
-    for i in range(5): k.rbox('Dark', (0.05, 0.03, 0.2), (-0.2 + i * 0.1, 1.06, 0.52), 0.01, 1)  # grille slots
-    for sx in (-1, 1): k.lamp((sx * 0.32, 1.06, 0.6), 0.075, (1, 0.5, 1))
-    k.path('Chrome', [(-0.48, 1.1, 0.28), (-0.4, 1.2, 0.3), (0.4, 1.2, 0.3), (0.48, 1.1, 0.28)], 0.03)   # bull bar
-    k.tube('Chrome', (-0.36, 1.2, 0.3), (-0.36, 1.18, 0.56), 0.025); k.tube('Chrome', (0.36, 1.2, 0.3), (0.36, 1.18, 0.56), 0.025)
-    k.tube('Chrome', (-0.36, 1.18, 0.56), (0.36, 1.18, 0.56), 0.025)
-    for sx in (-1, 1):  # roll cage, clear of the rider's head
-        k.path('Dark', [(sx * 0.46, -0.8, 0.5), (sx * 0.46, -0.78, 1.38), (sx * 0.42, -0.62, 1.56), (sx * 0.42, 0.08, 1.56), (sx * 0.46, 0.34, 1.3), (sx * 0.47, 0.6, 0.7)], 0.034)
-    k.tube('Dark', (-0.42, -0.62, 1.56), (0.42, -0.62, 1.56), 0.034); k.tube('Dark', (-0.42, 0.08, 1.56), (0.42, 0.08, 1.56), 0.034)
-    k.rbox('Dark', (0.8, 0.12, 0.1), (0, 0.12, 1.64), 0.03, 2)
-    for x in (-0.24, 0, 0.24): k.lamp((x, 0.19, 1.67), 0.07, (1, 0.6, 1))
-    k.wheels(R, 0.3, hub='Chrome', knobs=12)
-    k.build('trailblazer')
-
-def striker():  # 1 Striker GT: red sports car, twin white stripes, big rear wing, splitter, chequered flank
-    k = Kart('#d81e1e'); k.cockpit()
-    k.rbox('shell', (1.22, 2.15, 0.24), (0, 0, 0.30), 0.11)
-    k.rbox('shell', (1.08, 0.80, 0.16), (0, 0.70, 0.42), 0.08, rot=(-8, 0, 0))   # long low bonnet
-    for sx in (-1, 1):
-        k.arch(sx * WX, WF, 0.215, 0.24, 0.31, 0.32, a0=-10, a1=185); k.arch(sx * WX, WR, 0.215, 0.24, 0.32, 0.34, a0=0, a1=200)
-        k.rbox('shell', (0.28, 0.66, 0.22), (sx * 0.5, -0.62, 0.42), 0.1)    # rear haunches
-        k.rbox('shell', (0.12, 0.86, 0.14), (sx * 0.39, -0.32, 0.52), 0.05)   # cockpit sides
-    k.rbox('shell', (0.92, 0.44, 0.22), (0, -0.92, 0.44), 0.1)
-    for sx in (-1, 1):
-        k.rbox('White', (0.1, 0.82, 0.02), (sx * 0.11, 0.70, 0.507), 0.008, 1, rot=(-8, 0, 0))   # stripes on the bonnet
-        k.rbox('White', (0.1, 0.40, 0.02), (sx * 0.11, -0.92, 0.555), 0.008, 1)
-        for i in range(3):   # chequered flank
-            for j in range(2): k.rbox('White' if (i + j) % 2 else 'Dark', (0.012, 0.07, 0.07), (sx * 0.646, -0.42 - i * 0.07, 0.34 + j * 0.07), 0, 1)
-        k.lamp((sx * 0.36, 1.05, 0.38), 0.075, (1.5, 0.4, 0.5), rim=False)
-        k.rbox('Glow', (0.2, 0.03, 0.06), (sx * 0.36, -1.12, 0.44), 0.01, 1)   # tail lights
-    k.M['Glow'].node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (*srgb('#ff3b3b'), 1)
-    k.M['Glow'].node_tree.nodes['Principled BSDF'].inputs['Emission Color'].default_value = (*srgb('#ff2020'), 1)
-    k.rbox('Dark', (1.2, 0.24, 0.04), (0, 1.1, 0.13), 0.015, 1)    # splitter
-    k.rbox('Dark', (0.62, 0.05, 0.1), (0, 1.09, 0.3), 0.02, 1)     # grille
-    k.rbox('Dark', (1.24, 0.32, 0.05), (0, -1.1, 1.0), 0.02, 2, rot=(-8, 0, 0))   # wing
-    for sx in (-1, 1):
-        k.rbox('Paint', (0.04, 0.38, 0.24), (sx * 0.62, -1.1, 1.0), 0.012, 2)
-        k.tube('Dark', (sx * 0.3, -0.98, 0.55), (sx * 0.3, -1.08, 0.98), 0.03)
-    k.wheels(0.215, 0.24, hub='Chrome', spokes=5)
+        k.stripe('White', body, sx * 0.12, 0.05, 1.10, 0.11)
+        k.rbox('Light', (0.36, 0.13, 0.08), (sx * 0.37, 0.99, 0.52), 0.025, 2, rot=(-32, 0, sx * -28))   # swept headlights
+        for i in range(4):   # chequered flag on the rear haunch
+            for j in range(3): k.rbox('White' if (i + j) % 2 else 'Dark', (0.012, 0.07, 0.07), (sx * 0.705, -0.52 - i * 0.07, 0.48 + j * 0.07), 0, 1)
+        k.rbox('Glow', (0.24, 0.04, 0.07), (sx * 0.32, -1.13, 0.50), 0.015, 1)           # tail lights
+        k.tube('Dark', (sx * 0.34, -0.96, 0.66), (sx * 0.36, -1.06, 1.08), 0.032, 10)     # wing stalks
+        k.rbox('Paint', (0.04, 0.40, 0.26), (sx * 0.66, -1.08, 1.12), 0.012, 2)            # end plates
+    k.rbox('Paint', (1.30, 0.36, 0.05), (0, -1.08, 1.14), 0.02, 2, rot=(-8, 0, 0))          # wing
+    k.rbox('White', (0.34, 0.20, 0.01), (0, -1.08, 1.168), 0.004, 1, rot=(-8, 0, 0))
+    k.rbox('Dark', (0.96, 0.10, 0.20), (0, 1.10, 0.28), 0.04, 2)                           # wide grille
+    for z in (0.24, 0.31): k.rbox('Paint', (0.80, 0.03, 0.02), (0, 1.155, z), 0.006, 1)
+    k.rbox('Dark', (1.04, 0.18, 0.03), (0, 1.12, 0.13), 0.012, 1)                          # splitter
+    k.wheels(R, W, hub='Chrome', spokes=6, x=X, wf=WF2, wr=WR2, hubR=0.66)
     k.build('striker')
 
-def rhino():  # 5 Jungle Rhino: green off-roader with two horns, orange bars and hubs, fog lamps, big knobby tyres
-    R = 0.28; k = Kart('#6cc22a', accent='#ff8a1a', accent2='#f1e6cf'); k.cockpit()
-    k.rbox('shell', (1.0, 1.55, 0.30), (0, -0.15, 0.46), 0.08)
-    k.rbox('shell', (0.95, 0.62, 0.28), (0, 0.76, 0.58), 0.07, rot=(-7, 0, 0))   # angled bonnet
+def trailblazer():  # 2 Trailblazer: tall yellow buggy, narrow tub between big knobbly tyres, flat bonnet, round lamps, bull bar, roll cage + 3-lamp bar
+    R, W, X, WF2, WR2 = 0.33, 0.30, 0.66, 0.70, -0.72
+    k = Kart('#ffc21a', accent='#f0a818', accent2='#ff8a1a', light='#fff1b0'); k.seat('Dark'); k.steering((0, 0.12, 0.66), 62, 0.18); k.lever(0.34, 0.52)
+    body = [(-1.02, 0.46, 0.40, 0.70), (-0.94, 0.51, 0.36, 0.72), (-0.30, 0.51, 0.36, 0.70), (0.14, 0.51, 0.36, 0.68), (0.38, 0.52, 0.38, 0.78),
+            (1.02, 0.50, 0.38, 0.80), (1.12, 0.46, 0.40, 0.74)]
+    k.loft('shell', body, 28, 4.5); k.cut((0.82, 1.0, 1.0), (0, -0.50, 0.86), 0.12)
+    k.rbox('Dark', (0.80, 1.90, 0.18), (0, -0.02, 0.30), 0.05, 2)                       # chassis under the tub
+    k.rbox('Dark', (0.72, 0.22, 0.05), (0, 0.18, 0.69), 0.02, 2, rot=(-14, 0, 0))       # dash
     for sx in (-1, 1):
-        for y in (WF, WR): k.arch(sx * 0.58, y, R, R + 0.03, R + 0.1, 0.38, a0=-5, a1=185)
-        k.rbox('Dark', (0.04, 0.9, 0.08), (sx * 0.51, -0.05, 0.36), 0.02, 1)       # rock sliders
-    for sx in (-1, 1):  # the horns, curving up and forward
-        k.cyl('Accent2', 0.1, 0.42, (sx * 0.2, 0.98, 0.86), rot=(-28, 0, 0), verts=14, r2=0.0)
-        k.cyl('Accent2', 0.07, 0.22, (sx * 0.2, 0.74, 0.8), rot=(-18, 0, 0), verts=12, r2=0.0)
-    for i in range(4): k.rbox('Dark', (0.12, 0.03, 0.06), (-0.22 + i * 0.147, 1.07, 0.55), 0.01, 1)
-    k.rbox('Accent', (1.1, 0.14, 0.14), (0, 1.14, 0.32), 0.04, 2)    # bumper
-    for sx in (-1, 1): k.lamp((sx * 0.32, 1.22, 0.33), 0.055, (1, 0.5, 1)); k.lamp((sx * 0.36, 1.07, 0.66), 0.07, (1, 0.5, 1))
-    for sx in (-1, 1): k.path('Accent', [(sx * 0.42, -0.82, 0.55), (sx * 0.42, -0.82, 1.38), (sx * 0.2, -0.82, 1.48)], 0.035)
-    k.tube('Accent', (-0.2, -0.82, 1.48), (0.2, -0.82, 1.48), 0.035)
-    k.rbox('Accent', (1.0, 0.12, 0.12), (0, -1.0, 0.36), 0.04, 2)
-    k.wheels(R, 0.32, hub='Accent', knobs=12, x=0.58)
-    k.build('rhino')
+        for y in (WF2, WR2): k.arch(sx * X, y, R + 0.034, R + 0.04, R + 0.09, W + 0.04, a0=0, a1=180, kind='Dark')   # fender flares
+        k.lamp((sx * 0.30, 1.13, 0.62), 0.095, (1, 0.5, 1))                                # round headlights
+        k.prism('Dark', [(-0.30, 0.40), (0.30, 0.40), (0.30, 0.46), (-0.30, 0.46)], sx * 0.512, 0.012)      # mountain decal on the cockpit side
+        k.prism('White', [(-0.28, 0.46), (-0.14, 0.64), (-0.04, 0.55), (0.06, 0.66), (0.24, 0.46)], sx * 0.512, 0.012)
+        k.prism('Accent2', [(-0.18, 0.47), (-0.10, 0.57), (-0.02, 0.48)], sx * 0.52, 0.012)
+        k.path('Dark', [(sx * 0.46, -0.98, 0.70), (sx * 0.42, -0.98, 1.30), (sx * 0.40, -0.84, 1.38), (sx * 0.40, 0.10, 1.38), (sx * 0.44, 0.26, 1.18), (sx * 0.48, 0.40, 0.78)], 0.034)   # roll cage
+    k.tube('Dark', (-0.40, -0.84, 1.38), (0.40, -0.84, 1.38), 0.034); k.tube('Dark', (-0.40, 0.10, 1.38), (0.40, 0.10, 1.38), 0.034)
+    k.tube('Dark', (-0.44, -0.98, 1.05), (0.44, -0.98, 1.05), 0.03)
+    k.tube('Dark', (-0.47, 0.36, 0.90), (-0.58, 0.40, 0.98), 0.012); k.rbox('Dark', (0.04, 0.10, 0.07), (-0.60, 0.40, 1.00), 0.012, 1)   # mirror
+    k.rbox('Dark', (0.76, 0.11, 0.08), (0, 0.14, 1.45), 0.03, 2)                         # light bar
+    for x in (-0.25, 0, 0.25): k.sph('Light', 0.08, (x, 0.18, 1.54), (1, 0.75, 1), 14); k.torus('Dark', 0.083, 0.015, (x, 0.22, 1.54), 'Y', 18)
+    for i in range(5): k.rbox('Dark', (0.05, 0.04, 0.22), (-0.16 + i * 0.08, 1.125, 0.60), 0.012, 1)   # vertical grille
+    k.rbox('Dark', (0.92, 0.06, 0.07), (0, 1.12, 0.44), 0.02, 1)
+    k.path('Chrome', [(-0.46, 1.10, 0.36), (-0.40, 1.24, 0.38), (0.40, 1.24, 0.38), (0.46, 1.10, 0.36)], 0.032)   # bull bar
+    for sx in (-1, 1): k.tube('Chrome', (sx * 0.28, 1.24, 0.38), (sx * 0.28, 1.22, 0.56), 0.026)
+    k.tube('Chrome', (-0.28, 1.22, 0.56), (0.28, 1.22, 0.56), 0.026)
+    k.wheels(R, W, hub='Accent', knobs=10, x=X, wf=WF2, wr=WR2, hubR=0.62)
+    k.build('trailblazer', 1250)
 
-def comet():  # 3 Comet X: blue future racer, neon strips and glowing wheel rims, swept fins
-    k = Kart('#2f5bff', glow='#26e6ff'); k.cockpit()
-    k.rbox('shell', (1.16, 2.15, 0.20), (0, -0.05, 0.30), 0.1)
-    k.rbox('shell', (0.98, 0.72, 0.13), (0, 0.84, 0.34), 0.06, rot=(-6, 0, 0))   # wedge nose
+def comet():  # 3 Comet X: low blue wedge, purple neon lines, cyan slit lights, glowing cyan wheel rings, tall swept purple fins
+    R, W, X, WF2, WR2 = 0.26, 0.26, 0.62, 0.70, -0.70
+    k = Kart('#2f5bff', accent='#111522', glow='#2ef0ff', glow2='#b44dff'); k.seat('Dark'); k.steering((0, 0.14, 0.62), 64, 0.18); k.lever()
+    body = [(-1.14, 0.48, 0.22, 0.52), (-1.02, 0.62, 0.15, 0.64), (-0.72, 0.67, 0.13, 0.68), (-0.30, 0.66, 0.13, 0.66), (0.10, 0.65, 0.13, 0.63),
+            (0.45, 0.64, 0.13, 0.57), (0.80, 0.60, 0.13, 0.46), (1.04, 0.50, 0.14, 0.36), (1.18, 0.34, 0.16, 0.27)]
+    k.loft('shell', body, 28, 3.0)
     for sx in (-1, 1):
-        k.arch(sx * WX, WF, 0.215, 0.24, 0.30, 0.30, a0=-15, a1=190); k.arch(sx * WX, WR, 0.215, 0.24, 0.30, 0.32, a0=-5, a1=200)
-        k.rbox('shell', (0.30, 0.74, 0.24), (sx * 0.5, -0.6, 0.42), 0.1)
-    k.rbox('shell', (0.8, 0.5, 0.18), (0, -0.95, 0.44), 0.08)
-    k.rbox('shell', (0.86, 0.5, 0.2), (0, 0.32, 0.44), 0.09, rot=(-12, 0, 0))   # cowl in front of the cockpit
-    for sx in (-1, 1): k.rbox('shell', (0.2, 0.9, 0.2), (sx * 0.47, 0.1, 0.40), 0.09)   # side pods
+        k.loft('shell', [(-1.02, 0.08, 0.32, 0.62), (-0.74, 0.15, 0.28, 0.76), (-0.48, 0.13, 0.28, 0.72), (-0.30, 0.06, 0.32, 0.62)], 16, 2.4, x=sx * 0.56)
+        k.loft('shell', [(0.42, 0.07, 0.28, 0.56), (0.70, 0.13, 0.26, 0.64), (0.98, 0.09, 0.26, 0.50), (1.10, 0.05, 0.28, 0.40)], 16, 2.4, x=sx * 0.56)
+    k.wells(R, W, X, (WF2, WR2)); k.cut((0.86, 1.02, 1.0), (0, -0.50, 0.84), 0.16)
+    k.loft('Accent', [(0.02, 0.36, 0.58, 0.66), (0.30, 0.30, 0.55, 0.64), (0.55, 0.16, 0.52, 0.58)], 18, 2.4)   # black glossy cowl in front of the rider
     for sx in (-1, 1):
-        k.rbox('Paint', (0.04, 0.78, 0.26), (sx * 0.44, -0.98, 0.74), 0.015, 2, rot=(32, 0, 0))   # swept fins
-        k.rbox('Glow', (0.022, 1.5, 0.028), (sx * 0.605, -0.08, 0.40), 0.008, 1)                 # neon side strips
-        k.rbox('Glow', (0.02, 0.7, 0.02), (sx * 0.44, -0.86, 0.95), 0.006, 1, rot=(32, 0, 0))     # neon fin edges
-        k.rbox('Glow', (0.03, 0.52, 0.02), (sx * 0.18, 0.86, 0.425), 0.006, 1, rot=(-6, 0, sx * 22))  # V on the nose
-        k.rbox('Glow', (0.24, 0.03, 0.04), (sx * 0.33, 1.06, 0.36), 0.01, 1)                    # slit headlights
-    k.rbox('Dark', (0.6, 0.06, 0.08), (0, 1.12, 0.25), 0.02, 1)
-    k.wheels(0.215, 0.24, hub='Dark', rim='Glow')
+        k.rbox('Glow', (0.36, 0.07, 0.045), (sx * 0.38, 1.0, 0.40), 0.015, 1, rot=(-26, 0, sx * -30))          # cyan slit headlights
+        k.rbox('Glow', (0.20, 0.05, 0.03), (sx * 0.30, 1.13, 0.24), 0.01, 1, rot=(0, 0, sx * -18))
+        k.stripe('Glow2', body, sx * 0.26, 0.10, 0.95, 0.03, 0.01)                                              # purple neon lines on the bonnet
+        k.rbox('Glow2', (0.025, 1.30, 0.03), (sx * 0.69, -0.20, 0.42), 0.008, 1)                                # neon along the sides
+        k.rbox('Paint', (0.05, 0.95, 0.30), (sx * 0.52, -0.95, 0.86), 0.02, 2, rot=(-26, 0, sx * -6))          # big fins sweeping up and back
+        k.rbox('Glow2', (0.035, 0.95, 0.035), (sx * 0.52, -0.884, 0.995), 0.01, 1, rot=(-26, 0, sx * -6))      # neon fin edges
+        k.rbox('Glow', (0.22, 0.035, 0.05), (sx * 0.30, -1.15, 0.46), 0.01, 1)                                 # tail lights
+    k.rbox('Dark', (0.70, 0.10, 0.14), (0, 1.10, 0.25), 0.03, 2)
+    k.wheels(R, W, hub='Dark', x=X, wf=WF2, wr=WR2, hubR=0.66, rim='Glow2', tyre_rim='Glow')
     k.build('comet')
+
+def cruiser():  # 4 Classic Cruiser: rounded teal roadster, big round fenders and lamps, cream bonnet with a gold star, chrome grille and bumper, white walls
+    R, W, X, WF2, WR2 = 0.25, 0.24, 0.60, 0.66, -0.66
+    k = Kart('#1aa595', accent='#f4e6c4', accent2='#6b2e57', glow='#ffc21a', light='#fff0b8'); k.seat('Accent2'); k.steering((0, 0.14, 0.64), 62, 0.18); k.lever()
+    k.M['Glow'].node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = 0.4
+    body = [(-1.08, 0.46, 0.20, 0.56), (-0.98, 0.58, 0.15, 0.66), (-0.70, 0.62, 0.14, 0.68), (-0.30, 0.62, 0.14, 0.66), (0.10, 0.60, 0.14, 0.64),
+            (0.50, 0.58, 0.15, 0.62), (0.88, 0.52, 0.17, 0.56), (1.05, 0.40, 0.20, 0.46)]
+    k.loft('shell', body, 28, 2.3)
+    for sx in (-1, 1):
+        k.sph('shell', 1, (sx * 0.56, WF2 + 0.04, 0.44), (0.20, 0.42, 0.32), 24)    # big round front fenders
+        k.sph('shell', 1, (sx * 0.56, WR2 - 0.02, 0.44), (0.19, 0.40, 0.30), 24)    # rear fenders
+    k.wells(R, W, X, (WF2, WR2), 0.04); k.cut((0.86, 1.0, 1.0), (0, -0.50, 0.86), 0.18)
+    k.loft('Accent', [(0.10, 0.30, 0.50, 0.68), (0.55, 0.32, 0.46, 0.66), (0.92, 0.26, 0.40, 0.58), (1.06, 0.16, 0.36, 0.50)], 22, 2.3)   # cream bonnet
+    k.star('Glow', (0, 0.62, 0.665), 0.10, 0.02)
+    for sx in (-1, 1): k.lamp((sx * 0.52, 1.02, 0.66), 0.12, (1, 0.5, 1))           # big round lamps on the fenders
+    k.torus('Chrome', 0.20, 0.02, (0, 1.10, 0.34), 'Y', 28)                          # grille surround
+    for i in range(4): k.tube('Chrome', (-0.17, 1.11, 0.25 + i * 0.06), (0.17, 1.11, 0.25 + i * 0.06), 0.014, 8)
+    k.rbox('Dark', (0.34, 0.04, 0.26), (0, 1.09, 0.33), 0.03, 1)
+    k.path('Chrome', [(-0.68, 0.92, 0.20), (-0.60, 1.18, 0.20), (0.60, 1.18, 0.20), (0.68, 0.92, 0.20)], 0.045)   # front bumper
+    k.path('Chrome', [(-0.62, -1.00, 0.24), (-0.54, -1.16, 0.24), (0.54, -1.16, 0.24), (0.62, -1.00, 0.24)], 0.035)
+    k.tube('Chrome', (-0.46, 0.62, 0.70), (-0.50, 0.66, 1.06), 0.011, 6); k.sph('White', 0.05, (-0.50, 0.66, 1.09), seg=12)   # antenna
+    for sx in (-1, 1): k.rbox('Glow', (0.14, 0.04, 0.07), (sx * 0.34, -1.08, 0.50), 0.02, 1)
+    k.wheels(R, W, hub='Accent', whitewall=False, x=X, wf=WF2, wr=WR2, hubR=0.62)
+    k.build('cruiser')
+
+def rhino():  # 5 Jungle Rhino: chunky green off-roader, narrow tub between big tyres, two cream horns, orange rims and roll bar, fog lamps
+    R, W, X, WF2, WR2 = 0.34, 0.32, 0.645, 0.70, -0.72
+    k = Kart('#6cc22a', accent='#ff8a1a', accent2='#f1e6cf', light='#ffc84a'); k.seat('Dark'); k.steering((0, 0.12, 0.66), 62, 0.18); k.lever(0.34, 0.52)
+    body = [(-1.04, 0.46, 0.40, 0.72), (-0.94, 0.53, 0.36, 0.76), (-0.30, 0.53, 0.36, 0.72), (0.14, 0.53, 0.36, 0.70), (0.38, 0.55, 0.38, 0.82),
+            (0.96, 0.55, 0.38, 0.80), (1.12, 0.48, 0.38, 0.66)]
+    k.loft('shell', body, 28, 3.2); k.cut((0.82, 1.0, 1.0), (0, -0.50, 0.86), 0.12)
+    k.rbox('Dark', (0.82, 1.90, 0.18), (0, -0.02, 0.30), 0.05, 2)
+    k.rbox('Dark', (0.72, 0.22, 0.05), (0, 0.18, 0.69), 0.02, 2, rot=(-14, 0, 0))
+    for sx in (-1, 1):
+        for y in (WF2, WR2): k.arch(sx * X, y, R + 0.034, R + 0.04, R + 0.10, W + 0.05, a0=-4, a1=184, kind='Dark')
+        k.cyl('Accent2', 0.13, 0.50, (sx * 0.30, 0.96, 1.02), rot=(-24, 0, sx * 8), verts=18, r2=0.0)   # horns, up and back
+        k.lamp((sx * 0.40, 1.08, 0.68), 0.07, (1, 0.5, 1))
+        k.lamp((sx * 0.30, 1.22, 0.36), 0.06, (1, 0.5, 1), rim=False)                                   # fog lamps
+        k.rbox('Accent', (0.02, 0.62, 0.06), (sx * 0.535, -0.05, 0.60), 0.01, 1)                        # orange side stripe
+        k.path('Accent', [(sx * 0.46, -0.98, 0.72), (sx * 0.42, -0.98, 1.30), (sx * 0.28, -0.98, 1.40)], 0.04)   # roll bar
+    k.tube('Accent', (-0.28, -0.98, 1.40), (0.28, -0.98, 1.40), 0.04)
+    for i in range(4): k.rbox('Dark', (0.13, 0.04, 0.07), (-0.24 + i * 0.16, 1.12, 0.56), 0.012, 1)
+    k.rbox('Dark', (1.00, 0.16, 0.16), (0, 1.18, 0.34), 0.04, 2)                                       # bumper
+    k.wheels(R, W, hub='Accent', knobs=10, x=X, wf=WF2, wr=WR2, hubR=0.62)
+    k.build('rhino', 1300)
 
 DESIGNS = {'cruiser': cruiser, 'trailblazer': trailblazer, 'striker': striker, 'rhino': rhino, 'comet': comet}
 if __name__ == '__main__':

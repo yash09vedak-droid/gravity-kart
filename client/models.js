@@ -53,7 +53,7 @@ function material(src, paint, low) {
   let m = cache.get(key); if (m) return m;
   const col = isPaint ? new THREE.Color(paint) : isDeep ? new THREE.Color(paint).offsetHSL(0, 0.1, -0.22) : null; // PaintDark: a deeper shade (the bumper ring)
   if (low) {
-    m = new THREE.MeshLambertMaterial({ color: col || src.color, vertexColors: !!src.vertexColors });
+    m = new THREE.MeshLambertMaterial({ color: col || src.color, vertexColors: !!src.vertexColors, emissive: src.emissive || 0x000000, emissiveIntensity: src.emissiveIntensity ?? 1 }); // v1.67.2: glows (lamps, neon) still glow on Low
   } else {
     m = src.clone(); if (col) { m.color.copy(col); if (isPaint && m.isMeshStandardMaterial) m.roughness = Math.min(m.roughness, 0.28); }
   }

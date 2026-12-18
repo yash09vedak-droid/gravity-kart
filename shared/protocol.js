@@ -25,7 +25,7 @@ export function unpackBridgeIn(m) {
   const num = (x, lo, hi, d) => (Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : d);
   const mv = Array.isArray(m.m) ? m.m : null;
   return { fwd: num(m.f, -1, 1, 0), run: m.r === 1, steer: num(m.s, -1, 1, 0), jc: Number.isInteger(m.j) && m.j >= 0 ? m.j : null, yaw: Number.isFinite(m.y) ? m.y : null, pitch: Number.isFinite(m.p) ? m.p : null, pull: m.u === 1,
-    taunt: m.t === 1, ms: mv ? num(mv[0], -1, 1, 0) : 0, mx: mv ? num(mv[1], -1, 1, 0) : 0, aim: num(m.a, -1, 1, 0) };
+    q: Number.isInteger(m.q) && m.q >= 0 ? m.q : null, taunt: m.t === 1, ms: mv ? num(mv[0], -1, 1, 0) : 0, mx: mv ? num(mv[1], -1, 1, 0) : 0, aim: num(m.a, -1, 1, 0) };
 }
 export const AIM_MAX = 0.6; // radians either side of straight ahead that a balloon can be aimed
 

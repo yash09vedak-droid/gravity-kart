@@ -2,12 +2,14 @@
 // The server runs the match. This keeps a mirror of its state in `B` (the same shape shared/bridge.js uses, so the drawing code
 // does not care), draws it a little behind the newest snapshot with smooth blending, and fires server events at the moment the
 // picture reaches them.
-import { createBridge, startRound } from '../shared/bridge.js';
-import { createWrecking, startRound as startWreckRound } from '../shared/wrecking.js'; // v1.67.7: Wrecking Run online
+import { createBridge, startRound, moveRunner } from '../shared/bridge.js';
+import { createWrecking, startRound as startWreckRound, moveAttacker } from '../shared/wrecking.js'; // v1.67.7: Wrecking Run online
 import { C2S, S2C, TICK_HZ, msg } from '../shared/protocol.js';
 
 const KEEP = 60, BEHIND = 12, MIN_BEHIND = 3, MAX_BEHIND = 30; // snapshots kept; ticks the picture trails the newest snapshot (100 ms), never closer than 25 ms, resync past 250 ms
-const SEND_GAP = 33, BEAT = 150;                              // ms between input messages when something changes, and between repeats of an unchanged one
+const SEND_GAP = 33, BEAT = 150;
+const H = 1 / TICK_HZ, HIST = 360, SNAP_ERR = 3, VIS_DECAY = 12; // v1.67.8 prediction: steps kept (3 s), error (m) that resets instead of blending, how fast a correction fades in (1/s)
+const POS = ['s', 'x', 'y', 'vs', 'vx', 'vy'];                              // ms between input messages when something changes, and between repeats of an unchanged one
 const lerp = (a, b, k) => a + (b - a) * k;
 const lerpAngle = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 
@@ -18,8 +20,8 @@ const AST = ['walk', 'hold', 'grab', 'swim'], WBS = ['free', 'held', 'swing', 'u
 const decodeAttacker = (a) => ({ id: a[0], s: a[1], x: a[2], y: a[3], vs: a[4], vx: a[5], vy: a[6], air: !!a[7], face: a[8], state: AST[a[9]] || 'walk', t: a[10], k: a[11], aim: a[12], used: a[13], falls: a[14], wet: !!a[15] });
 const decodeWball = (b) => ({ k: b[0], state: WBS[b[1]] || 'free', by: b[2], t: b[3], p: b[4], v: b[5], aim: b[6] });
 export function decodeSnap(m) {
-  if (m.w) { const r = decodeRunner(m.r); r.best = m.r[17]; r.tauntT = m.r[18]; return { w: 1, tick: m.tick, ph: m.ph, t: m.bt, rd: m.rd, r, a: m.a.map(decodeAttacker), wb: m.wb.map(decodeWball), p: m.p }; }
-  return { tick: m.tick, ph: m.ph, t: m.bt, rd: m.rd, r: decodeRunner(m.r), c: m.c.map(decodeCannon), b: m.b.map(decodeBall), p: m.p };
+  if (m.w) { const r = decodeRunner(m.r); r.best = m.r[17]; r.tauntT = m.r[18]; return { w: 1, tick: m.tick, ph: m.ph, t: m.bt, rd: m.rd, r, a: m.a.map(decodeAttacker), wb: m.wb.map(decodeWball), p: m.p, ak: m.ak || [] }; }
+  return { tick: m.tick, ph: m.ph, t: m.bt, rd: m.rd, r: decodeRunner(m.r), c: m.c.map(decodeCannon), b: m.b.map(decodeBall), p: m.p, ak: m.ak || [] };
 }
 
 export class OnlineBridge {
@@ -31,14 +33,15 @@ export class OnlineBridge {
     this.B = (this.wreck ? createWrecking : createBridge)({ players: start.roster.map((r) => ({ isBot: r.bot })), seed: start.seed, options: start.options }); // the same first state the server made
     this.snaps = []; this.events = []; this.playhead = null; this.results = null; this.closed = false; this.idle = 0;
     this.sent = { at: -1e9, key: '' }; this.jc = 0; this.jumpWas = false;
+    this.q = 0; this.sentAt = new Map(); this.pred = null; this.pacc = 0; this.stepN = 0; // v1.67.8: my own runner / attacker, moved at once on this screen
   }
   onMessage(m) {
-    if (m.t === S2C.SNAP) { const s = decodeSnap(m), last = this.snaps[this.snaps.length - 1]; if (last && s.tick <= last.tick) return; this.idle = 0; this.snaps.push(s); if (this.snaps.length > KEEP) this.snaps.shift(); }
+    if (m.t === S2C.SNAP) { const s = decodeSnap(m), last = this.snaps[this.snaps.length - 1]; if (last && s.tick <= last.tick) return; this.idle = 0; this.snaps.push(s); if (this.snaps.length > KEEP) this.snaps.shift(); this.reconcile(s); }
     else if (m.t === S2C.EV) this.events.push(m);
     else if (m.t === S2C.RESULTS && m.game === 'bridge') { this.results = m; for (const r of m.rows) { const p = this.B.players[r.id]; if (p) Object.assign(p, { score: r.score, hits: r.hits, kos: r.kos, run: r.run }); } this.B.champion = m.champion; }
   }
   // Advance the drawing clock by dt seconds, update B, and hand the events that are now due to onEvents.
-  step(dt, onEvents) {
+  step(dt, onEvents, inp = null) {
     const S = this.snaps; if (!S.length) return;
     const latest = S[S.length - 1].tick;
     this.idle += Math.min(0.1, dt);
@@ -52,6 +55,7 @@ export class OnlineBridge {
     let i = S.length - 1; while (i > 0 && S[i - 1].tick >= this.playhead) i--;
     const a = S[Math.max(0, i - 1)], b = S[i], k = b.tick === a.tick ? 1 : Math.max(0, Math.min(1, (this.playhead - a.tick) / (b.tick - a.tick)));
     this.show(a, b, k);
+    this.predict(dt, inp);
     const due = [], rest = [];
     // v1.49.3: a 'round' event waits until the picture has really switched to that round. It used to fire up to half a tick early, while B still showed the
     // old round, so the screen built the old round's runner and slingshots: a shooter had no spot (no aim, frozen camera) and the old role's hint showed.
@@ -97,6 +101,51 @@ export class OnlineBridge {
       if (k < 1 && wa.state === wb.state) { w.p = wa.p.map((v, i) => lerp(v, wb.p[i], k)); w.aim = lerp(wa.aim, wb.aim, k); w.t = lerp(wa.t, wb.t, k); }
     }
   }
+  // ---------- v1.67.8: prediction of my own runner or attacker ----------
+  // Without it your own character moved only after the round trip to the server plus the 100 ms drawing delay (about 0.4 s on Render).
+  // Now it moves on this screen at once with the same movement code the server runs; the server still decides. Each snapshot says
+  // which of my input messages it was using and for how many ticks (ak), so I compare it with where my prediction was at that same
+  // moment and shift my prediction by the difference, shown eased in. A hit, a fall, a swim or a grab is the server's: then the
+  // screen shows the server's state until I can move freely again.
+  mine() { // what I control now that can be predicted, from the server's (blended) state
+    const B = this.B;
+    if (B.runner.id === this.seat) return B.phase === 'play' && !(B.runner.fall > 0) && !B.runner.done ? { role: 'r', e: B.runner } : null;
+    if (!this.wreck || B.phase === 'end' || B.phase === 'done') return null;
+    const a = B.attackers.find((x) => x.id === this.seat); return a && a.state === 'walk' ? { role: 'a', e: a } : null;
+  }
+  predict(dt, inp) {
+    const m = this.mine();
+    if (!m || !inp || (this.pred && (this.pred.role !== m.role || this.pred.round !== this.B.round))) { this.pred = null; if (!m || !inp) return; }
+    if (!this.pred) { // start from the newest server state (the screen shows one a little older)
+      const L = this.snaps[this.snaps.length - 1], src = m.role === 'r' ? L.r : L.a.find((x) => x.id === this.seat);
+      if (!src || (m.role === 'a' && src.state !== 'walk') || (m.role === 'r' && (src.fall > 0 || src.done))) return;
+      this.pred = { role: m.role, round: this.B.round, st: { ...m.e, ...src }, hist: [], vis: { s: 0, x: 0, y: 0 } }; this.pacc = 0;
+    }
+    const P = this.pred, B = this.B, box = { ...B, wballs: B.wballs ? B.wballs.map((w) => ({ ...w, p: w.p.slice(), v: w.v.slice() })) : B.wballs, players: B.players.map((p) => ({ ...p })) }; // a sandbox: nothing here changes the mirror
+    this.pacc += Math.min(0.1, dt);
+    while (this.pacc >= H) {
+      this.pacc -= H; this.stepN++;
+      if (P.role === 'r') moveRunner(box, P.st, inp, H, []); else moveAttacker(box, P.st, inp, H, []);
+      P.hist.push({ n: this.stepN, s: P.st.s, x: P.st.x, y: P.st.y, vs: P.st.vs, vx: P.st.vx, vy: P.st.vy }); if (P.hist.length > HIST) P.hist.shift();
+      if ((P.role === 'r' && (P.st.fall > 0 || P.st.done)) || (P.role === 'a' && P.st.state !== 'walk')) { this.pred = null; return; } // a fall or a grab: the server shows it
+    }
+    const f = Math.exp(-VIS_DECAY * Math.min(0.1, dt)); for (const k of ['s', 'x', 'y']) P.vis[k] *= f;
+    Object.assign(m.e, P.st); m.e.s += P.vis.s; m.e.x += P.vis.x; m.e.y += P.vis.y; if (P.role === 'r') m.e.wet = m.e.y < 0;
+  }
+  reconcile(snap) {
+    const P = this.pred; if (!P) return;
+    const ak = snap.ak.find((x) => x[0] === this.seat); if (!ak) return;
+    const n0 = this.sentAt.get(ak[1]); if (n0 == null) return;
+    const srv = P.role === 'r' ? snap.r : snap.a.find((x) => x.id === this.seat);
+    if (!srv || (P.role === 'r' && (srv.fall > 0 || srv.done)) || (P.role === 'a' && srv.state !== 'walk')) { this.pred = null; return; } // the server's turn
+    const n = n0 + ak[2], h = P.hist.find((e) => e.n === n); if (!h) return;
+    const err = {}; for (const k of POS) err[k] = srv[k] - h[k];
+    if (Math.hypot(err.s, err.x, err.y) > SNAP_ERR) { this.pred = null; return; } // far off (a big knock): start again from the server
+    for (const k of POS) { P.st[k] += err[k]; for (const e of P.hist) if (e.n > n) e[k] += err[k]; }
+    if (P.role === 'r') { for (const k of ['kx', 'stagger', 'grace', 'cp', 'best']) if (srv[k] !== undefined) P.st[k] = k === 'cp' || k === 'best' ? Math.max(P.st[k] || 0, srv[k]) : srv[k]; } // knocks and timers come from the server
+    for (const k of ['s', 'x', 'y']) P.vis[k] -= err[k]; // the picture eases over instead of jumping
+    h.n = -1; // used
+  }
   // What to send for my input this frame. inp is { fwd, run, steer, jump } for the runner or { yaw, pitch, pull, jump (= jump into the tube) } for a shooter (from the screen code).
   sendInput(inp, now = performance.now()) {
     if (this.closed || !inp) return;
@@ -109,6 +158,7 @@ export class OnlineBridge {
     const key = JSON.stringify(data), changed = key !== this.sent.key, jumped = data.j !== (this.sent.j ?? 0);
     if (!(jumped || (changed && now - this.sent.at >= SEND_GAP) || now - this.sent.at >= BEAT)) return;
     this.sent = { at: now, key, j: data.j };
+    data.q = ++this.q; this.sentAt.set(data.q, this.stepN); if (this.sentAt.size > 400) this.sentAt.delete(this.sentAt.keys().next().value); // v1.67.8: the server says which message it used
     this.net.send(C2S.INPUT, data);
   }
   close() { this.closed = true; }

@@ -1,7 +1,7 @@
 {
   "name": "gravity-kart",
   "private": true,
-  "version": "1.67.7",
+  "version": "1.67.8",
   "type": "module",
   "scripts": {
     "dev": "vite",

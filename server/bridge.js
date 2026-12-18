@@ -41,6 +41,7 @@ export class BridgeRun {
     if (!s) return;
     const i = unpackBridgeIn(m);
     s.fwd = i.fwd; s.run = i.run; s.steer = i.steer; s.pull = i.pull; s.taunt = i.taunt; s.ms = i.ms; s.mx = i.mx; s.aim = i.aim;
+    if (i.q !== null && i.q !== s.q) { s.q = i.q; s.qn = 0; } // v1.67.8: which input message is in use, and (qn) for how many ticks: the client checks its own prediction against this
     if (i.yaw !== null) s.yaw = i.yaw;
     if (i.pitch !== null) s.pitch = i.pitch;
     if (i.jc !== null) { // jump presses are counted, so a quick tap between two ticks is never lost
@@ -53,7 +54,7 @@ export class BridgeRun {
     const map = new Map();
     for (const s of this.seats) {
       if (s.gone) continue;
-      let jump = false;
+      let jump = false; s.qn = (s.qn || 0) + 1;
       if (s.down) s.down = false; else if (s.pend > 0) { s.pend--; s.down = true; jump = true; }
       const inp = { fwd: s.fwd, run: s.run, steer: s.steer, jump, pull: s.pull, taunt: s.taunt, ms: s.ms, mx: s.mx, aim: s.aim, act: jump }; // act: Wrecking Run's one button
       if (s.yaw !== null) inp.yaw = s.yaw;
@@ -72,14 +73,15 @@ export class BridgeRun {
     if (this.B.phase === 'done' || this.tick * H >= MATCH_LIMIT) this.finish();
   }
   snapshot() {
-    if (this.wreck) return this.send(S2C.SNAP, wreckSnap(this.B, this.tick));
+    const ak = this.seats.filter((x) => !x.gone && x.q != null).map((x) => [x.id, x.q, x.qn]); // v1.67.8
+    if (this.wreck) return this.send(S2C.SNAP, { ...wreckSnap(this.B, this.tick), ak });
     const B = this.B, r = B.runner;
     this.send(S2C.SNAP, {
       tick: this.tick, ph: B.phase, bt: r3(B.t), rd: B.round,
       r: [r.id, r2(r.s), r2(r.x), r2(r.y), r2(r.vs), r2(r.vx), r2(r.kx), r2(r.vy), r.air ? 1 : 0, r3(r.fall), r3(r.grace), r.dive, r.done ? 1 : 0, r.cp, r3(r.stagger), r.falls, r.hits],
       c: B.cannons.map((c) => [c.id, c.k, r2(c.s), r2(c.x), r3(c.move), r3(c.yaw), r3(c.pitch), r3(c.pull), c.pulling ? 1 : 0, r3(c.reload), c.load, r2(c.y), c.ammo, c.go ? 1 : 0]),
       b: B.balls.map((b) => [b.n, b.by, b.col, r2(b.s), r2(b.x), r2(b.y), r2(b.vs), r2(b.vx), r2(b.vy), r3(b.age)]),
-      p: B.players.map((p) => [p.score, p.hits, p.kos]),
+      p: B.players.map((p) => [p.score, p.hits, p.kos]), ak,
     });
   }
   finish() {

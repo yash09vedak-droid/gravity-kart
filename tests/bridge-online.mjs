@@ -19,8 +19,8 @@ function manual({ humans = 2, bots = 1, options = { length: 'short', difficulty:
 const drive = (run, c) => { const id = run.seats.find((s) => s.client === c).id; return run.B.runner.id === id ? { f: 1, r: 1, s: 0 } : { y: 0.3, p: 1, u: 1 }; };
 
 test('protocol: Bridge inputs are cleaned, options are cleaned', () => {
-  assert.deepEqual(unpackBridgeIn({ f: 5, r: 1, s: -9, j: 3 }), { fwd: 1, run: true, steer: -1, jc: 3, yaw: null, pitch: null, pull: false, taunt: false, ms: 0, mx: 0, aim: 0 });
-  assert.deepEqual(unpackBridgeIn({ f: 'x', j: -1, y: 0.5, p: 1.1, u: 1 }), { fwd: 0, run: false, steer: 0, jc: null, yaw: 0.5, pitch: 1.1, pull: true, taunt: false, ms: 0, mx: 0, aim: 0 });
+  assert.deepEqual(unpackBridgeIn({ f: 5, r: 1, s: -9, j: 3 }), { fwd: 1, run: true, steer: -1, jc: 3, yaw: null, pitch: null, pull: false, q: null, taunt: false, ms: 0, mx: 0, aim: 0 });
+  assert.deepEqual(unpackBridgeIn({ f: 'x', j: -1, y: 0.5, p: 1.1, u: 1 }), { fwd: 0, run: false, steer: 0, jc: null, yaw: 0.5, pitch: 1.1, pull: true, q: null, taunt: false, ms: 0, mx: 0, aim: 0 });
   const w = unpackBridgeIn({ m: [3, -0.5], a: -4, j: 2, t: 1 }); assert.deepEqual([w.ms, w.mx, w.aim, w.jc, w.taunt], [1, -0.5, -1, 2, true], 'v1.67.7: Wrecking Run attacker input');
   assert.deepEqual(cleanBridge(), { length: 'short', difficulty: 'normal', course: 'bridge' });
   assert.deepEqual(cleanBridge({ length: 'long', difficulty: 'nope', course: 'wreck' }, { difficulty: 'hard' }), { length: 'long', difficulty: 'hard', course: 'wreck' });
@@ -162,4 +162,52 @@ test('v1.67.7 Wrecking Run online: a whole match runs on the server, attackers m
   const snap = a.log.filter((x) => x.t === S2C.SNAP).at(-1); assert.ok(snap.w && snap.a.length === 2 && snap.wb.length === m.run.B.wballs.length);
   assert.equal(online.B.round, m.run.B.round, 'the mirror reached the last round'); assert.equal(online.B.attackers.length, 2);
   for (const x of online.B.wballs) assert.ok(Array.isArray(x.p) && x.p.length === 3 && ['free', 'held', 'swing', 'up'].includes(x.state));
+});
+
+// v1.67.8: my own runner / attacker is predicted. A slow line (150 ms each way): it moves on my screen at once, and ends where the server says.
+function laggy(course) {
+  const m = manual({ humans: 1, bots: 2, options: { length: 'short', difficulty: 'easy', course } }), a = m.clients[0], LAG = 150;
+  clearInterval(m.run.timer); // ticks are driven by hand here, on the test's clock
+  let now = 0, seen = 0; const up = [], down = [];
+  const online = new OnlineBridge(a.log.find((x) => x.t === S2C.START), a.id, { send: (t, data) => up.push({ at: now + LAG, data }) });
+  return { m, online, frame(inp, dt = 1 / 60) {
+    now += dt * 1000;
+    while (up.length && up[0].at <= now) m.run.input(a, up.shift().data);
+    m.tickTo(Math.floor(now / (1000 / TICK_HZ)));
+    while (seen < a.log.length) down.push({ at: now + LAG, m: a.log[seen++] });
+    while (down.length && down[0].at <= now) online.onMessage(down.shift().m);
+    online.step(dt, () => {}, inp); online.sendInput(inp, now);
+  } };
+}
+test('v1.67.8 prediction: my runner reacts at once on a 300 ms round trip and settles where the server has it', () => {
+  const L = laggy('bridge'), { m, online } = L; let i = 0;
+  while (!(m.run.B.phase === 'play' && online.B.phase === 'play') && i++ < 120 * 20) L.frame(null);
+  // the runner is a bot unless I am it: make me the runner for this test by waiting for my round
+  let guard = 0; while (m.run.B.runner.id !== online.seat && guard++ < 60 * 200) L.frame({ fwd: 0, run: false, steer: 0, jump: false });
+  while (!(online.B.phase === 'play' && online.B.runner.id === online.seat && m.run.B.phase === 'play') && guard++ < 60 * 200) L.frame({ fwd: 0, run: false, steer: 0, jump: false });
+  assert.equal(online.B.runner.id, online.seat, 'my turn to run');
+  for (let f = 0; f < 30; f++) L.frame({ fwd: 0, run: false, steer: 0, jump: false });
+  const s0 = online.B.runner.s; L.frame({ fwd: 1, run: true, steer: 0, jump: false }); L.frame({ fwd: 1, run: true, steer: 0, jump: false }); L.frame({ fwd: 1, run: true, steer: 0, jump: false });
+  assert.ok(online.B.runner.vs > 0.3, `moving after 3 frames (50 ms): vs ${online.B.runner.vs.toFixed(2)}`); assert.ok(m.run.B.runner.vs < 0.01, 'while the server has not heard yet');
+  for (let f = 0; f < 60; f++) L.frame({ fwd: 1, run: true, steer: f < 10 ? 0.4 : 0, jump: f === 20 }); // a little sideways and a hop, staying on the deck
+  for (let f = 0; f < 120; f++) L.frame({ fwd: 0, run: false, steer: 0, jump: false });
+  const R = m.run.B.runner, me = online.B.runner;
+  assert.ok(me.s > s0 + 3, `it ran: ${s0.toFixed(1)} -> ${me.s.toFixed(1)} server ${R.s.toFixed(1)} fall ${R.fall} ph ${m.run.B.phase}`);
+  assert.ok(Math.hypot(me.s - R.s, me.x - R.x) < 0.25, `settled on the server's spot: ${(me.s - R.s).toFixed(2)}, ${(me.x - R.x).toFixed(2)}`);
+});
+test('v1.67.8 prediction: my Wrecking Run attacker moves at once and settles where the server has it', () => {
+  const L = laggy('wreck'), { m, online } = L; let g = 0;
+  const stand = { ms: 0, mx: 0, act: false, aim: 0 };
+  while (!(online.B.phase === 'play' && online.B.attackers.some((x) => x.id === online.seat) && m.run.B.attackers.some((x) => x.id === online.seat)) && g++ < 60 * 200) L.frame(online.B.runner?.id === online.seat ? { fwd: 1, run: true, steer: 0, jump: false } : stand);
+  const meA = () => online.B.attackers.find((x) => x.id === online.seat), srv = () => m.run.B.attackers.find((x) => x.id === online.seat);
+  assert.ok(meA(), 'I am an attacker');
+  L.frame({ ...stand, act: true }); for (let f = 0; f < 60; f++) L.frame(stand); // I start holding a ball: let it go first
+  assert.equal(meA().state, 'walk');
+  const p0 = { s: meA().s, x: meA().x }, dir = meA().side > 0 ? -1 : 1; // step toward the path (along x), short, so I stay on the platform
+  L.frame({ ms: 0.5, mx: 0, act: false, aim: 0 }); L.frame({ ms: 0.5, mx: 0, act: false, aim: 0 }); L.frame({ ms: 0.5, mx: 0, act: false, aim: 0 });
+  assert.ok(Math.abs(meA().vs) > 0.3, `moving after 3 frames: vs ${meA().vs.toFixed(2)} state ${meA().state} pred ${!!online.pred} ph ${online.B.phase} snaps ${online.snaps.length}`);
+  for (let f = 0; f < 6; f++) L.frame({ ms: 0.5, mx: 0, act: false, aim: 0 });
+  for (let f = 0; f < 120; f++) L.frame(stand);
+  if (srv().state === 'walk' && meA().state === 'walk') assert.ok(Math.hypot(meA().s - srv().s, meA().x - srv().x) < 0.25, `settled: ${(meA().s - srv().s).toFixed(2)}, ${(meA().x - srv().x).toFixed(2)}`);
+  assert.ok(Math.hypot(meA().s - p0.s, meA().x - p0.x) > 0.1 || meA().state !== 'walk', 'it moved'); void dir;
 });

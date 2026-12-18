@@ -318,6 +318,7 @@ function enterPlay() {
   $('menu').style.display = 'none'; if (camera.view?.enabled) camera.clearViewOffset(); $('res').style.display = 'none'; $('hHint').style.display = ''; $('hud').style.display = 'block'; $('quit').style.display = 'block';
   if (menuBuddy) { scene.remove(menuBuddy.group); menuBuddy = null; }
   audio.music(false); buildStrip(); hud(true); roundIntro();
+  grabMouse(); // v1.67.8: no cursor in the match (works when a click started it; otherwise the first click on the game captures the mouse)
 }
 // runner figure and cannons for the current round
 function buildRound() {
@@ -328,7 +329,7 @@ function buildRound() {
   view = { runner, cannons, tag };
   for (const m of ballMeshes.values()) scene.remove(m); ballMeshes.clear(); pullHeld = false; audio.stretch(false);
   if (!dots.length) dots = Array.from({ length: 9 }, () => { const d = new THREE.Mesh(G.dot, M.dot); scene.add(d); return d; });
-  const myC = B.cannons.find((c) => c.id === me); myAim = { yaw: myC ? myC.yaw : 0, pitch: myC ? myC.pitch : 1, set: !!myC }; if (!myC && document.pointerLockElement) document.exitPointerLock();
+  const myC = B.cannons.find((c) => c.id === me); myAim = { yaw: myC ? myC.yaw : 0, pitch: myC ? myC.pitch : 1, set: !!myC }; if (!myC && !isWreck() && !iRun() && document.pointerLockElement) document.exitPointerLock(); // v1.67.8: Wrecking Run and runners keep the mouse (it released it every round)
   S_OFF = B.lap && B.stage > 0 ? LAP_OFF : 0; rcam.yaw = rcam.pitch = 0;
   if (isWreck()) { wv.build(B, S_OFF); myAim = { yaw: 0, pitch: 1, set: r.id !== me }; wcam.yaw = 0; wcam.pitch = 0.35; }
   else if (B.lap) { wv.build(lapPreview(), LAP_OFF, false); wv.draw(lapPreview(), 0, 0); } // the next course, seen ahead from the bridge
@@ -348,7 +349,18 @@ function roundIntro() {
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // ---------- input ----------
-addEventListener('keydown', (e) => { if (state !== 'play') return; keys.add(e.code); if (e.code === 'Space') e.preventDefault(); if (e.code === 'Escape' && !online) toMenu(); }); // online: only the ✕ button leaves, so a stray Escape cannot drop you from a match
+// v1.67.8 cursor: in a match the mouse is captured (no arrow on screen: it turns the camera and aims). Ctrl frees it to click the
+// on-screen buttons (the Chaos Club arrow shows); Ctrl again, or a click on the game, captures it again. Esc also frees it (the browser
+// always does). Menus and results use the Chaos Club arrow (CSS), never the system one. Mouse only: phones are unaffected.
+const finePointer = matchMedia('(pointer: fine)').matches;
+function grabMouse() { if (finePointer && state === 'play' && !document.pointerLockElement) { try { const p = canvas.requestPointerLock?.(); p?.catch?.(() => {}); } catch { /* not allowed now: the next click captures */ } } }
+let cursorTipShown = false;
+document.addEventListener('pointerlockchange', () => {
+  if (state === 'play' && finePointer && !document.pointerLockElement && !cursorTipShown) { cursorTipShown = true; message('<b>Ctrl</b> or click the game to hide the cursor', 2.6); }
+});
+addEventListener('keydown', (e) => { if (state !== 'play') return;
+  if ((e.code === 'ControlLeft' || e.code === 'ControlRight') && !e.repeat) { if (document.pointerLockElement) document.exitPointerLock(); else grabMouse(); return; }
+  keys.add(e.code); if (e.code === 'Space') e.preventDefault(); if (e.code === 'Escape' && !online) toMenu(); }); // online: only the ✕ button leaves, so a stray Escape cannot drop you from a match
 addEventListener('keyup', (e) => keys.delete(e.code));
 // shooter aim: mouse movement (the pointer is captured on the first click), WASD / arrows, or a finger dragging on the screen
 const AIM_X = 0.0022, AIM_Y = 0.0018;
@@ -363,8 +375,10 @@ canvas.addEventListener('pointermove', (e) => {
   else if (e.pointerId === aimTouchId && aimLast) { nudgeAim((e.clientX - aimLast[0]) * 0.006, -(e.clientY - aimLast[1]) * 0.005); aimLast = [e.clientX, e.clientY]; }
 });
 canvas.addEventListener('pointerdown', (e) => { // mouse: hold to draw the band; touch: drag to aim
-  audio.unlock(); if (state !== 'play' || (iRun() && !isWreck())) return;
-  if (e.pointerType === 'mouse') { if (e.button !== 0) return; if (!document.pointerLockElement) canvas.requestPointerLock?.(); if (!iRun()) pullHeld = true; }
+  audio.unlock(); if (state !== 'play') return;
+  if (e.pointerType === 'mouse' && e.button === 0 && !document.pointerLockElement) { grabMouse(); return; } // v1.67.8: a click on the game hides the cursor again; that click does nothing else
+  if (iRun() && !isWreck()) return;
+  if (e.pointerType === 'mouse') { if (e.button !== 0) return; if (!iRun()) pullHeld = true; }
   else { aimTouchId = e.pointerId; aimLast = [e.clientX, e.clientY]; }
 });
 const letGo = (e) => { if (e.pointerType === 'mouse') { if (e.button === 0) pullHeld = false; } else if (e.pointerId === aimTouchId) { aimTouchId = null; aimLast = null; } };
@@ -692,9 +706,9 @@ function frame(now) {
     if (myHold()) { const k = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0); myAim.yaw = Math.max(-1, Math.min(1, myAim.yaw + ((k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft')) * 1.2 + (stick.on ? stick.x * 1.5 : 0)) * dt)); } // the curve: A/D (phone: stick)
     else if (!iRun() && myAim.set && !isWreck()) { const k = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0); nudgeAim((k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft')) * 1.2 * dt, (k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown')) * 0.8 * dt); }
     if (online) { // the server runs the match: show its state a little behind, and tell it what I am doing
-      online.step(dt, onEvents); if (state !== 'play') return;
-      const myC = B.cannons.find((c) => c.id === me); if (myC && myAim.set) { myC.yaw = myAim.yaw; myC.pitch = myAim.pitch; } // my own aim is shown at once, not after the round trip
-      online.sendInput(myInput());
+      const inp = myInput(); online.step(dt, onEvents, inp); if (state !== 'play') return; // v1.67.8: my own runner / attacker moves at once (predicted)
+      const myC = B.cannons?.find((c) => c.id === me); if (myC && myAim.set) { myC.yaw = myAim.yaw; myC.pitch = myAim.pitch; } // my own aim is shown at once, not after the round trip
+      online.sendInput(inp);
     } else while (acc >= H) {
       const inputs = new Map(), inp = myInput(); if (inp) inputs.set(me, inp);
       onEvents((B.lap ? stepLap : isWreck() ? stepWrecking : stepBridge)(B, H, inputs)); acc -= H; if (state !== 'play') break;

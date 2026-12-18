@@ -130,7 +130,7 @@ export function floorAt(S, s, x) {
 // ---------- attackers ----------
 // input: { ms, mx } = the way to run (sim directions: +s toward the finish, +x to the runner's right; length up to 1),
 // act (press) = grab the free ball on this platform / let go of the one you hold / otherwise jump; aim -1..1 = curve while holding.
-function moveAttacker(B, a, inp, dt, ev) {
+export function moveAttacker(B, a, inp, dt, ev) { // exported v1.67.8: the online client predicts its own attacker with it
   const S = B.cfg, press = !!inp.act && !a.actHeld; a.actHeld = !!inp.act;
   if (a.grace > 0) a.grace -= dt;
   if (a.state === 'swim') { // slipped off: drop into the pool, splash, swim, then back on your last platform

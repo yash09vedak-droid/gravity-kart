@@ -1,9 +1,12 @@
 // Blender-made kart and bumper car (public/models/*.glb). The riders are Blob Buddies now (bridge-models.js); riders.glb is gone. Everything here is optional: if a file fails to load, game.js keeps using the built-in procedural kart.
 import { GAME } from './which-game.js';
 import * as THREE from 'three';
+import { CHARACTERS, CHAR_BASE } from '../shared/protocol.js'; // v1.68.0
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-export const CHAR_NAMES = ['Cap', 'Beanie', 'Crown', 'Propeller', 'Bunny', 'Curly wig', 'Pigtails', 'Afro']; // v1.57: the mascot's head items (same list as HAT_NAMES in bridge-models.js)
+export const CHAR_NAMES = ['Cap', 'Beanie', 'Crown', 'Propeller', 'Bunny', 'Curly wig', 'Pigtails', 'Afro'];
+// v1.68.0: every look a player can pick: the 8 classic head items, then the 10 characters (value CHAR_BASE + i, picture chars/<id>.png)
+export const LOOKS = [...CHAR_NAMES.map((name, v) => ({ v, name })), ...CHARACTERS.map(([id, name], i) => ({ v: CHAR_BASE + i, name, img: `${import.meta.env?.BASE_URL || '/'}chars/${id}.png` }))]; // v1.57: the mascot's head items (same list as HAT_NAMES in bridge-models.js)
 let kartSrc = null, bumperSrc = null;
 const garageSrc = new Map(), garageLoad = new Map(); // v1.67: the Garage karts (kart-<id>.glb), loaded once, in the background
 // Blender numbers repeated names (Upper, Upper001, ...), so look nodes up by prefix

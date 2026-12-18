@@ -67,8 +67,12 @@ export const deviceAllowed = (rule, device) => rule === 'mixed' || (rule === 'ph
 
 // Phone as a controller: a PC page asks for a 5-digit code, the phone page joins with it, and the server only
 // pairs them and passes messages along (the inputs themselves go straight phone -> PC when WebRTC connects).
-export const CHAR_COUNT = 8; // riders to choose from (names live in client/models.js)
-export const cleanChar = (c, fallback = 0) => (Number.isInteger(c) && c >= 0 && c < CHAR_COUNT ? c : fallback);
+export const CHAR_COUNT = 8; // the classic mascot's head items 0-7 (names live in client/models.js)
+// v1.68.0: playable characters (Yash's sheet): look values CHAR_BASE + i. 8 and 9 stay unused (8 is the old racing helmet).
+export const CHARACTERS = [['bolt', 'Bolt'], ['beats', 'Beats'], ['checkers', 'Checkers'], ['bow', 'Bow'], ['froggy', 'Froggy'], ['ace', 'Ace'], ['pixel', 'Pixel'], ['blaze', 'Blaze'], ['stella', 'Stella'], ['frost', 'Frost']];
+export const CHAR_BASE = 10;
+export const isCharacter = (c) => Number.isInteger(c) && c >= CHAR_BASE && c < CHAR_BASE + CHARACTERS.length;
+export const cleanChar = (c, fallback = 0) => (Number.isInteger(c) && ((c >= 0 && c < CHAR_COUNT) || isCharacter(c)) ? c : fallback);
 export const PAD_CODE_LEN = 5;
 export const PAD_STALE_MS = 400;   // no input for this long: the PC lets go of every pad button
 export const PAD_BEAT_MS = 100;    // the phone repeats an unchanged state at this rate

@@ -4,7 +4,7 @@
 import { createBridge, stepBridge } from '../shared/bridge.js';
 import { createWrecking, stepWrecking } from '../shared/wrecking.js'; // v1.67.7: Wrecking Run online, same referee
 import { ROSTER } from '../shared/rivals.js';
-import { COLORS, S2C, TICK_HZ, SNAP_EVERY, START_LEAD_MS, msg, clockNow, unpackBridgeIn } from '../shared/protocol.js';
+import { COLORS, S2C, TICK_HZ, SNAP_EVERY, START_LEAD_MS, msg, clockNow, unpackBridgeIn, cleanChar } from '../shared/protocol.js';
 
 export const MATCH_LIMIT = 900; // safety stop, seconds (6 rounds of about 55 s fit easily)
 const H = 1 / TICK_HZ, CATCH_UP = 240, MAX_PRESSES = 3;
@@ -22,7 +22,7 @@ export class BridgeRun {
     const spare = COLORS.map((_, i) => i).filter((i) => !players.some((p) => p.color === i));
     this.roster = this.B.players.map((p) => {
       const c = players[p.id], rv = ROSTER[(p.id - players.length) % ROSTER.length], color = c ? c.color : spare[(p.id - players.length) % spare.length];
-      return { id: p.id, name: c ? c.name : rv.name, color, char: c ? (Number.isInteger(c.char) ? c.char % 8 : color % 8) : rv.char, bot: !c, pid: c ? c.id : null };
+      return { id: p.id, name: c ? c.name : rv.name, color, char: c ? cleanChar(c.char, color % 8) : rv.char, bot: !c, pid: c ? c.id : null };
     });
     this.startAt = now() + START_LEAD_MS; // server time of tick 0 (the intro starts there)
     this.tick = 0; this.done = false; this.timer = null;

@@ -5,7 +5,7 @@ import { COLORS, C2S, S2C, cleanName, cleanCode, cleanChat, CHAT_MAX } from '../
 import { TRACKS, lengthsOf } from '../shared/tracks.js';
 import { drawPreview, trackFacts } from './preview.js';
 import { byLength, statLine, MAP_GROUPS, groupOf } from '../shared/trackstats.js';
-import { CHAR_NAMES } from './models.js';
+import { LOOKS } from './models.js';
 import { GAME, GAME_NAME } from './which-game.js';
 import { crazy } from './crazy.js';
 const MY_GAME = GAME === 'bumpy' ? 'bumpy' : 'kart'; // v1.53: each page hosts one game only (room setting name)
@@ -121,7 +121,7 @@ export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = ()
       b.setAttribute('aria-pressed', String(i === color));
       b.disabled = !!room && room.players.some((p) => p.color === i && p.id !== me);
     });
-    [...$('lChars').children].forEach((b, i) => b.setAttribute('aria-pressed', String(i === (mine?.char ?? getChar()))));
+    [...$('lChars').children].forEach((b, i) => b.setAttribute('aria-pressed', String(LOOKS[i].v === (mine?.char ?? getChar()))));
     onRoom(); // the menu's map cards follow the room
     $('lTitle').textContent = (room ? room.settings.game === 'bumpy' : from === 'bump') ? 'Play with friends' : 'Race with friends';
     if (!room) return;
@@ -173,8 +173,9 @@ export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = ()
     b.addEventListener('click', () => { profile.color = i; saveProfile(); say(); if (room) hello(); else render(); });
     return b;
   }));
-  $('lChars').replaceChildren(...CHAR_NAMES.map((n, i) => {
+  $('lChars').replaceChildren(...LOOKS.map(({ v: i, name: n, img }) => { // v1.68.0: + the ten characters, with a picture
     const b = document.createElement('button'); b.type = 'button'; b.textContent = n;
+    if (img) { const im = document.createElement('img'); im.src = img; im.alt = ''; im.className = 'lchar'; im.loading = 'lazy'; b.prepend(im); b.classList.add('haschar'); }
     b.addEventListener('click', () => { setChar(i); const mine = room?.players.find((p) => p.id === me); if (mine) net.send(C2S.HELLO, { name: cleanName(profile.name), color: mine.color, char: i, kart: myKart(), device }); render(); }); // keep the colour the room gave us
     return b;
   }));

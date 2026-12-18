@@ -5,11 +5,11 @@ import { HAT_ICONS } from './hat-icons.js';
 import { initFullscreen } from './fullscreen.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mouseDelta } from './mouselook.js';
-import { loadBridgeModels, makeBuddy, makeSling, makeProp, instanceProp, HAT_NAMES } from './bridge-models.js';
+import { loadBridgeModels, makeBuddy, makeSling, makeProp, instanceProp, HAT_NAMES, loadAllChars, onCharLoaded } from './bridge-models.js';
 import { createRig, stepRig, kick } from './buddy-physics.js';
 import { createBridge, stepBridge, platform, platformCount, muzzle, spotNodes, tubeCross } from '../shared/bridge.js';
 import { ROSTER } from '../shared/rivals.js';
-import { COLORS } from '../shared/protocol.js';
+import { COLORS, CHARACTERS, CHAR_BASE, cleanChar } from '../shared/protocol.js';
 import { createBridgeAudio } from './bridge-audio.js';
 import { initBridgeLobby } from './bridge-lobby.js';
 import { createWrecking, stepWrecking } from '../shared/wrecking.js';
@@ -293,7 +293,7 @@ const myHold = () => isWreck() && B.attackers.some((a) => a.id === me && (a.stat
 const wv = createWreckView({ scene, makePerson, animPerson, nameTag, kick, low, players: () => players, me: () => me });
 
 function setupPlayers() {
-  const nb = Math.max(1, Math.min(5, +S.wbBots || 4)), mine = (+S.wbHat || 0) % 8; // char = which hat
+  const nb = Math.max(1, Math.min(5, +S.wbBots || 4)), mine = cleanChar(+S.wbHat || 0); // char = which hat or character (v1.68.0)
   const bots = ROSTER.slice(0, nb).map((r, i) => ({ name: r.name, char: r.char === mine ? (r.char + 3) % 8 : r.char, color: COLORS[r.color], isBot: true }));
   const used = new Set(bots.map((b) => b.color)); const myCol = COLORS.find((c) => !used.has(c)) || COLORS[7];
   players = [{ name: myName(), char: mine, color: myCol, isBot: false }, ...bots];
@@ -653,13 +653,13 @@ $('quit').onclick = () => toMenu();
 
 // ---------- menu ----------
 function seg(id, opts, key, labels) {
-  const el = $(id), render = () => el.replaceChildren(...opts.map((o, i) => { const b = document.createElement('button'); b.textContent = labels ? labels[i] : o; if (id === 'mRider' && HAT_ICONS[i]) b.insertAdjacentHTML('afterbegin', HAT_ICONS[i]); /* v1.63: a picture of each hat */ b.className = String(S[key]) === String(o) ? 'on' : ''; b.onclick = () => { audio.unlock(); audio.sfx('click'); save({ [key]: o }); render(); if (key === 'quality') applyQuality(); if (key === 'wbHat' || key === 'quality') refreshMenuBuddy(); }; return b; }));
+  const el = $(id), render = () => el.replaceChildren(...opts.map((o, i) => { const b = document.createElement('button'); b.textContent = labels ? labels[i] : o; if (id === 'mRider' && HAT_ICONS[i]) b.insertAdjacentHTML('afterbegin', HAT_ICONS[i]); /* v1.63: a picture of each hat */ if (id === 'mRider' && i >= HAT_ICONS.length) b.insertAdjacentHTML('afterbegin', `<img class="hico chr" alt="" loading="lazy" src="${import.meta.env?.BASE_URL || '/'}chars/${CHARACTERS[i - HAT_ICONS.length][0]}.png">`); /* v1.68.0 */ b.className = String(S[key]) === String(o) ? 'on' : ''; b.onclick = () => { audio.unlock(); audio.sfx('click'); save({ [key]: o }); render(); if (key === 'quality') applyQuality(); if (key === 'wbHat' || key === 'quality') refreshMenuBuddy(); }; return b; }));
   render();
 }
 function menu() {
   $('mName').value = (() => { try { return JSON.parse(localStorage.getItem('gk-profile') || '{}').name || ''; } catch (e) { return ''; } })();
   $('mName').addEventListener('input', (e) => { try { const p = JSON.parse(localStorage.getItem('gk-profile') || '{}'); p.name = e.target.value.slice(0, 12); localStorage.setItem('gk-profile', JSON.stringify(p)); } catch (err) {} });
-  seg('mRider', HAT_NAMES.map((_, i) => String(i)), 'wbHat', HAT_NAMES);
+  seg('mRider', [...HAT_NAMES.map((_, i) => String(i)), ...CHARACTERS.map((_, i) => String(CHAR_BASE + i))], 'wbHat', [...HAT_NAMES, ...CHARACTERS.map((c) => c[1])]); // v1.68.0: + the ten characters
   seg('mBots', [1, 2, 3, 4, 5], 'wbBots'); seg('mDiff', ['easy', 'normal', 'hard'], 'wbDiff', ['Easy', 'Normal', 'Hard']);
   seg('mCourse', ['bridge', 'wreck', 'lap'], 'wbCourse', ['Bridge', 'Wrecking', 'Lap']);
   seg('mLen', ['short', 'long'], 'wbLen', ['Short 60 m', 'Long 100 m']); seg('mQual', ['low', 'high'], 'quality', ['Low (phones)', 'High']);
@@ -690,7 +690,7 @@ function menuCamera(t, dt) {
 
 // ---------- Play with Friends ----------
 const lobby = initBridgeLobby({
-  getHat: () => (+readS().wbHat || 0) % 8, unlock: () => audio.unlock(),
+  getHat: () => cleanChar(+readS().wbHat || 0), unlock: () => audio.unlock(),
   onStart: (o) => startOnline(o), onOpen: () => {},
   onLost: () => { toMenu(false); lobby.open(); $('bMsg').textContent = 'Lost the connection to the server.'; $('bMsg').className = 'bad'; },
 });
@@ -726,6 +726,7 @@ initFullscreen();
   await initCrazy(); crazy.loadingStart(); crazy.onSettings(applyMute); // CrazyGames builds only
   try { await loadBridgeModels(); } catch (e) { $('load').textContent = 'Could not load the models. Check your connection and refresh.'; return; }
   buildWorld(createBridge({ players: [{}, {}], seed: 1 }).cfg); refreshMenuBuddy();
+  onCharLoaded((c) => { if (state === 'menu' && c === cleanChar(+readS().wbHat || 0)) refreshMenuBuddy(); }); loadAllChars(cleanChar(+readS().wbHat || 0)); // v1.68.0: characters load in the background
   globalThis.__bbbInfo = () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles });
   $('load').style.display = 'none'; crazy.loadingStop(); last = performance.now(); requestAnimationFrame(frame);
   lobby.autoJoin();

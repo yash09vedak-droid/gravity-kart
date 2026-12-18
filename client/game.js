@@ -5,7 +5,7 @@ import { initFullscreen } from './fullscreen.js';
 import { createSfx } from './sfx.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { COLORS, AIM_MAX, EMOTES, EMOTE_GAP } from '../shared/protocol.js';
+import { COLORS, AIM_MAX, EMOTES, EMOTE_GAP, cleanChar } from '../shared/protocol.js';
 import { BALLOON_SPEED } from '../shared/balloons.js';
 import { createCaller, stepCaller } from '../shared/caller.js';
 import { POWERS, makePads, ZAP_ARM, ZAP_R } from '../shared/powers.js';
@@ -25,7 +25,7 @@ import * as SC from './scenery.js';
 import { createOrbit } from './mouselook.js';
 import { drawEmote } from './emotes.js';
 import { buildMisty } from './misty.js';
-import { loadBuddy, makeBuddy, buddyReady, loadProps, propsReady, disposeBuddy } from './bridge-models.js';
+import { loadBuddy, makeBuddy, buddyReady, loadProps, propsReady, disposeBuddy, loadAllChars, charLoaded } from './bridge-models.js';
 import { createHomeScene, HOME_VIEW } from './home-scene.js';
 import * as AR from './arena-art.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -486,7 +486,7 @@ const darkM = lam({ color: '#1b1b1b' }), rimM = lam({ color: '#d9d9d9' }), shoeM
 const visorM = lam({ color: '#0e1a24' }), helmetM = lam({ color: '#f4f4f4' }), glovM = lam({ color: '#15181b' }), whiteM = lam({ color: '#ffffff' });
 const blobM = new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false });
 // Which of the eight riders a racer is: online it comes from the server, solo you pick yours and the bots get a spread of the others.
-const charOf = (k, i, me) => { const mine = (+S.char || 0) % 8; if (k.char !== undefined) return k.char; if (me) return mine; const c = (i * 3 + 1) % 8; return c === mine ? (c + 1) % 8 : c; };
+const charOf = (k, i, me) => { const mine = cleanChar(+S.char || 0); if (k.char !== undefined) return k.char; if (me) return mine; const c = (i * 3 + 1) % 8; return c === mine ? (c + 1) % 8 : c; };
 loadModels().then(() => { if (GAME === 'gravity') { loadKart(myKart()); setTimeout(() => KARTS.forEach((K) => loadKart(K.id)), 1500); } }); // yours first // Blender kart and riders; until they arrive (or if they fail) the built-in kart is used. v1.67: then the Garage karts, in the background (bots drive them too)
 const kartIdOf = (k, i, me) => (GAME !== 'gravity' ? 'toy' : k.kart || (me ? myKart() : botKart(k.name || 'Bot ' + i))); // v1.67: online karts bring theirs; bots pick from their name
 const kartColor = (k, i, me) => (k.color !== undefined ? COLORS[k.color] : me ? '#ff6a1a' : KCOL[i % KCOL.length]); // online karts bring their colour
@@ -754,7 +754,7 @@ function toMenu() {
 
 // ---------- input ----------
 const keys = {};
-const lobby = initLobby({ getTune: () => S.tune, onOpen: (src) => { leaveSumoView(); toMenu(); lobbyScene(src); }, onBack: (src) => showSection(src), onRace: (o) => (o.game === 'bumpy' ? startSumoOnline(o) : onlineRace(o)), getBumpy, getChar: () => (+S.char || 0) % 8, setChar: (c) => { S.char = String(c); save(); syncSeg(); }, onChat: (m) => roomChat(m), getTrack: () => Number(S.track) || 0, onRoom: () => syncGroups() });
+const lobby = initLobby({ getTune: () => S.tune, onOpen: (src) => { leaveSumoView(); toMenu(); lobbyScene(src); }, onBack: (src) => showSection(src), onRace: (o) => (o.game === 'bumpy' ? startSumoOnline(o) : onlineRace(o)), getBumpy, getChar: () => cleanChar(+S.char || 0), setChar: (c) => { S.char = String(c); save(); syncSeg(); }, onChat: (m) => roomChat(m), getTrack: () => Number(S.track) || 0, onRoom: () => syncGroups() });
 const typing = (e) => e.target instanceof HTMLElement && e.target.matches('input, textarea'); // typing a name or a chat message is not driving
 addEventListener('keydown', (e) => {
   if (lobby.isOpen() || typing(e)) return; // the lobby has text boxes: no game shortcuts there
@@ -1085,6 +1085,7 @@ function trackText() { $('menuTrack').textContent = TRACKS[tr.id].name; $('menuT
   $('menuBlurb').textContent = TRACKS[tr.id].name; $('pvMenuInfo').textContent = trackFacts(tr.id, tr.length); drawPreview($('pvMenu'), tr.id, tr.length); }
 await initCrazy(); crazy.loadingStart(); crazy.onSettings(() => { AU.levels(); lobby?.chatRule?.(); }); // CrazyGames builds only (does nothing elsewhere)
 await Promise.race([Promise.all([SC.load(), GAME === 'bumpy' ? AR.load() : false, loadBuddy().catch(() => {}), loadProps().catch(() => {})]), new Promise((r) => setTimeout(r, 6000))]); // the jungle props (157 KB) and the stadium props (68 KB); without them the world and the arena draw bare
+loadBuddy().then(() => loadAllChars(cleanChar(+S.char || 0))).catch(() => {}); // v1.68.0: the characters' files, in the background (yours first)
 buildWorld(); buildMini(); trackText();
 function drawMini() {
   mg.clearRect(0, 0, 260, 260); mg.lineWidth = 9; mg.lineJoin = 'round'; mg.strokeStyle = 'rgba(255,255,255,.85)'; mg.beginPath();
@@ -1389,14 +1390,14 @@ const HOME = { s: 43, kartD: -1.2, kartPsi: -0.9, buddyD: 0.9, dist: 6.0, camH: 
 let homeG = null, homeBuddy = null, homeLook = '';
 const homeOn = () => !!homeG && ($('menu').style.display !== 'none' || lobbyBg()) && state === 'menu';
 function placeOnTrack(obj, s, d, psi) { const k = { s, d, psi, h: 0, vy: 0, v: 1 }; kartFrame(k); wheelFit(k); obj.position.copy(vP); const m = new THREE.Matrix4().makeBasis(vX, vN, vF.clone().negate()); obj.quaternion.setFromRotationMatrix(m); } // v1.62.1: sits on all four wheels, none sunk into a sloping road
-const homeKey = (look) => `${look ? look.color + '|' + look.char : S.char}|${myKart()}|${kartLoaded(myKart())}`; // v1.67.5: + your head item // v1.67: + your Garage kart, once it has loaded
+const homeKey = (look) => `${look ? look.color + '|' + look.char : S.char}|${myKart()}|${kartLoaded(myKart())}|${charLoaded(cleanChar(look ? look.char : +S.char || 0))}`; // v1.68.0: + whether your character's file is in // v1.67.5: + your head item // v1.67: + your Garage kart, once it has loaded
 function homeScene(on, look = null) { // look: { color, char } in a friends' room, so the mascot and kart are yours (v1.60.1)
   homeLook = homeKey(look);
   if (homeG) { scene.remove(homeG); homeG = null; homeBuddy = null; if (camera.view?.enabled) camera.clearViewOffset(); }
   if (!on) return;
   homeG = new THREE.Group(); scene.add(homeG);
   if (modelsReady()) { const k = new THREE.Group(), m = buildKartModel(0, look?.color || '#ffb21a', !shiny(), myKart()); k.add(...m.parts); placeOnTrack(k, HOME.s, HOME.kartD, HOME.kartPsi); homeG.add(k); } // an empty kart, waiting
-  if (buddyReady()) { homeBuddy = makeBuddy(look?.color || '#ffc21a', (look ? look.char : +S.char || 0) % 8, !shiny(), !lowQ()); placeOnTrack(homeBuddy.root, HOME.s + 0.3, HOME.buddyD, 0); homeG.add(homeBuddy.root); } // v1.67.5: your head item (was always the propeller)
+  if (buddyReady()) { homeBuddy = makeBuddy(look?.color || '#ffc21a', cleanChar(look ? look.char : +S.char || 0), !shiny(), !lowQ()); placeOnTrack(homeBuddy.root, HOME.s + 0.3, HOME.buddyD, 0); homeG.add(homeBuddy.root); } // v1.67.5: your head item (was always the propeller)
 }
 function homeTick(t) {
   const want = lobbyBg() ? lobby.look() : null; if (homeKey(want) !== homeLook) homeScene(true, want); // the lobby shows your own look
@@ -2155,7 +2156,7 @@ function sumoInput() {
   }
   return { throttle: th, steer: st, dash };
 }
-const sumoRacers = (n) => [...ROSTER.slice(0, Math.max(1, n - 1)).map((r) => ({ name: r.name, color: COLORS[r.color], char: r.char, me: false })), { name: myName(), color: '#ff6a1a', char: (+S.char || 0) % 8, me: true }];
+const sumoRacers = (n) => [...ROSTER.slice(0, Math.max(1, n - 1)).map((r) => ({ name: r.name, color: COLORS[r.color], char: r.char, me: false })), { name: myName(), color: '#ff6a1a', char: cleanChar(+S.char || 0), me: true }];
 const BUDDY_SIT = { leg: Math.PI / 2, arm: 1.1, armIn: 0.25, scale: 0.82, drop: -0.22 };
 // ---------- the Caller (v1.42.3): no start lights. A scared marshal Buddy stands on the track and drops his arms to start the race ----------
 // Then he runs for the nearest wall and vaults it. Looks only: it follows race.time, so solo and online start the same way. Karts pass through him for now.
@@ -2264,7 +2265,7 @@ function startSumo() { sumoScreen(); sumo.start(getBumpy()); }
 // Online Bumpy Karts: the room started a match (o is the OnlineSumo from client/sumo-net.js)
 function startSumoOnline(o) {
   sumoScreen();
-  sumo.startOnline(o, o.roster.map((r) => ({ name: r.name, color: COLORS[r.color] || '#ff6a1a', char: r.char % 8, me: r.id === o.myId })));
+  sumo.startOnline(o, o.roster.map((r) => ({ name: r.name, color: COLORS[r.color] || '#ff6a1a', char: cleanChar(r.char), me: r.id === o.myId })));
 }
 function leaveSumoView() { // stop drawing the arena and put the touch buttons back as the race needs them
   if (state !== 'sumo') return;

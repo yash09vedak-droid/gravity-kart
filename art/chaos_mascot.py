@@ -265,5 +265,5 @@ total = sum(tris(o) for o in bpy.data.objects); print('Mascot triangles:', total
 hats = {c.name: sum(tris(o) for o in c.children_recursive) for c in anchor.children}; print('per head item:', hats)
 os.makedirs(os.path.dirname(OUT_GLB), exist_ok=True)
 export_glb(OUT_GLB, root)
-bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, 'chaos-mascot.blend'))
+if not os.environ.get('MASCOT_NO_BLEND'): bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, 'chaos-mascot.blend'))  # the character script builds on this scene without saving it
 print('wrote', OUT_GLB, os.path.getsize(OUT_GLB) // 1024, 'KB')

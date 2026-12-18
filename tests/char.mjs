@@ -8,7 +8,8 @@ import { cleanChar } from '../shared/protocol.js';
 
 const mk = (id, color, char) => ({ id, name: `P${id}`, color, char, device: 'pc', send: () => {} });
 
-test('cleanChar accepts 0-7 only', () => {
+test('cleanChar accepts head items 0-7 and the characters 10-19 (v1.68.0)', () => {
+  assert.equal(cleanChar(12), 12); assert.equal(cleanChar(19), 19); assert.equal(cleanChar(9, 4), 4); assert.equal(cleanChar(20, 4), 4);
   assert.equal(cleanChar(5), 5); assert.equal(cleanChar(8, 3), 3); assert.equal(cleanChar(-1, 2), 2); assert.equal(cleanChar('4', 1), 1); assert.equal(cleanChar(1.5, 0), 0);
 });
 test('room keeps and shares each player\'s character', () => {
@@ -23,6 +24,6 @@ test('race roster carries characters for humans and bots', () => {
   const a = mk(1, 0, 5), b = mk(2, 1, 5);
   const run = new RaceRun({ players: [a, b], bots: 3, tune: T, now: () => 1000, seed: 1 });
   const ch = run.roster.map((r) => r.char);
-  assert.ok(ch.every((c) => Number.isInteger(c) && c >= 0 && c < 8));
+  assert.ok(ch.every((c) => cleanChar(c, -1) === c));
   assert.equal(run.roster.filter((r) => r.pid).map((r) => r.char).join(), '5,5');
 });

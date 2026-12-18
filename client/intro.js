@@ -7,7 +7,7 @@ export const LESSONS = [
   { id: 'corners', title: 'Corners & tipping', sub: 'Centrifugal force and why karts tip over', dur: '0:40' },
   { id: 'slipstream', title: 'Slipstream & the slingshot', sub: 'Draft, build momentum, then overtake', dur: '1:10' },
   { id: 'jumps', title: 'Jumps & landing', sub: 'Tuck and sit up in the air to land flat', dur: '1:00' }, // v1.66
-  { id: 'lines', title: 'Racing lines', sub: 'Outside, apex, outside, and keep your momentum', dur: '1:10' }, // v1.67
+  { id: 'lines', title: 'Racing lines', sub: 'One smooth curve, and keep your momentum', dur: '1:14' }, // v1.67 (v1.67.6: simpler pictures)
 ];
 const DONE = 'gk-lessons'; // lessons watched to the end. v1.67.1: the basics opens on every visit until it has been watched to the end (Skip does not count; the old 'gk-basics-shown' key is no longer used)
 const url = (id, ext) => `${import.meta.env?.BASE_URL || '/'}intro/${id}.${ext}`;

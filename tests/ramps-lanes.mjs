@@ -1,4 +1,4 @@
-// v1.16: finish ramps (pick one by where you cross the line) and lanes mode (no contact, staggered start).
+// v1.16: finish ramps and lanes mode (no contact, staggered start). v1.67.6: one curved plough ramp across the road replaces the four kickers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { trackFor, buildTrack, createRace, stepRace, makeKart, stepKart, finishS, laneStarts, FINISH_PAD, LANE_W, LAND_W, TUNE_DEFAULT as T } from '../shared/core.js';
@@ -8,8 +8,8 @@ import { Room } from '../server/room.js';
 
 const H = 1 / 120;
 // one kart crossing the line at d, straight, at 25 m/s; returns where it comes to rest and how high it flew
-function finishAt(d, id = 0) {
-  const tr = trackFor(id), k = makeKart(0, tr.fin + 1, d, false, 1), O = {}; k.v = 25; k.finished = true;
+function finishAt(d, id = 0, psi = 0) {
+  const tr = trackFor(id), k = makeKart(0, tr.fin + 1, d, false, 1), O = {}; k.v = 25; k.psi = psi; k.finished = true;
   let maxH = 0; for (let n = 0; n < 120 * 12; n++) { k.brake = k.s > tr.fin ? 1 : 0; stepKart(k, tr, T, H, O); maxH = Math.max(maxH, k.h); if (k.v < 0.05 && k.h === 0) break; }
   return { d: k.d, s: k.s - tr.fin, maxH, psi: k.psi };
 }
@@ -19,23 +19,24 @@ test('race tracks keep the finish where it was and add a long run-off; plain tra
     const plain = buildTrack(id), race = trackFor(id); // v1.49.5: lengths are exact now; the extra run-off point nudges the end by a metre or two
     assert.ok(Math.abs(race.fin - finishS(plain)) <= 3, `${TRACKS[id].name}: finish moved from ${finishS(plain)} to ${race.fin}`);
     assert.ok(race.len - race.fin > 120, 'run-off');
-    assert.equal(race.ramps.length, 4); assert.equal(plain.ramps.length, 0);
+    assert.equal(race.ramps.length, 1); assert.equal(race.ramps[0].w, race.halfW, 'the ramp spans the road'); assert.equal(plain.ramps.length, 0);
   }
   assert.equal(finishS(buildTrack(0)), buildTrack(0).len - FINISH_PAD);
 });
 
-test('where you cross the line picks the ramp: you fly that way and land off to that side', () => {
-  const tr = trackFor(0), [r0, r1, r2, r3] = tr.ramps;
-  const far = finishAt(r3.d), near = finishAt(r2.d), left = finishAt(r0.d), mid = finishAt(r1.d);
-  assert.ok(far.maxH > 1.2 && far.maxH < 4, `flew ${far.maxH.toFixed(2)} m`);
-  assert.ok(far.d > near.d + 3 && near.d > 1, `right ramps throw right: ${near.d.toFixed(1)}, ${far.d.toFixed(1)}`);
-  assert.ok(left.d < mid.d - 3 && mid.d < -1, `left ramps throw left: ${left.d.toFixed(1)}, ${mid.d.toFixed(1)}`);
-  for (const r of [far, near, left, mid]) assert.ok(Math.abs(r.d) <= LAND_W && r.s < tr.len - tr.fin, 'lands in the landing area');
+test('the middle of the ramp throws you highest and straight; its side faces throw you lower and outwards', () => {
+  const tr = trackFor(0), w = tr.ramps[0].w, mid = finishAt(0), L = finishAt(-0.85 * w), R = finishAt(0.85 * w);
+  assert.ok(mid.maxH > 2.5 && mid.maxH < 5, `middle flew ${mid.maxH.toFixed(2)} m`);
+  assert.ok(L.maxH < mid.maxH - 1 && R.maxH < mid.maxH - 1, `sides lower: ${L.maxH.toFixed(2)}, ${R.maxH.toFixed(2)}`);
+  assert.ok(R.d > mid.d + 6 && L.d < mid.d - 6, `sides throw outwards: ${L.d.toFixed(1)}, ${mid.d.toFixed(1)}, ${R.d.toFixed(1)}`);
+  assert.ok(Math.abs(mid.d) < 6, `middle flies about straight: ${mid.d.toFixed(1)}`);
+  for (const r of [mid, L, R]) assert.ok(Math.abs(r.d) <= LAND_W && r.s < tr.len - tr.fin, 'lands in the landing area');
 });
 
-test('a kart between the ramps just rolls on and stops on the run-off', () => {
-  const tr = trackFor(0), [, r1, r2] = tr.ramps, gap = (r1.d + r1.w + r2.d - r2.w) / 2;
-  const r = finishAt(gap); assert.ok(r.maxH < 0.05 && Math.abs(r.d - gap) < 3, `h ${r.maxH} d ${r.d}`);
+test('come in at an angle and you fly off at that angle: no kart misses the ramp', () => {
+  const right = finishAt(0, 0, 0.2), left = finishAt(0, 0, -0.2), mid = finishAt(0);
+  assert.ok(right.d > mid.d + 8 && left.d < mid.d - 8, `angled: ${left.d.toFixed(1)}, ${mid.d.toFixed(1)}, ${right.d.toFixed(1)}`);
+  assert.ok(right.maxH > 1.5 && left.maxH > 1.5, 'both still fly');
 });
 
 test('in a full race the finishers spread out over the landing area and nobody hits the end of the run-off', () => {

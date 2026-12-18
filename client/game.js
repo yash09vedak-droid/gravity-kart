@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { wrapAngle, LAND_TOL, HALF_W, FINISH_PAD, FALL_TIME, OFF_TIME, TUNE_DEFAULT, LANE_W, LAND_W, RAMP_L, RAMP_H, RAMP_AT, RAMP_R, RAMP_WALL, wallAt, moveOn as moveOnCore, finishS, laneStarts, trackFor, sample, worldPos, createRace, stepRace, standings, dragForce, draftTarget, DRAFT, TUCK_CUT, wallTopAt, WALL_TOP } from '../shared/core.js';
+import { wrapAngle, LAND_TOL, HALF_W, FINISH_PAD, FALL_TIME, OFF_TIME, TUNE_DEFAULT, LANE_W, LAND_W, RAMP_L, RAMP_H, RAMP_AT, rampAt, RAMP_R, RAMP_WALL, wallAt, moveOn as moveOnCore, finishS, laneStarts, trackFor, sample, worldPos, createRace, stepRace, standings, dragForce, draftTarget, DRAFT, TUCK_CUT, wallTopAt, WALL_TOP } from '../shared/core.js';
 import { createMusic, pickSection } from './music.js';
 import { initFullscreen } from './fullscreen.js';
 import { createSfx } from './sfx.js';
@@ -198,18 +198,22 @@ function divider(d, s1, mat) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
   const m = new THREE.Mesh(g, wlam({ color: mat.color, side: THREE.DoubleSide })); m.castShadow = true; world.add(m);
 }
-// a finish ramp: a yellow wedge, turned the way it throws you
-const rampM = new THREE.Matrix4(), rX = new THREE.Vector3(), rY = new THREE.Vector3(), rZ = new THREE.Vector3();
+// v1.67.6: the finish ramp: one curved plough across the road (the GTA ramp truck), the same surface the physics rides (rampAt):
+// curving up along the road, a ridge down the middle, the faces sloping off to the sides; yellow with black chevrons, dark steel back
 function ramp(r) {
-  const shape = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(RAMP_L, 0), new THREE.Vector2(RAMP_L, RAMP_H)]);
-  const g = new THREE.ExtrudeGeometry(shape, { depth: r.w * 2, bevelEnabled: false });
-  g.rotateY(Math.PI / 2); g.translate(-r.w, 0, RAMP_L / 2); // forward is -z, centred
-  const m = new THREE.Mesh(g, [wlam({ color: '#f2c200' }), wlam({ color: '#1d1d1d' })]); m.castShadow = true; m.receiveShadow = true;
-  sample(tr, (r.s0 + r.s1) / 2, O); worldPos(O, r.d, m.position);
-  const cb = Math.cos(O.bank), sb = Math.sin(O.bank);
-  vT.set(O.tx, -O.grade, O.tz).normalize(); vR.set(-O.tz * cb, -sb, O.tx * cb).normalize(); vN.crossVectors(vR, vT).normalize();
-  rZ.copy(vT).multiplyScalar(-Math.cos(r.yaw)).addScaledVector(vR, -Math.sin(r.yaw)); rY.copy(vN); rX.crossVectors(rY, rZ).normalize();
-  rampM.makeBasis(rX, rY, rZ); m.quaternion.setFromRotationMatrix(rampM); world.add(m);
+  const NU = 28, NX = 28, pos = [], col = [], idx = [], p = new THREE.Vector3(), RS = {}, Y = new THREE.Color('#f2c200'), K = new THREE.Color('#1d1d1d'), M = new THREE.Color('#3a3f45');
+  const put = (s, d, h, c) => { sample(tr, s, O); worldPos(O, d, p); pos.push(p.x, p.y + h + 0.01, p.z); col.push(c.r, c.g, c.b); return pos.length / 3 - 1; };
+  for (let i = 0; i <= NU; i++) for (let j = 0; j <= NX; j++) { // the riding surface
+    const u = i / NU, x = j / NX * 2 - 1, s = r.s0 + u * RAMP_L, d = x * r.w; rampAt(r, s, d, RS);
+    put(s, d, RS.h, (u * 2.2 + Math.abs(x) * 1.4) % 1 < 0.3 && u > 0.08 ? K : Y); // chevrons pointing up the ramp
+    if (i && j) { const a = (i - 1) * (NX + 1) + j - 1, b2 = a + NX + 1; idx.push(a, b2, a + 1, a + 1, b2, b2 + 1); }
+  }
+  const back = pos.length / 3; // the steel back of the lip, down to the road
+  for (let j = 0; j <= NX; j++) { const x = j / NX * 2 - 1; rampAt(r, r.s1 - 1e-6, x * r.w, RS); put(r.s1, x * r.w, RS.h, M); put(r.s1, x * r.w, -0.01, M); if (j) { const a = back + (j - 1) * 2; idx.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); } }
+  for (const x of [-1, 1]) { const sd = pos.length / 3; // the two side skirts
+    for (let i = 0; i <= NU; i++) { const s = r.s0 + i / NU * RAMP_L; rampAt(r, s, x * r.w * 0.9999, RS); put(s, x * r.w, RS.h, M); put(s, x * r.w, -0.01, M); if (i) { const a = sd + (i - 1) * 2; idx.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); } } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, wlam({ vertexColors: true, side: THREE.DoubleSide })); m.castShadow = true; m.receiveShadow = true; world.add(m);
 }
 function buildWorld() {
   clearWorld();

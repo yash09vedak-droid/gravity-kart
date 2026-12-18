@@ -74,13 +74,22 @@ export const DRIFT_DECEL_MAX = 4.5; // m/s^2: the most a drift can take off the 
 export const LEGACY = { headingLimit: false, heldKeyDrift: true, soft148: true, driftCap: true, coarseSpacing: false }; // tests only: v1.2's +-1.2 rad heading limit and its drift on any full steering (v1.47 needs the brake too), so the parity test can still prove everything else is unchanged; soft148 false = before v1.48 (the wall bounce in one step, the barrier always 0.55 m)
 export const wrapAngle = (a) => a - Math.PI * 2 * Math.floor((a + Math.PI) / (Math.PI * 2)); // to -pi..pi
 
-// Finish ramps: four kickers just after the line, angled outwards on the sides. Where you cross the line picks your ramp.
-export const RAMP_AT = 6, RAMP_L = 3, RAMP_H = 0.7, RUNOUT = 90, LAND_W = 40;
-const RAMP_POS = [-0.75, -0.25, 0.25, 0.75], RAMP_YAW = [-0.55, -0.18, 0.18, 0.55];
-function makeRamps(fin, halfW) {
-  const w = Math.max(0.6, halfW * 0.21);
-  return RAMP_POS.map((f, i) => ({ s0: fin + RAMP_AT, s1: fin + RAMP_AT + RAMP_L, d: f * halfW, w, yaw: RAMP_YAW[i] }));
+// Finish ramp (v1.67.6, replaces the four kickers): ONE ramp across the whole road, shaped like a plough (the GTA ramp truck).
+// Along the road it curves up (h grows with u^2: flush with the road at the front, steepest at the lip). Across it is a ridge:
+// highest in the middle, its faces sloping down to the sides. Hit the middle square on and you fly highest and straight;
+// hit a side face and it throws you lower and outwards; come in at an angle and you carry that angle off the lip.
+export const RAMP_AT = 6, RAMP_L = 5, RAMP_H = 1.0, RAMP_RIDGE = 0.6, RAMP_VY = 7.5, RUNOUT = 90, LAND_W = 40;
+const RAMP_THROW = 1.0; // how much of the side face's tilt turns into sideways speed at the lip
+function makeRamps(fin, halfW) { return [{ s0: fin + RAMP_AT, s1: fin + RAMP_AT + RAMP_L, d: 0, w: halfW }]; }
+// the ramp's surface at (s, d): height and its slopes along (hs) and across (hd) the road, and its bend along the road (hss)
+export function rampAt(r, s, d, out = {}) {
+  const u = (s - r.s0) / RAMP_L, x = d / r.w;
+  if (u < 0 || u > 1 || Math.abs(x) > 1) { out.h = out.hs = out.hd = out.hss = 0; out.on = false; return out; }
+  const ridge = 1 - RAMP_RIDGE * x * x;
+  out.h = RAMP_H * u * u * ridge; out.hs = RAMP_H * 2 * u / RAMP_L * ridge; out.hd = -RAMP_H * u * u * 2 * RAMP_RIDGE * x / r.w;
+  out.hss = 2 * RAMP_H / (RAMP_L * RAMP_L) * ridge; out.on = true; return out;
 }
+const RA = {};
 
 // Jumps (v1.45): a real roller made only of smooth slope changes, so the road never has a kink in it.
 // The road eases a little flatter, then rounds over a crest into a steeper landing slope, then eases back to its normal slope.
@@ -365,7 +374,7 @@ export function stepKart(k, tr, tune, dt, o) {
   }
   if (k.h > AIR_H) { k.airTime += dt; if (k.h > k.maxAir) k.maxAir = k.h; } // awards
   if (k.wallHit > 0.3) k.scrapeT += dt;
-  if (tr.ramps && tr.ramps.length) rideRamps(k, tr, sdot, vRoad);
+  if (tr.ramps && tr.ramps.length) rideRamps(k, tr, sdot, vRoad, dt);
   const fin = finishS(tr);
   let rampSide = 0, onWall = 0; // on a launch map: the side whose edge is a bobsleigh wall here (0 = none), and whether the kart is riding it
   if (tr.launch && k.s < fin) {
@@ -424,21 +433,27 @@ export function stepKart(k, tr, tune, dt, o) {
   if (k.s < 0) { k.s = 0; k.v = 0; } // rolled back past the top of the hill
   if (k.v > k.maxV) k.maxV = k.v;
 }
-// Riding up a finish ramp lifts the kart; at its lip the kart is launched in the ramp's direction
-function rideRamps(k, tr, sdot, vRoad) {
-  const r0 = tr.ramps[0];
-  if (k.s < r0.s0 || k.s > r0.s1 + 2) { k.ramp = -1; return; }
-  if (k.ramp >= 0 && k.s >= r0.s1) { // over the lip
-    const r = tr.ramps[k.ramp]; k.ramp = -1;
-    k.psi = r.yaw + k.psi * 0.3; k.vy = vRoad + Math.min(0.32 * k.v, 7.5); k.h = Math.max(k.h, RAMP_H);
+// Riding the finish ramp: the kart follows its surface. The curve pressing up into the kart (gravity + v^2 x bend) pushes it
+// down the side face, so off-centre karts are steered outwards as they climb; over the lip they fly off with the surface's
+// slope, the side face's throw added. Speed is kept (the surface only turns it). Nothing about which ramp: there is one.
+function rideRamps(k, tr, sdot, vRoad, dt) {
+  const r = tr.ramps[0];
+  if (k.s < r.s0 || k.s > r.s1 + 2) { k.ramp = -1; return; }
+  const sn = k.v < 0 ? -1 : 1, vf = k.v * Math.cos(k.psi); let vs = k.v * Math.sin(k.psi);
+  if (k.ramp >= 0 && k.s >= r.s1) { // over the lip
+    k.ramp = -1; rampAt(r, r.s1 - 1e-6, Math.max(-r.w, Math.min(r.w, k.d)), RA);
+    vs += -RA.hd * Math.abs(vf) * RAMP_THROW; // the side face throws you outwards
+    k.psi = Math.atan2(sn * vs, sn * vf); k.v = sn * Math.hypot(vf, vs);
+    k.vy = vRoad + Math.max(0, Math.min(RAMP_VY, RA.hs * vf + RA.hd * vs)); k.h = Math.max(k.h, RA.h);
     return;
   }
-  if (k.s >= r0.s1) return;
-  for (let i = 0; i < tr.ramps.length; i++) {
-    const r = tr.ramps[i]; if (Math.abs(k.d - r.d) > r.w) continue;
-    const hr = RAMP_H * (k.s - r.s0) / RAMP_L;
-    if (k.h <= hr + 0.05) { k.h = hr; k.vy = vRoad + (RAMP_H / RAMP_L) * sdot; k.ramp = i; }
-    return;
+  if (k.s >= r.s1) return;
+  rampAt(r, k.s, k.d, RA); if (!RA.on) { if (k.ramp >= 0 && !(k.h > AIR_H)) k.ramp = -1; return; }
+  if (k.h <= RA.h + 0.05) {
+    const N = G + Math.max(0, vf * vf * RA.hss); // how hard the surface presses up
+    vs += -N * RA.hd * dt; const sp = Math.abs(k.v);
+    k.psi = Math.atan2(sn * vs, sn * vf); k.v = sn * sp; // turned, not sped up
+    k.h = RA.h; k.vy = vRoad + RA.hs * sdot + RA.hd * vs; k.ramp = 0;
   }
 }
 // Landed outside the road: the kart tumbles, then is put back on the road where it left it (tickStatus does the putting back)
@@ -503,6 +518,9 @@ export function botControl(k, tr, tune, o, o2, dt = 0) {
     target = (k.laneC != null && k.s < finishS(tr) ? k.laneC : 0) - kj * F * F / 12;
     if (k.s > j - 28) psiAim = kj * F / 2;
     break;
+  }
+  if (tr.ramps?.length && k.laneC == null && k.s > tr.fin - 35 && k.s < tr.fin) { // v1.67.6: each bot picks its own spot on the finish ramp, so they fly off different ways
+    const room = (tr.halfW || HALF_W) - 0.8; target = (((k.id * 0.618) % 1) * 2 - 1) * room;
   }
   const psiDes = psiAim !== null ? psiAim : Math.atan2(target - k.d, zone ? look * 0.4 : look);
   const yawDes = bend(o.kap) * k.v + (psiDes - k.psi) * (zone ? 4 : 2.5);

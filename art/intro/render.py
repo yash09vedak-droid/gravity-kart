@@ -491,12 +491,61 @@ def path_line(c, pts, col, a=1, upto=1.0, w=9, dash=None):
     rgba(c, col, a); c.stroke(); c.set_dash([])
 def bez(p0, p1, p2, p3, n=40): return [((1-u)**3*p0[0]+3*(1-u)**2*u*p1[0]+3*(1-u)*u*u*p2[0]+u**3*p3[0], (1-u)**3*p0[1]+3*(1-u)**2*u*p1[1]+3*(1-u)*u*u*p2[1]+u**3*p3[1]) for u in (i / n for i in range(n + 1))]
 TIGHT = [corner_pt(i / 160, -RW + 22)[:2] for i in range(161)]
-_ap = (CX + (CR - RW + 22) * math.cos(1.25 * math.pi), CY + (CR - RW + 22) * math.sin(1.25 * math.pi))
-_OX, _OY = CX - CR - (RW - 22), CY - CR - (RW - 22)  # outside of the road: left on the way in, top on the way out
-RACE = [(_OX, 760)] + bez((_OX, 620), (_OX, CY + 10), (_ap[0] - 120, _ap[1] + 120), _ap) + bez(_ap, (_ap[0] + 120, _ap[1] - 120), (CX - 10, _OY), (CX + 150, _OY)) + [(1400, _OY)]
+_RI, _RO = CR - RW + 22, CR + RW - 22  # inside and outside of the road (lane centres near the kerbs)
+_RR = (math.sqrt(2) * _RO - _RI) / (math.sqrt(2) - 1)  # v1.67.6: the racing line is ONE circular arc, tangent to the outside going in and coming out, touching the inside at the apex
+_RCX, _RCY = CX + _RR - _RO, CY + _RR - _RO
+_ap = (_RCX - _RR / math.sqrt(2), _RCY - _RR / math.sqrt(2))
+_OX, _OY = CX - _RO, CY - _RO  # outside of the road: left on the way in, top on the way out
+_a0 = math.pi + math.asin(min(1, (790 - _RCY) / _RR)) if 790 < _RCY else math.pi
+RACE = [(_RCX + _RR * math.cos(a), _RCY + _RR * math.sin(a)) for a in (_a0 + (1.5 * math.pi - _a0) * i / 200 for i in range(201))] + [(_RCX + 40 * i, _OY) for i in range(1, 30)]
 def along(pts, u):
     u = clamp(u) * (len(pts) - 1); i = min(len(pts) - 2, int(u)); f = u - i; (x0, y0), (x1, y1) = pts[i], pts[i + 1]
     return x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, math.atan2(y1 - y0, x1 - x0)
+def speed_bar(c, x, y, w, v, col, a=1, label='SPEED'):  # a game-style bar: full = flat out
+    text(c, label, x - 14, y + 13, 22, 'title', WHITE, 'r', a=a, outline=4)
+    rrect(c, x, y - 4, w, 30, 15); rgba(c, (0.02, 0.08, 0.04), 0.85 * a); c.fill()
+    if v > 0.01: rrect(c, x + 4, y, (w - 8) * clamp(v), 22, 11); rgba(c, col, a); c.fill()
+def bike(c, x, y, s, col, a=1):  # a tiny bicycle icon
+    c.set_line_width(3 * s); rgba(c, col, a)
+    for wx in (-14, 14): c.arc(x + wx * s, y, 10 * s, 0, 7); c.stroke()
+    c.move_to(x - 14 * s, y); c.line_to(x - 4 * s, y - 14 * s); c.line_to(x + 8 * s, y - 14 * s); c.line_to(x + 14 * s, y); c.move_to(x - 4 * s, y - 14 * s); c.line_to(x + 2 * s, y)
+    c.line_to(x + 8 * s, y - 14 * s); c.move_to(x + 8 * s, y - 14 * s); c.line_to(x + 6 * s, y - 20 * s); c.line_to(x + 12 * s, y - 20 * s); c.move_to(x - 6 * s, y - 18 * s); c.line_to(x, y - 18 * s); c.stroke()
+def bend_path(x0, y0, x1, y1, r, n=60):  # up from (x0, y1), turn right round a corner of radius r, along to (x1, y0)
+    pts = [(x0, y1)]; cx, cy = x0 + r, y0 + r
+    pts += [(cx - r * math.cos(k * math.pi / 2 / n), cy - r * math.sin(k * math.pi / 2 / n)) for k in range(n + 1)]
+    return pts + [(x1, y0)]
+def plen(pts): return sum(math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]) for i in range(len(pts) - 1))
+def at_dist(pts, d):
+    for i in range(len(pts) - 1):
+        (xa, ya), (xb, yb) = pts[i], pts[i + 1]; seg = math.hypot(xb - xa, yb - ya)
+        if d <= seg or i == len(pts) - 2:
+            f = clamp(d / seg) if seg else 0; return xa + (xb - xa) * f, ya + (yb - ya) * f, math.atan2(yb - ya, xb - xa)
+        d -= seg
+_BOX = [(80, 130, 590, 600), (690, 130, 1200, 600)]  # x0, y0, x1, y1
+_SHARP, _GENTLE = bend_path(_BOX[0][0] + 110, _BOX[0][1] + 110, _BOX[0][2] + 40, _BOX[0][3] + 40, 18), bend_path(_BOX[1][0] + 110, _BOX[1][1] + 110, _BOX[1][2] + 40, _BOX[1][3] + 40, 330)
+def _run(pts, sharp, T, dt=1 / 60):  # distance and speed after T s: full speed 330 px/s; the sharp kart brakes to a crawl for its turn, then gravity gives speed back slowly
+    tot, d, v, turn = plen(pts), 0.0, 1.0, plen(pts[:2]) - 10
+    for _ in range(int(T / dt)):
+        if sharp:
+            if turn - 90 < d < turn + 20: v = max(0.2, v - 1.8 * dt)
+            elif d >= turn + 20: v = min(1.0, v + 0.12 * dt)
+        d = min(tot, d + 150 * v * dt)
+    return d, v, (sharp and turn - 90 < d < turn + 20 and v > 0.21), d >= tot
+def bend_race(c, u, a):
+    c.push_group(); bg(c); c.pop_group_to_source(); c.paint_with_alpha(a); header(c, '', 'RACING LINES', u + 99)
+    for (x0, y0, x1, y1), pts, sharp, col, lab in ((_BOX[0], _SHARP, True, RED, 'SHARP TURN'), (_BOX[1], _GENTLE, False, LIME, 'GENTLE CURVE')):
+        panel(c, x0, y0, x1 - x0, y1 - y0, a); c.save(); rrect(c, x0, y0, x1 - x0, y1 - y0, 18); c.clip()
+        rgba(c, (0.13, 0.45, 0.24), a); c.paint()
+        for w, cl in ((120, (0.05, 0.05, 0.05)), (100, (0.58, 0.58, 0.56))):
+            c.move_to(*pts[0]); [c.line_to(*p) for p in pts[1:]]; c.set_line_width(w); c.set_line_join(C.LINE_JOIN_ROUND); rgba(c, cl, a); c.stroke()
+        d, v, braking, done = _run(pts, sharp, max(0, u - 0.6)); x, y, ang = at_dist(pts, d)
+        kart_top(c, x, y, 34, col, ang, a); c.restore()
+        bike(c, x0 + 52, y0 + 46, 1.1, col, a); text(c, lab, x0 + 84, y0 + 44, 30, 'title', col, 'l', a=a, outline=6)
+        speed_bar(c, x0 + 130, y1 + 30, x1 - x0 - 150, v, col, a)
+        if sharp and braking: keycap(c, 'S', x1 - 70, y1 - 70, w=70, h=66, a=a, lit=1)
+        if done or (sharp and _run(_GENTLE, False, max(0, u - 0.6))[3]):  # the sharp kart is still crawling when the gentle one is through
+            k = pop(u, 5.8); text(c, 'FAST!' if not sharp else 'SLOW...', (x0 + x1) / 2, (y0 + y1) / 2 + 60, 64, 'title', col, a=a * k, outline=10)
+
 def s_line(c, t, L, D):
     draw_corner(c); header(c, '', 'RACING LINES', t)
     # 1. too fast on the tight line: slides wide
@@ -511,28 +560,19 @@ def s_line(c, t, L, D):
         kart_top(c, x, y, 38, KART_ME, ang, a1)
         chip(c, 'EVERY CORNER HAS A SPEED LIMIT', 900, 600, 26, a=a1)
         if slide > 0.5: text(c, 'TOO FAST: SLIDES WIDE!', 900, 380, 40, 'title', RED, a=a1 * pop(t, L[1] + 2.6), outline=8)
-    # 2. lamp post versus a big field
+    # 2. v1.67.6: like riding a bike: a sharp turn makes you slow right down, a gentle curve keeps your speed. Two karts, same start and finish.
     a2 = phase(t, L[2], L[3])
-    if a2 > 0:
-        panel(c, 820, 300, 410, 410, a2)
-        text(c, 'THE WIDER THE CURVE,', 1025, 342, 26, 'title', WHITE, a=a2); text(c, 'THE FASTER YOU CAN GO', 1025, 374, 26, 'title', LIME, a=a2)
-        for (cy, r, lab, col, sp) in ((445, 38, 'LAMP POST: tight, slow', RED, 1.0), (580, 72, 'BIG FIELD: wide, fast', LIME, 1.6)):
-            cx = 930 if r < 60 else 930
-            c.arc(cx, cy, r, 0, 7); c.set_line_width(5); c.set_dash([12, 10]); rgba(c, col, a2); c.stroke(); c.set_dash([])
-            if r < 60: c.rectangle(cx - 5, cy - 30, 10, 60); rgba(c, (0.75, 0.75, 0.75), a2); c.fill(); c.arc(cx, cy - 34, 11, 0, 7); rgba(c, YEL, a2); c.fill()
-            else: c.arc(cx, cy, 11, 0, 7); rgba(c, (0.35, 0.65, 0.3), a2); c.fill()
-            ang = (t - L[2]) * sp * (2.2 if r < 60 else 1.0); c.arc(cx + r * math.cos(ang), cy + r * math.sin(ang), 11, 0, 7); rgba(c, ORG, a2); c.fill()
-            for i, w in enumerate(lab.split(': ')): text(c, w.upper() if i == 0 else w, 1030, cy - 6 + i * 30, 24 if i == 0 else 22, 'title' if i == 0 else 'bold', col if i == 0 else WHITE, 'l', a=a2)
+    if a2 > 0: bend_race(c, t - L[2], a2)
     # 3. the racing line: outside, apex, outside
     if t > L[3]:
-        a3 = ease((t - L[3]) / 0.4); draw = clamp((t - L[3] - 0.4) / 8.5)
+        a3 = ease((t - L[3]) / 0.4); draw = clamp((t - L[3] - 0.8) / 9.0)
         if t > L[4]: path_line(c, TIGHT, RED, 0.55 * ease((t - L[4]) / 0.5), w=6, dash=[18, 14])
         path_line(c, RACE, LIME, a3, upto=draw, w=11)
         x, y, ang = along(RACE, draw); kart_top(c, x, y, 38, KART_ME, ang, a3)
-        for (tt, lab, (lx, ly), col) in ((L[3] + 1.6, 'OUTSIDE', (RACE[0][0] - 110, 620), YEL), (L[3] + 3.6, 'APEX', (_ap[0] + 62, _ap[1] + 62), WHITE), (L[3] + 7.0, 'OUTSIDE', (1080, CY - CR - RW - 30), YEL)):
+        for (tt, lab, (lx, ly), col) in ((L[3] + 2.2, 'OUTSIDE', (_OX - 110, 620), YEL), (L[3] + 5.0, 'INSIDE', (_ap[0] + 70, _ap[1] + 70), WHITE), (L[3] + 7.8, 'OUTSIDE', (1080, CY - CR - RW - 30), YEL)):
             if t > tt:
                 k = pop(t, tt); chip(c, lab, lx, ly, 26, bg=col if col != WHITE else DG1, fg=(0.1, 0.08, 0) if col != WHITE else WHITE, border=WHITE, a=k)
-                if lab == 'APEX': c.arc(*_ap, 16, 0, 7); rgba(c, RED, k); c.fill_preserve(); rgba(c, WHITE, k); c.set_line_width(4); c.stroke()
+                if lab == 'INSIDE': c.arc(*_ap, 16, 0, 7); rgba(c, RED, k); c.fill_preserve(); rgba(c, WHITE, k); c.set_line_width(4); c.stroke()
     if t > L[4]:
         k = pop(t, L[4]); chip(c, 'OUTSIDE  ·  INSIDE  ·  OUTSIDE', 900, 600, 32, bg=YEL, fg=(0.1, 0.08, 0), border=WHITE, a=k)
         text(c, 'tight line', 600, 470, 26, 'title', RED, a=k, outline=5); text(c, 'racing line', 225, 520, 26, 'title', LIME, a=k, outline=5)
@@ -545,16 +585,44 @@ def curve(c, x, y, w, h, f, upto, col, a, lw=7):
     n = max(2, int(80 * clamp(upto))); c.move_to(x, y + h * (1 - f(0)))
     for i in range(1, n + 1): u = i / 80; c.line_to(x + w * u, y + h * (1 - f(u)))
     c.set_line_width(lw); c.set_line_cap(C.LINE_CAP_ROUND); rgba(c, col, a); c.stroke()
+def _scrape_v(u):  # speed (0..1) u s into the scrape demo
+    if u < 1.9: return 1.0
+    if u < 2.2: return 1.0 - 0.6 * ease((u - 1.9) / 0.3)
+    return 0.4 + 0.6 * (1 - math.exp(-(u - 2.2) / 5.0))
+def scrape_demo(c, u, a):
+    c.save(); c.rectangle(0, 240, W, 260); rgba(c, (0.58, 0.58, 0.56), a); c.fill()
+    off = sum(_scrape_v(i / 30) * 520 / 30 for i in range(int(max(0, u) * 30)))  # how far the road has scrolled (px)
+    for i in range(-1, 12): x = (i * 160 - off) % (14 * 160) - 160; c.rectangle(x, 366, 80, 8); rgba(c, WHITE, 0.6 * a); c.fill()
+    c.rectangle(0, 228, W, 16); rgba(c, (0.05, 0.05, 0.05), a); c.fill()  # the barrier along the top
+    for i in range(-1, 40): x = (i * 40 - off) % (40 * 40) - 40; c.rectangle(x, 228, 20, 16); rgba(c, YEL, a); c.fill()
+    hit = ease((u - 1.3) / 0.6) * (1 - ease((u - 2.6) / 0.6)); ky = 400 - 125 * hit
+    v = _scrape_v(u); kx = 470
+    for i in range(5):  # speed lines behind the kart, shorter as it slows
+        c.move_to(kx - 60, ky - 20 + i * 10); c.line_to(kx - 60 - 160 * v * (0.6 + 0.4 * (i % 2)), ky - 20 + i * 10); c.set_line_width(4); rgba(c, WHITE, 0.5 * a * v); c.stroke()
+    kart_top(c, kx, ky, 44, KART_ME, -0.15 * (ease((u - 1.3) / 0.4) - ease((u - 2.2) / 0.4)), a)
+    if 1.9 < u < 2.7:
+        for j in range(8):
+            ang = -2.8 + j * 0.2 + 0.25 * math.sin(u * 40 + j); c.move_to(kx + 20, 250); c.line_to(kx + 20 + 60 * math.cos(ang), 250 + 60 * math.sin(ang)); c.set_line_width(4); rgba(c, ORG, a); c.stroke()
+    c.restore()
+    speed_bar(c, 330, 560, 700, v, LIME if v > 0.75 else (YEL if v > 0.5 else RED), a)
+    if u > 2.1: k = pop(u, 2.1); c.save(); c.translate(900, 170); c.rotate(-0.04); c.scale(k, k); text(c, 'OUCH! SPEED GONE', 0, 0, 46, 'title', RED, a=a, outline=8); c.restore()
+    if u > 3.4: text(c, 'it comes back... slowly', 640, 650, 30, 'bold', LIME, a=a * ease((u - 3.4) / 0.5), outline=5)
+def exit_race(c, u, a):
+    c.save(); c.rectangle(0, 250, W, 300); rgba(c, (0.58, 0.58, 0.56), a); c.fill()
+    c.rectangle(0, 396, W, 8); rgba(c, WHITE, 0.6 * a); c.fill()
+    for i in range(0, 12): c.rectangle(1150, 250 + i * 25, 25, 25); rgba(c, WHITE if (i % 2) else (0.05, 0.05, 0.05), a); c.fill()
+    text(c, 'NEXT CORNER', 1162, 225, 24, 'title', WHITE, a=a, outline=5); text(c, 'out of the corner', 140, 225, 24, 'bold', WHITE, a=a, outline=5)
+    c.restore()
+    for (y, v0, col, lab) in ((325, 300, LIME, 'FAST EXIT'), (475, 165, RED, 'SLOW EXIT')):
+        tt = max(0, u - 3.0); x = min(1240, 90 + v0 * tt + 14 * tt * tt); kart_top(c, x, y, 40, col, 0, a)
+        text(c, lab, max(90, min(x, 1040)), y - 50, 26, 'title', col, a=a, outline=5)
+        if x >= 1150 and lab == 'FAST EXIT': k = pop(u, 3.0 + 3.2); text(c, 'AHEAD!', 640, 600, 60, 'title', LIME, a=a * k, outline=10)
+
 def s_flow(c, t, L, D):
     bg(c); header(c, '', 'KEEP YOUR MOMENTUM', t)
-    # 1. lost speed comes back only slowly
+    # 1. v1.67.6: no graphs. A kart scrapes the wall: its speed bar drops at once and only fills back slowly
     a1 = phase(t, L[1], L[2])
-    if a1 > 0:
-        gx, gy, gw, gh = 200, 200, 880, 300; graph(c, gx, gy, gw, gh, a1, 'time', 'SPEED')
-        def sp(u): return 0.8 - 0.45 * ease((u - 0.3) / 0.05) + 0.42 * ease((u - 0.36) / 0.6) * (u > 0.3)
-        curve(c, gx, gy, gw, gh, lambda u: 0.8, 1, WHITE, 0.25 * a1, 4); curve(c, gx, gy, gw, gh, sp, (t - L[1]) / 4.0, YEL, a1)
-        if t > L[1] + 1.4: text(c, 'SPEED LOST: GONE', gx + gw * 0.33 + 20, gy + gh * 0.55, 30, 'title', RED, 'l', a=a1 * pop(t, L[1] + 1.4), outline=6)
-        if t > L[1] + 3.0: text(c, 'gravity gives it back, slowly', gx + gw * 0.62, gy + 40, 26, 'bold', LIME, a=a1 * ease((t - L[1] - 3.0) / 0.5), outline=5)
+    if a1 > 0: scrape_demo(c, t - L[1], a1)
     # 2. brake on the straight, then roll through the corner
     a2 = phase(t, L[2], L[3])
     if a2 > 0:
@@ -567,14 +635,9 @@ def s_flow(c, t, L, D):
         kx = min(kx, 1180); ky = y0 + 70 if kx < 760 else y0 + 70 - 190 * ((kx - 760) / 460) ** 1.8; ang = 0 if kx < 760 else -0.9 * ((kx - 760) / 460) ** 1.2
         kart_top(c, kx, ky, 40, KART_ME, ang, a2); braking = 430 < kx < 730
         keycap(c, 'S', 640, 560, a=a2, lit=1 if braking else 0)
-    # 3. a fast exit pays all the way down the next straight
+    # 3. v1.67.6: no graphs. Two karts leave the corner side by side; the faster one stays ahead all the way down the straight
     a3 = phase(t, L[3], L[4])
-    if a3 > 0:
-        gx, gy, gw, gh = 200, 200, 880, 300; graph(c, gx, gy, gw, gh, a3, 'next straight', 'SPEED')
-        dt = (t - L[3]) / 3.5
-        curve(c, gx, gy, gw, gh, lambda u: 0.55 + 0.35 * u, dt, LIME, a3); curve(c, gx, gy, gw, gh, lambda u: 0.3 + 0.35 * u, dt, RED, a3)
-        text(c, 'FAST EXIT', gx + gw - 10, gy + gh * 0.1 - 20, 30, 'title', LIME, 'r', a=a3 * ease((dt - 0.2) / 0.4), outline=6)
-        text(c, 'SLOW EXIT', gx + gw - 10, gy + gh * 0.35 + 60, 30, 'title', RED, 'r', a=a3 * ease((dt - 0.2) / 0.4), outline=6)
+    if a3 > 0: exit_race(c, t - L[3], a3)
     # 4. speed killers
     a4 = phase(t, L[4], L[5])
     if a4 > 0:

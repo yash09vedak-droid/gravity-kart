@@ -1163,7 +1163,7 @@ function updHud() {
 // ---- v1.66: in the air a small level shows your kart's nose against the slope you will land on; each landing says how it went ----
 const PO = {}; let shownLand = null, flyFrom = 0, wasFly = false;
 function airHud(p) {
-  const pi = $('pitchInd'), fl = !!p.fly && !(p.fallen > 0) && !p.finished;
+  const pi = $('pitchInd'), fl = !!p.fly && !(p.fallen > 0); // v1.67.7: also over the finish ramp (you can still balance there)
   if (fl && !wasFly) flyFrom = race.time; wasFly = fl;
   if (pi) {
     pi.classList.toggle('on', fl);

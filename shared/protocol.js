@@ -17,12 +17,15 @@ export function unpackSumoIn(a) {
 }
 // Bridge Basket Blast room options (the same two as the solo menu) and the most players one match takes
 export const BRIDGE_MAX = 6;
-export const BRIDGE_OPTS = { length: ['short', 'long'], difficulty: ['normal', 'easy', 'hard'] };
+export const BRIDGE_OPTS = { length: ['short', 'long'], difficulty: ['normal', 'easy', 'hard'], course: ['bridge', 'wreck'] }; // v1.67.7: course 'wreck' = Wrecking Run online
 export const cleanBridge = (o = {}, base = {}) => Object.fromEntries(Object.entries(BRIDGE_OPTS).map(([k, ok]) => [k, ok.includes(o?.[k]) ? o[k] : ok.includes(base[k]) ? base[k] : ok[0]]));
-// Bridge input from a client: runner f (-1..1 forward), r (run), s (steer -1..1), j (jump presses so far); shooter y (yaw), p (pitch), u (pull)
+// Bridge input from a client: runner f (-1..1 forward), r (run), s (steer -1..1), j (jump presses so far), t (taunt); shooter y (yaw), p (pitch), u (pull);
+// v1.67.7 Wrecking Run attacker: m [ms, mx] (the way to run, length up to 1), a (aim -1..1 while holding a ball), j (grab / let go / jump presses so far)
 export function unpackBridgeIn(m) {
   const num = (x, lo, hi, d) => (Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : d);
-  return { fwd: num(m.f, -1, 1, 0), run: m.r === 1, steer: num(m.s, -1, 1, 0), jc: Number.isInteger(m.j) && m.j >= 0 ? m.j : null, yaw: Number.isFinite(m.y) ? m.y : null, pitch: Number.isFinite(m.p) ? m.p : null, pull: m.u === 1 };
+  const mv = Array.isArray(m.m) ? m.m : null;
+  return { fwd: num(m.f, -1, 1, 0), run: m.r === 1, steer: num(m.s, -1, 1, 0), jc: Number.isInteger(m.j) && m.j >= 0 ? m.j : null, yaw: Number.isFinite(m.y) ? m.y : null, pitch: Number.isFinite(m.p) ? m.p : null, pull: m.u === 1,
+    taunt: m.t === 1, ms: mv ? num(mv[0], -1, 1, 0) : 0, mx: mv ? num(mv[1], -1, 1, 0) : 0, aim: num(m.a, -1, 1, 0) };
 }
 export const AIM_MAX = 0.6; // radians either side of straight ahead that a balloon can be aimed
 

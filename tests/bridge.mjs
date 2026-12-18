@@ -1,7 +1,7 @@
 // Bridge Basket Blast (v1.37): runner, slingshots and water balloons, hits and knock-offs, the pool, leapfrogging shooters, scoring and a full match.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BRIDGE, createBridge, stepBridge, launchSling, pitchFor, flightTime, aimAtPoint, landing, muzzle, platform, platformCount, bridgeConfig, freeSpot, tubeRoute, tubeCross, alongRoute, routeLength } from '../shared/bridge.js';
+import { BRIDGE, createBridge, stepBridge, launchSling, pitchFor, flightTime, aimAtPoint, landing, muzzle, platform, platformCount, bridgeConfig, freeSpot, tubeRoute, tubeCross, alongRoute, routeLength, tubeTime } from '../shared/bridge.js';
 // fire a balloon from shooter c so it comes down on (ts, tx): aim there and use the pull that reaches it
 const shootAt = (B, c, ts, tx, high = false) => { aimAtPoint(B.cfg, c, ts, tx); const m = muzzle(B.cfg, c), d = Math.hypot(ts - m.s, tx - m.x); c.pitch = pitchFor(B.cfg, d, high) ?? pitchFor(B.cfg, d, !high); return launchSling(B, c); };
 
@@ -138,7 +138,10 @@ test('v1.56.1 tube route: through the pool, across to the next slingshot, under 
   assert.ok(r.some((p) => p[2] < 0 && p[1] === 0), 'under the water, under the bridge');
   assert.ok(r.every((p) => Math.abs(p[1]) <= S.POOL_HALF + 2), 'never behind the walkway');
   assert.deepEqual(alongRoute(r, 1e9), [b.s, b.x, S.WALK_Y]);
-  const r2 = tubeRoute(S, 0, 2); assert.equal(r2.filter((p) => p[1] === 0).length, 2, 'two spots on: through the chain, past spot 1'); assert.ok(routeLength(r2) > routeLength(r));
+  const r2 = tubeRoute(S, 0, 2); assert.equal(r2.filter((p) => p[1] === 0).length, 0, 'v1.67.7: two spots on, same side: straight there, no zig-zag under the bridge');
+  const r3 = tubeRoute(S, 0, 3); assert.equal(r3.filter((p) => p[1] === 0).length, 1, 'three spots on, other side: crosses once');
+  for (let j = 1; j < n; j++) assert.ok(tubeTime(S, tubeRoute(S, 0, j)) <= S.TUBE_IN + S.TUBE_MAX + 1e-9, `spot ${j}: under a second, however far`);
+  assert.ok(tubeTime(S, r) < 1, `next spot in ${tubeTime(S, r).toFixed(2)} s`);
 });
 test('slingshot: hold to draw (full in 0.6 s), let go to fire at full power; letting go early cancels; holding longer changes nothing', () => {
   const B = createBridge({ players: humans(2), seed: 1 }); toPlay(B); const r = B.runner, c = B.cannons[0]; c.reload = 0; B.runner.s = -1; B.cfg.TIME = 999;

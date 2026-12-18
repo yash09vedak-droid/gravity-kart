@@ -19,10 +19,11 @@ function manual({ humans = 2, bots = 1, options = { length: 'short', difficulty:
 const drive = (run, c) => { const id = run.seats.find((s) => s.client === c).id; return run.B.runner.id === id ? { f: 1, r: 1, s: 0 } : { y: 0.3, p: 1, u: 1 }; };
 
 test('protocol: Bridge inputs are cleaned, options are cleaned', () => {
-  assert.deepEqual(unpackBridgeIn({ f: 5, r: 1, s: -9, j: 3 }), { fwd: 1, run: true, steer: -1, jc: 3, yaw: null, pitch: null, pull: false });
-  assert.deepEqual(unpackBridgeIn({ f: 'x', j: -1, y: 0.5, p: 1.1, u: 1 }), { fwd: 0, run: false, steer: 0, jc: null, yaw: 0.5, pitch: 1.1, pull: true });
-  assert.deepEqual(cleanBridge(), { length: 'short', difficulty: 'normal' });
-  assert.deepEqual(cleanBridge({ length: 'long', difficulty: 'nope' }, { difficulty: 'hard' }), { length: 'long', difficulty: 'hard' });
+  assert.deepEqual(unpackBridgeIn({ f: 5, r: 1, s: -9, j: 3 }), { fwd: 1, run: true, steer: -1, jc: 3, yaw: null, pitch: null, pull: false, taunt: false, ms: 0, mx: 0, aim: 0 });
+  assert.deepEqual(unpackBridgeIn({ f: 'x', j: -1, y: 0.5, p: 1.1, u: 1 }), { fwd: 0, run: false, steer: 0, jc: null, yaw: 0.5, pitch: 1.1, pull: true, taunt: false, ms: 0, mx: 0, aim: 0 });
+  const w = unpackBridgeIn({ m: [3, -0.5], a: -4, j: 2, t: 1 }); assert.deepEqual([w.ms, w.mx, w.aim, w.jc, w.taunt], [1, -0.5, -1, 2, true], 'v1.67.7: Wrecking Run attacker input');
+  assert.deepEqual(cleanBridge(), { length: 'short', difficulty: 'normal', course: 'bridge' });
+  assert.deepEqual(cleanBridge({ length: 'long', difficulty: 'nope', course: 'wreck' }, { difficulty: 'hard' }), { length: 'long', difficulty: 'hard', course: 'wreck' });
 });
 
 test('room: Bridge rooms and kart rooms are separate, six players at most, host sets options', () => {
@@ -35,7 +36,7 @@ test('room: Bridge rooms and kart rooms are separate, six players at most, host 
   assert.equal(room.botCount, 0);
   assert.equal(room.setSettings(a, { game: 'kart' }), 'That game is played from its own page.');
   assert.equal(room.setSettings(a, { bridge: { length: 'long', difficulty: 'hard' } }), null);
-  assert.deepEqual(room.settings.bridge, { length: 'long', difficulty: 'hard' });
+  assert.deepEqual(room.settings.bridge, { length: 'long', difficulty: 'hard', course: 'bridge' });
   const kartRoom = new Room('WXYZ', { now: () => 0 }); const k = client(5, 0, 'main'); kartRoom.add(k);
   assert.match(kartRoom.add(client(6, 1, 'bridge')), /kart games/);
   assert.match(kartRoom.setSettings(k, { game: 'bridge' }), /own page/);
@@ -141,4 +142,24 @@ test('the round event never reaches the screen before the mirror has switched to
   }
   assert.ok(total >= 10, `round events seen (${total})`);
   assert.equal(early, 0, `${early} of ${total} round events fired while the mirror still showed the old round`);
+});
+
+test('v1.67.7 Wrecking Run online: a whole match runs on the server, attackers move and grab, the client mirror follows it', () => {
+  const m = manual({ humans: 2, bots: 1, options: { difficulty: 'normal', course: 'wreck' } }); const [a, b] = m.clients;
+  assert.equal(m.run.B.kind, 'wreck');
+  const online = new OnlineBridge(a.log.find((x) => x.t === S2C.START), a.id, { send() {} }); assert.equal(online.B.kind, 'wreck');
+  let n = 1, moved = 0, sent = 0;
+  const play = (c) => { const id = m.run.seats.find((s) => s.client === c).id; const r = m.run.B.runner.id === id;
+    return r ? { f: 1, r: 1, s: 0, j: 0 } : { m: [1, 0], a: 0.3, j: Math.floor(n / 240) }; }; // attackers: run toward the finish, press every 2 s
+  for (; n <= 120 * 600 && !m.run.done; n++) {
+    m.run.input(a, play(a)); m.run.input(b, play(b)); m.tickTo(n);
+    if (n === 120 * 8) { const me = m.run.B.attackers.find((x) => x.id !== m.run.B.runner.id && !m.run.B.players[x.id].isBot); if (me) moved = Math.abs(me.vs) + Math.abs(me.vx) + (me.state !== 'hold' ? 1 : 0); }
+    while (sent < a.log.length) { online.onMessage(a.log[sent++]); } online.step(H, () => {});
+  }
+  assert.ok(m.run.done, 'the match ended'); assert.ok(moved > 0, 'a human attacker did something');
+  const res = a.log.find((x) => x.t === S2C.RESULTS); assert.equal(res.course, 'wreck'); assert.equal(res.rows.length, 3);
+  assert.ok(res.rows.every((r) => r.run), 'every player had a run');
+  const snap = a.log.filter((x) => x.t === S2C.SNAP).at(-1); assert.ok(snap.w && snap.a.length === 2 && snap.wb.length === m.run.B.wballs.length);
+  assert.equal(online.B.round, m.run.B.round, 'the mirror reached the last round'); assert.equal(online.B.attackers.length, 2);
+  for (const x of online.B.wballs) assert.ok(Array.isArray(x.p) && x.p.length === 3 && ['free', 'held', 'swing', 'up'].includes(x.state));
 });

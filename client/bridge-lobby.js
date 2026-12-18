@@ -71,6 +71,8 @@ export function initBridgeLobby({ getHat, onStart, onLost, onOpen, unlock = () =
     }));
     const maxBots = Math.max(0, BRIDGE_MAX - humans);
     $('bBotsRow').style.display = ''; seg($('bBots'), Array.from({ length: Math.min(5, maxBots) + 1 }, (_, i) => i), Math.min(S.bots, maxBots), null, (n) => settings({ bots: n }), host);
+    seg($('bCourse'), ['bridge', 'wreck'], S.bridge.course || 'bridge', ['Bridge', 'Wrecking Run'], (v) => settings({ bridge: { course: v } }), host); // v1.67.7
+    $('bLenRow').style.display = S.bridge.course === 'wreck' ? 'none' : '';
     seg($('bLen'), ['short', 'long'], S.bridge.length, ['Short 60 m', 'Long 100 m'], (v) => settings({ bridge: { length: v } }), host);
     seg($('bDiff'), ['easy', 'normal', 'hard'], S.bridge.difficulty, ['Easy', 'Normal', 'Hard'], (v) => settings({ bridge: { difficulty: v } }), host);
     const waiting = room.players.filter((p) => p.id !== room.host && !p.ready).length;

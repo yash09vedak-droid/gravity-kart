@@ -623,7 +623,16 @@ function tickStatus(k, dt, tr) {
   return true;
 }
 // After the line a kart brakes to a stop by itself
-function coast(k) { k.brake = 1; k.tuck = 0; k.steer *= 0.9; }
+// v1.67.7: after the line the kart coasts and brakes, but in the air (the finish ramp) the rider still balances: a human's Shift (k.airTuck),
+// a bot's own rule. So the biggest jump of the race can be landed flat too.
+function coast(k, tr) {
+  k.brake = 1; k.steer *= 0.9; k.tuck = 0;
+  if (k.fly && !(k.fallen > 0)) {
+    if (k.isBot) { sample(tr, k.s + Math.max(8, k.v * 0.6), CO); k.tuck = k.att + k.attV * 0.35 + Math.atan(CO.grade) > 0 ? 1 : 0; }
+    else k.tuck = k.airTuck ? 1 : 0;
+  }
+}
+const CO = {};
 
 // One tick of one kart alone, for client prediction. Slipstream stays as the server last sent it,
 // bumps are left to the server, and only the server may start a fall or declare a finish.
@@ -632,7 +641,8 @@ export function predictKart(k, tr, tune, dt, input, o) {
   k.wallHit *= Math.exp(-dt * 6);
   const over = k.finished || k.s >= finishS(tr);
   if (!over && input) applyInput(k, input, dt);
-  if (!tickStatus(k, dt, tr) && over) coast(k);
+  if (over && input) k.airTuck = input.brake > 0.1 ? 0 : input.tuck;
+  if (!tickStatus(k, dt, tr) && over) coast(k, tr);
   if (k.fallen > 0) { k.s += k.v * Math.sign(Math.cos(k.psi) || 1) * dt; return; }
   const falls = k.falls;
   stepKart(k, tr, tune, dt, o);
@@ -650,13 +660,14 @@ export function stepRace(race, tr, tune, dt, inputs) {
   if (race.time < 0) return;
   if (!race.started) { race.started = true; for (const k of K) k.v = 3.5; }
   for (const k of K) {
-    if (k.isBot || k.finished) continue;
+    if (k.isBot) continue;
     const input = inputs && inputs.get(k.id);
+    if (k.finished) { if (input) k.airTuck = input.brake > 0.1 ? 0 : input.tuck; continue; } // past the line only the balance in the air still counts
     if (input) applyInput(k, input, dt);
   }
   for (const k of K) {
     if (tickStatus(k, dt, tr)) continue;
-    if (k.finished) { coast(k); continue; }
+    if (k.finished) { coast(k, tr); continue; }
     if (k.isBot) botControl(k, tr, tune, SO, SO2, dt);
   }
   for (const k of K) {

@@ -11,7 +11,8 @@ const meshes = {}; gltf.scene.traverse((o) => { if (o.isMesh) meshes[o.name.repl
 
 // v1.62.1: the new chunky toy kart (art/gk_kart_toy.py) was built without legs, so nothing may be mistaken for a leg and cut away.
 test('the toy kart keeps every piece, has the parts the game needs and sits on the road', () => {
-  for (const n of ['Body', 'Dark', 'Rubber', 'Chrome']) { const m = meshes[n], r = legPieces(m.geometry.attributes.position, m.geometry.index); assert.equal(r.drop(n).size, 0, `${n} is untouched`); }
+  for (const m of Object.values(meshes).filter((m) => /^(Dark|White)/.test(m.name))) { const r = legPieces(m.geometry.attributes.position, m.geometry.index); assert.equal(r.drop(m.name).size, 0, `${m.name} is untouched`); } // the same meshes stripLegs looks at (v1.67.5: wheels are their own parts now)
+  for (const n of ['Body', 'WheelFL', 'BarChrome']) assert.ok(gltf.scene.getObjectByName(n), `${n} is in the model`);
   for (const n of ['Bar', 'Lever', 'Body']) assert.ok(gltf.scene.getObjectByName(n), `${n} is in the model`);
   let low = Infinity; gltf.scene.updateMatrixWorld(true);
   gltf.scene.traverse((o) => { if (!o.isMesh) return; const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const y = o.localToWorld(new o.position.constructor(p.getX(i), p.getY(i), p.getZ(i))).y; if (y < low) low = y; } });

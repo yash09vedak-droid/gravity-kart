@@ -56,3 +56,16 @@ test('the five karts: own shapes round the same seated rider, steering wheel wit
   const spread = (f) => Math.max(...sizes.map(f)) - Math.min(...sizes.map(f));
   assert.ok(spread((v) => v.y) > 0.15, 'the karts are not all the same height');
 })
+
+// v1.67.5: wheels spin and the front ones steer: every kart has four wheel parts pivoting at their own centre, the front two inside steering nodes
+test('every kart: four wheels with the pivot at the axle, front wheels in SteerL / SteerR', async () => {
+  for (const f of ['kart.glb', ...KART_IDS.slice(1).map((id) => `kart-${id}.glb`)]) {
+    const s = (await load(f)).g.scene; s.updateMatrixWorld(true);
+    for (const n of ['WheelFL', 'WheelFR', 'WheelRL', 'WheelRR']) {
+      const w = s.getObjectByName(n); assert.ok(w, `${f}: ${n}`);
+      const c = new THREE.Box3().setFromObject(w).getCenter(new THREE.Vector3()), p = w.getWorldPosition(new THREE.Vector3());
+      assert.ok(c.distanceTo(p) < 0.03, `${f}: ${n} turns about its centre (${c.distanceTo(p).toFixed(3)} m off)`);
+      assert.equal(w.parent.name, n[5] === 'F' ? (n[6] === 'L' ? 'SteerL' : 'SteerR') : 'KartRoot', `${f}: ${n} parent`);
+    }
+  }
+});

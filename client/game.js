@@ -528,7 +528,7 @@ function glbKart(k, i, player, col) {
   const armGeo = bake([[geo.limb2, col, 0, 0, 0]]);
   const arms = [-1, 1].map((sx) => { const a = new THREE.Mesh(armGeo, kartMat); a.castShadow = true; g.add(a); return { arm: a, shoulder: new THREE.Vector3(sx * 0.21, 0.4, -0.05), glove: { position: new THREE.Vector3(sx * 0.36, 0.03, 0.02) } }; });
   arms.forEach((a, n) => { const gp = m.bar?.getObjectByName(n ? 'GripR' : 'GripL'); if (gp) a.glove = { position: gp.position.clone() }; }); // v1.67.2: Garage karts have a steering wheel; the hands go where the model says
-  g.userData.bar = m.bar; g.userData.lever = m.lever; g.userData.upper = r.upper; g.userData.arms = arms; g.userData.pupils = r.pupils;
+  g.userData.bar = m.bar; g.userData.lever = m.lever; g.userData.upper = r.upper; g.userData.arms = arms; g.userData.pupils = r.pupils; g.userData.wheels = m.wheels || []; g.userData.steers = m.steers || []; g.userData.wheelR = m.wheelR || 0.24; g.userData.spin = 0; // v1.67.5
   const blob = new THREE.Mesh(geo.blob, blobM); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.03; g.add(blob); g.userData.blob = blob;
   if (k.name && !player) g.userData.label = nameLabel(k.name, col, g);
   scene.add(g); return g;
@@ -669,6 +669,11 @@ function placeKart(k, mesh, t) {
   up.rotation.z = lean + w.r; up.rotation.x = w.tuck + w.p; up.scale.set(1 - w.sq * 0.4, 1 + w.sq, 1 - w.sq * 0.4); up.position.set(0, 0.46 + up.rotation.x * 0.06, 0.44 + up.rotation.x * 0.06); // tuck: negative x leans the rider FORWARD (the kart faces -z): chest down over the knees, head low over the bar
   for (const pu of mesh.userData.pupils) pu.position.x = pu.userData.bx + Math.max(-1, Math.min(1, k.steer)) * 0.03 * (pu.userData.k ?? 1);
   mesh.userData.bar.rotation.y = -k.steer * 0.45; mesh.userData.lever.position.z = -0.07 + k.brake * 0.05;
+  if (mesh.userData.wheels?.length) { // v1.67.5: wheels roll with the kart's speed (freewheeling in the air too), front wheels turn with the steering
+    const U = mesh.userData; if (dt > 0 && dt < 1) U.spin = (U.spin - k.v * dt / U.wheelR) % (Math.PI * 2);
+    for (const wh of U.wheels) wh.rotation.x = U.spin;
+    for (const sn of U.steers) sn.rotation.y = -Math.max(-1, Math.min(1, k.steer)) * 0.38;
+  }
   const bar = mesh.userData.bar; bar.updateMatrix(); up.updateMatrix(); // arms follow the shoulders and the steering gloves
   for (const a of mesh.userData.arms) { vArmA.copy(a.shoulder).applyMatrix4(up.matrix); vArmB.copy(a.glove.position).applyMatrix4(bar.matrix); setLimb(a.arm, vArmA, vArmB); }
   mesh.position.addScaledVector(vN, Math.sin(t * 40 + k.id) * 0.006 * Math.min(1, Math.abs(k.v) / 15));
@@ -1380,14 +1385,14 @@ const HOME = { s: 43, kartD: -1.2, kartPsi: -0.9, buddyD: 0.9, dist: 6.0, camH: 
 let homeG = null, homeBuddy = null, homeLook = '';
 const homeOn = () => !!homeG && ($('menu').style.display !== 'none' || lobbyBg()) && state === 'menu';
 function placeOnTrack(obj, s, d, psi) { const k = { s, d, psi, h: 0, vy: 0, v: 1 }; kartFrame(k); wheelFit(k); obj.position.copy(vP); const m = new THREE.Matrix4().makeBasis(vX, vN, vF.clone().negate()); obj.quaternion.setFromRotationMatrix(m); } // v1.62.1: sits on all four wheels, none sunk into a sloping road
-const homeKey = (look) => `${look ? look.color + '|' + look.char : ''}|${myKart()}|${kartLoaded(myKart())}`; // v1.67: + your Garage kart, once it has loaded
+const homeKey = (look) => `${look ? look.color + '|' + look.char : S.char}|${myKart()}|${kartLoaded(myKart())}`; // v1.67.5: + your head item // v1.67: + your Garage kart, once it has loaded
 function homeScene(on, look = null) { // look: { color, char } in a friends' room, so the mascot and kart are yours (v1.60.1)
   homeLook = homeKey(look);
   if (homeG) { scene.remove(homeG); homeG = null; homeBuddy = null; if (camera.view?.enabled) camera.clearViewOffset(); }
   if (!on) return;
   homeG = new THREE.Group(); scene.add(homeG);
   if (modelsReady()) { const k = new THREE.Group(), m = buildKartModel(0, look?.color || '#ffb21a', !shiny(), myKart()); k.add(...m.parts); placeOnTrack(k, HOME.s, HOME.kartD, HOME.kartPsi); homeG.add(k); } // an empty kart, waiting
-  if (buddyReady()) { homeBuddy = makeBuddy(look?.color || '#ffc21a', look ? look.char % 8 : 3, !shiny(), !lowQ()); placeOnTrack(homeBuddy.root, HOME.s + 0.3, HOME.buddyD, 0); homeG.add(homeBuddy.root); }
+  if (buddyReady()) { homeBuddy = makeBuddy(look?.color || '#ffc21a', (look ? look.char : +S.char || 0) % 8, !shiny(), !lowQ()); placeOnTrack(homeBuddy.root, HOME.s + 0.3, HOME.buddyD, 0); homeG.add(homeBuddy.root); } // v1.67.5: your head item (was always the propeller)
 }
 function homeTick(t) {
   const want = lobbyBg() ? lobby.look() : null; if (homeKey(want) !== homeLook) homeScene(true, want); // the lobby shows your own look
@@ -1444,7 +1449,7 @@ function povArms(m) {
   }
 }
 // v1.59: GTA-style mouse camera for both kart games (client/mouselook.js): click the game view to capture the mouse, move to look round.
-const mouseCam = createOrbit(canvas, () => S, () => (state === 'race' || state === 'online' || (state === 'sumo' && !sumo.demoing())) && !!(race || state === 'sumo') && !finSeq);
+const mouseCam = createOrbit(canvas, () => S, () => state === 'sumo' && !sumo.demoing() && !finSeq); // v1.67.5: Bumpy Karts only; in Gravity Karts the mouse no longer turns the camera (it made balloons hard to aim); B still looks back
 // Browser checks only (URL has ?peek): __gkPeek(s, side, up, back, yawDeg) parks the camera at a point of the track. Off for players.
 let peek = null;
 if (/[?&]peek\b/.test(location.search)) globalThis.__gkPeek = (s, side = 0, up = 6, back = 12, yaw = 0) => {

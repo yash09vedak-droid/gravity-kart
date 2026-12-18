@@ -93,6 +93,7 @@ export function makeBuddy(color, hat = 0, low = false, shadow = true) {
   const r = rebuild(buddySrc, BUDDY_KEEP, { Paint: color }, low, shadow);
   for (let i = 0; i < 9; i++) { const h = buddySrc.getObjectByName('Hat' + i); if (h) h.visible = true; }
   const P = r.parts;
+  if (P.Prop && hat !== 3) { P.Prop.removeFromParent(); P.Prop = null; } // v1.67.5: the spinning propeller is kept apart so it can turn; only the Propeller head item has it
   return { root: r.root, body: P.Body, eyes: [P.EyeL, P.EyeR], arms: [P.ArmL, P.ArmR], legs: [P.LegL, P.LegR], prop: P.Prop || null, hat: P.HatAnchor,
     rest: { bodyY: P.Body.position.y, arms: [P.ArmL.rotation.clone(), P.ArmR.rotation.clone()], eyes: [P.EyeL.position.clone(), P.EyeR.position.clone()] } };
 }

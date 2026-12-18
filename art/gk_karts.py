@@ -173,6 +173,7 @@ class Kart:
         z = R + (0.034 if knobs else 0)  # tread blocks stick out: lift the axle so they stand on the road, not in it
         for (y) in (wf, wr):
             for sx in (-1, 1):
+                n0 = {k: len(v) for k, v in self.parts.items()}
                 t = self.cyl('Rubber', R, W, (sx * x, y, z), rot=(0, 90, 0), verts=22)
                 m = t.modifiers.new('b', 'BEVEL'); m.width = min(0.06, R * 0.25); m.segments = 2; m.limit_method = 'NONE'
                 bpy.context.view_layer.objects.active = t; bpy.ops.object.modifier_apply(modifier='b')
@@ -188,6 +189,28 @@ class Kart:
                 for k in range(knobs):  # chunky tread blocks round an off-road tyre
                     a = 2 * math.pi * (k + 0.5) / knobs
                     self.rbox('Rubber', (W * 0.86, 0.07, 0.05), (sx * x, y + (R + 0.01) * math.cos(a), z + (R + 0.01) * math.sin(a)), 0.012, 1, rot=(-math.degrees(a) + 90, 0, 0))
+                self.wheel_node(n0, (sx * x, y, z), ('F' if y == wf else 'R') + ('L' if sx < 0 else 'R'))
+    def wheel_node(self, n0, axle, tag):
+        """v1.67.5: one wheel as its own part, pivot at the axle, so game.js can spin it (WheelFL ... local X = axle); the front ones sit in a
+        SteerFL / SteerFR node that game.js turns with the steering."""
+        objs = []
+        for k, v in self.parts.items():
+            for o in v[n0[k]:]: o.data.materials.clear(); o.data.materials.append(self.M[k]); objs.append(o)
+            del v[n0[k]:]
+        bpy.ops.object.select_all(action='DESELECT')
+        for o in objs: o.select_set(True)
+        bpy.context.view_layer.objects.active = objs[0]
+        if len(objs) > 1: bpy.ops.object.join()
+        w = bpy.context.object; w.name = 'Wheel' + tag; w.data.name = w.name
+        for p in w.data.polygons: p.use_smooth = True
+        nt = sum(len(p.vertices) - 2 for p in w.data.polygons)
+        if nt > 420: d = w.modifiers.new('dec', 'DECIMATE'); d.ratio = max(0.35, 420 / nt); bpy.ops.object.modifier_apply(modifier='dec')
+        bpy.context.scene.cursor.location = axle; bpy.ops.object.origin_set(type='ORIGIN_CURSOR'); bpy.context.scene.cursor.location = (0, 0, 0)
+        if tag[0] == 'F':
+            st = bpy.data.objects.new('Steer' + tag[1], None); bpy.context.scene.collection.objects.link(st); st.location = axle; st.parent = self.root
+            bpy.context.view_layer.update(); mw = w.matrix_world.copy(); w.parent = st; w.matrix_world = mw
+        else:
+            mw = w.matrix_world.copy(); w.parent = self.root; w.matrix_world = mw
     def lamp(self, loc, r=0.085, scale=(1, 0.45, 1), rim=True):
         self.sph('Light', r, loc, scale, 12)
         if rim: self.torus('Chrome', r * 1.05, 0.014, (loc[0], loc[1] - 0.005, loc[2]), 'Y', 18)
@@ -387,8 +410,8 @@ def toy():  # the free default kart (Yash's 17 Dec picture): yellow tub, open co
     k.loft('shell', body, 28, 2.6)
     k.wells(R, W, X, (WF2, WR2), 0.04); k.cut((0.92, 1.56, 1.0), (0, -0.22, 0.84), 0.16)   # long open cockpit, from the seat to the handlebar
     k.rbox('Accent', (0.62, 0.58, 0.12), (0, -0.50, 0.27), 0.05, 3)                        # seat cushion
-    k.rbox('Accent', (0.66, 0.14, 0.74), (0, -1.01, 0.68), 0.07, 3, rot=(-12, 0, 0))       # high seat back
-    for i in range(3): k.rbox('Dark', (0.46, 0.02, 0.025), (0, -0.935 - 0.012 * i, 0.56 + i * 0.13), 0.008, 1, rot=(-12, 0, 0))   # stitched ribs
+    k.rbox('Accent', (0.66, 0.14, 0.54), (0, -1.01, 0.58), 0.07, 3, rot=(-12, 0, 0))       # seat back (v1.67.5: lower, so the rider shows from behind)
+    for i in range(3): k.rbox('Dark', (0.46, 0.02, 0.025), (0, -0.935 - 0.012 * i, 0.46 + i * 0.12), 0.008, 1, rot=(-12, 0, 0))   # stitched ribs
     for sx in (-1, 1): k.rbox('Accent', (0.10, 0.50, 0.14), (sx * 0.30, -0.50, 0.36), 0.04, 2)   # side bolsters
     k.rbox('Dark', (0.84, 1.40, 0.04), (0, -0.20, 0.20), 0.01, 1)                          # cockpit floor
     k.path('Dark', [(-0.30, -1.12, 0.62), (-0.30, -1.13, 1.04), (-0.20, -1.13, 1.15), (0.20, -1.13, 1.15), (0.30, -1.13, 1.04), (0.30, -1.12, 0.62)], 0.035)   # roll hoop
@@ -402,7 +425,7 @@ def toy():  # the free default kart (Yash's 17 Dec picture): yellow tub, open co
         k.rbox('Glow', (0.20, 0.03, 0.05), (sx * 0.30, -1.15, 0.46), 0.01, 1)             # tail lights
     handlebar(k); k.lever()
     k.wheels(R, W, hub='Accent', spokes=5, x=X, wf=WF2, wr=WR2, hubR=0.6)
-    k.build('toy', 1200)
+    k.build('toy', 1100)
 
 DESIGNS = {'toy': toy, 'cruiser': cruiser, 'trailblazer': trailblazer, 'striker': striker, 'rhino': rhino, 'comet': comet}
 if __name__ == '__main__':

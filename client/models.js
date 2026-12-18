@@ -80,9 +80,12 @@ export const kartLoaded = (id) => !id || id === 'toy' || garageSrc.has(id);
 
 // Returns { parts: [kart children], bar, lever } for one racer, without a rider. The caller adds `parts` to its own group.
 // kartId: a Garage kart (v1.67); the toy kart if it is not loaded (yet).
+const WHEEL_NAMES = ['WheelFL', 'WheelFR', 'WheelRL', 'WheelRR'], wheelR = new WeakMap(); // v1.67.5: wheel radius per model, measured once
 export function buildKartModel(charIdx, paint, low, kartId = 'toy') {
-  const kart = (garageSrc.get(kartId) || kartSrc).clone(true); skin(kart, paint, low);
-  return { parts: [...kart.children], bar: kart.getObjectByName('Bar'), lever: kart.getObjectByName('Lever') };
+  const src = garageSrc.get(kartId) || kartSrc, kart = src.clone(true); skin(kart, paint, low);
+  if (!wheelR.has(src)) { const w = src.getObjectByName('WheelRL'); let R = 0.24; if (w) { src.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(w); R = Math.max(0.1, (b.max.y - b.min.y) / 2); } wheelR.set(src, R); }
+  const wheels = WHEEL_NAMES.map((n) => kart.getObjectByName(n)).filter(Boolean), steers = ['SteerL', 'SteerR'].map((n) => kart.getObjectByName(n)).filter(Boolean);
+  return { parts: [...kart.children], bar: kart.getObjectByName('Bar'), lever: kart.getObjectByName('Lever'), wheels, steers, wheelR: wheelR.get(src) }; // v1.67.5: wheels spin, front ones steer
 }
 
 // The Bumpy Karts bumper car (Blender): Paint re-coloured per racer; Cap is the spark on the pole; Seat is where the rider sits. null until loaded.

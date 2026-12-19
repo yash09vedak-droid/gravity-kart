@@ -43,6 +43,12 @@ export const PITCH_BACK = 0.3, PITCH_DRAG = 0.0008, PITCH_UP_MAX = 1.6, TAKEOFF_
 export const pitchAcc = (tuck, v) => (tuck ? -PITCH_ACC : Math.min(PITCH_UP_MAX, PITCH_BACK + PITCH_DRAG * v * v));
 export function landingLoss(mis) { const m = Math.abs(mis) - LAND_TOL; return m <= 0 ? 0 : Math.min(LAND_LOSS_MAX, LAND_LOSS_MAX * Math.pow(m / 0.5, 1.2) * (mis < 0 ? 1.15 : 1)); }    // m/s of downward impact on landing before it costs speed
 export const TUNE_DEFAULT = { slope: 1.3, grip: 1.0, drag: 1.0, brake: 1.0, bots: 5, skill: 0.92 };
+// v1.68.1: bot level 1-10 (1 = a beginner, 7 = the old default, 10 = as quick as the bots go). Winner's time on Hillside, 8 bots: about 81 s at level 1, 64 s at 7, 62 s at 10.
+export const BOT_LEVELS = [0.40, 0.50, 0.60, 0.70, 0.79, 0.86, 0.92, 0.97, 1.02, 1.10];
+export const levelToSkill = (n) => BOT_LEVELS[Math.max(1, Math.min(10, Math.round(+n) || 7)) - 1];
+export const skillToLevel = (sk) => BOT_LEVELS.reduce((best, v, i) => (Math.abs(v - sk) < Math.abs(BOT_LEVELS[best] - sk) ? i : best), 0) + 1;
+// v1.68.1: the bump box, centre to centre. It was 1.7 x 1.0 m, but the karts are about 2.5 m long and 1.5 m wide, so close karts drove through each other.
+export const BUMP_LEN = 2.3, BUMP_WID = 1.45;
 
 
 function smooth(arr, w) {
@@ -71,7 +77,7 @@ export function trackFor(id = 0, opt = false) {
 // Where the finish line is (race tracks carry a longer run-off after it)
 export const finishS = (tr) => tr.fin ?? tr.len - FINISH_PAD;
 export const DRIFT_DECEL_MAX = 4.5; // m/s^2: the most a drift can take off the speed (v1.49.4; it used to bleed 9+ m/s^2 and felt like a sudden stop)
-export const LEGACY = { headingLimit: false, heldKeyDrift: true, soft148: true, driftCap: true, coarseSpacing: false }; // tests only: v1.2's +-1.2 rad heading limit and its drift on any full steering (v1.47 needs the brake too), so the parity test can still prove everything else is unchanged; soft148 false = before v1.48 (the wall bounce in one step, the barrier always 0.55 m)
+export const LEGACY = { headingLimit: false, heldKeyDrift: true, soft148: true, driftCap: true, coarseSpacing: false, smallBox: false }; // tests only: v1.2's +-1.2 rad heading limit and its drift on any full steering (v1.47 needs the brake too), so the parity test can still prove everything else is unchanged; soft148 false = before v1.48 (the wall bounce in one step, the barrier always 0.55 m)
 export const wrapAngle = (a) => a - Math.PI * 2 * Math.floor((a + Math.PI) / (Math.PI * 2)); // to -pi..pi
 
 // Finish ramp (v1.67.6, replaces the four kickers): ONE ramp across the whole road, shaped like a plough (the GTA ramp truck).
@@ -685,9 +691,10 @@ export function stepRace(race, tr, tune, dt, inputs) {
   for (let i = 0; i < (race.lanes || race.ghost ? 0 : K.length); i++) for (let j = i + 1; j < K.length; j++) {
     const a = K[i], b = K[j]; if (a.ghost > 0 || b.ghost > 0 || a.fallen > 0 || b.fallen > 0 || Math.abs(a.h - b.h) > 0.6) continue; // one flying over the other: no bump
     const ds = b.s - a.s, dd = b.d - a.d;
-    if (Math.abs(ds) < 1.7 && Math.abs(dd) < 1.0) {
-      const penS = 1.7 - Math.abs(ds), penD = 1.0 - Math.abs(dd);
-      if (penD < penS * 0.6) {
+    const bl = LEGACY.smallBox ? 1.7 : BUMP_LEN, bw = LEGACY.smallBox ? 1.0 : BUMP_WID; // smallBox: the pre-v1.68.1 box, tests only
+    if (Math.abs(ds) < bl && Math.abs(dd) < bw) {
+      const penS = bl - Math.abs(ds), penD = bw - Math.abs(dd);
+      if (LEGACY.smallBox ? penD < penS * 0.6 : penD * (bl / bw) < penS) {
         const sg = dd >= 0 ? 1 : -1; const push = penD / 2;
         a.d -= push * sg; b.d += push * sg; a.psi -= 0.06 * sg; b.psi += 0.06 * sg;
         const m = penD * 4 + Math.abs(a.v - b.v) * 0.1; a.bump = Math.max(a.bump, m); b.bump = Math.max(b.bump, m);

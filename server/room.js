@@ -6,7 +6,7 @@ import { SumoRun } from './sumo.js';
 import { BridgeRun } from './bridge.js';
 import { leaguePoints } from '../shared/awards.js';
 
-const TUNE_RANGE = { slope: [0.6, 2.2], grip: [0.5, 1.6], drag: [0.3, 2], brake: [0.4, 2], skill: [0.6, 1.1] };
+const TUNE_RANGE = { slope: [0.6, 2.2], grip: [0.5, 1.6], drag: [0.3, 2], brake: [0.4, 2], skill: [0.4, 1.1] };
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const RULE_NAME = { phones: 'phones only', pc: 'PC only' };
 

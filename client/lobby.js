@@ -1,3 +1,4 @@
+import { skillToLevel } from '../shared/core.js';
 import { myKart } from './progress.js'; // v1.67: your Garage kart goes with your look
 import { connect, OnlineRace } from './net.js';
 import { OnlineSumo } from './sumo-net.js';
@@ -16,7 +17,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
 };
 
-export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = () => 0, setChar = () => {}, onChat = () => {}, getBumpy = () => ({}), getTrack = () => 0, onRoom = () => {} }) {
+export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = () => 0, setChar = () => {}, onChat = () => {}, getBumpy = () => ({}), getTrack = () => 0, onRoom = () => {}, setBotLevel = () => {} }) {
   // v1.60.2: on the Gravity Karts page the room panel lives inside the main menu, in place of Race Setup, so the friends' room looks exactly
   // like the main menu (title, mascot, map cards, controls bar); the map cards then pick the room's map. Bumpy Karts keeps its own panel.
   const IN_MENU = MY_GAME === 'kart';
@@ -148,6 +149,8 @@ export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = ()
     }));
     $('lBots').max = 8 - room.players.length; $('lBots').value = room.settings.bots; $('lBotN').textContent = room.settings.bots;
     $('lBots').disabled = !host;
+    if (host && Math.abs((room.settings.tune?.skill ?? 0) - getTune().skill) > 0.0005) net.send(C2S.SETTINGS, { tune: getTune() }); // the room shows the host's level from the first look
+    { const lv = skillToLevel(room.settings.tune?.skill ?? 0.92); $('lLevel').value = lv; $('lLevelN').textContent = lv; $('lLevel').disabled = !host; } // v1.68.1: the host's bot level
     [...$('lRule').children].forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.rule === room.settings.deviceRule)); b.disabled = !host; });
     $('lBoost').value = room.settings.boosts || 0; $('lBoostN').textContent = room.settings.boosts || 0; $('lBoost').disabled = !host;
     const tid = room.settings.track || 0, tlen = 1, tkey = `${tid}|${tlen}`; if (lobbyTrack !== tkey) { lobbyTrack = tkey; drawPreview($('pvLobby'), tid, tlen); $('pvLobbyInfo').textContent = trackFacts(tid, tlen); }
@@ -197,6 +200,7 @@ export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = ()
   $('lStart').addEventListener('click', () => { say(); net.send(C2S.START, { tune: getTune() }); });
   // The host's own tuning sliders travel with every settings change
   const settings = (data) => net.send(C2S.SETTINGS, { ...data, tune: getTune() });
+  $('lLevel').addEventListener('input', (e) => { $('lLevelN').textContent = e.target.value; setBotLevel(+e.target.value); settings({}); });
   $('lBots').addEventListener('input', (e) => { $('lBotN').textContent = e.target.value; settings({ bots: +e.target.value }); });
   $('lRule').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { say(); settings({ deviceRule: b.dataset.rule }); } });
   $('lGhost').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) settings({ ghost: b.dataset.ghost === '1' }); });

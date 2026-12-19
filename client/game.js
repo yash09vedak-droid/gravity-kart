@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { wrapAngle, LAND_TOL, HALF_W, FINISH_PAD, FALL_TIME, OFF_TIME, TUNE_DEFAULT, LANE_W, LAND_W, RAMP_L, RAMP_H, RAMP_AT, rampAt, RAMP_R, RAMP_WALL, wallAt, moveOn as moveOnCore, finishS, laneStarts, trackFor, sample, worldPos, createRace, stepRace, standings, dragForce, draftTarget, DRAFT, TUCK_CUT, wallTopAt, WALL_TOP } from '../shared/core.js';
+import { BOT_LEVELS, levelToSkill, skillToLevel, wrapAngle, LAND_TOL, HALF_W, FINISH_PAD, FALL_TIME, OFF_TIME, TUNE_DEFAULT, LANE_W, LAND_W, RAMP_L, RAMP_H, RAMP_AT, rampAt, RAMP_R, RAMP_WALL, wallAt, moveOn as moveOnCore, finishS, laneStarts, trackFor, sample, worldPos, createRace, stepRace, standings, dragForce, draftTarget, DRAFT, TUCK_CUT, wallTopAt, WALL_TOP } from '../shared/core.js';
 import { createMusic, pickSection } from './music.js';
 import { initFullscreen } from './fullscreen.js';
 import { createSfx } from './sfx.js';
@@ -754,7 +754,7 @@ function toMenu() {
 
 // ---------- input ----------
 const keys = {};
-const lobby = initLobby({ getTune: () => S.tune, onOpen: (src) => { leaveSumoView(); toMenu(); lobbyScene(src); }, onBack: (src) => showSection(src), onRace: (o) => (o.game === 'bumpy' ? startSumoOnline(o) : onlineRace(o)), getBumpy, getChar: () => cleanChar(+S.char || 0), setChar: (c) => { S.char = String(c); save(); syncSeg(); }, onChat: (m) => roomChat(m), getTrack: () => Number(S.track) || 0, onRoom: () => syncGroups() });
+const lobby = initLobby({ getTune: () => S.tune, onOpen: (src) => { leaveSumoView(); toMenu(); lobbyScene(src); }, onBack: (src) => showSection(src), onRace: (o) => (o.game === 'bumpy' ? startSumoOnline(o) : onlineRace(o)), getBumpy, getChar: () => cleanChar(+S.char || 0), setChar: (c) => { S.char = String(c); save(); syncSeg(); }, onChat: (m) => roomChat(m), getTrack: () => Number(S.track) || 0, onRoom: () => syncGroups(), setBotLevel });
 const typing = (e) => e.target instanceof HTMLElement && e.target.matches('input, textarea'); // typing a name or a chat message is not driving
 addEventListener('keydown', (e) => {
   if (lobby.isOpen() || typing(e)) return; // the lobby has text boxes: no game shortcuts there
@@ -954,7 +954,7 @@ function syncSeg() {
     const k = seg.dataset.k;
     seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(String(S[k]) === b.dataset.v)));
   });
-  $('botR').value = S.tune.bots; $('botN').textContent = S.tune.bots;
+  $('botR').value = S.tune.bots; $('botN').textContent = S.tune.bots; showLevel();
   syncGroups();
 }
 document.querySelectorAll('.seg[data-k]').forEach((seg) => seg.addEventListener('click', (e) => {
@@ -1017,15 +1017,20 @@ function toggleView() { S.view = S.view === 'chase' ? 'pov' : 'chase'; save(); s
 function toggleTune() { const t = $('tune'); t.style.display = t.style.display === 'flex' ? 'none' : 'flex'; }
 const TUNE_ROWS = [
   ['slope', 'Gravity strength', 0.6, 2.2, 0.05], ['grip', 'Tyre grip', 0.5, 1.6, 0.05], ['drag', 'Air drag', 0.3, 2, 0.05],
-  ['brake', 'Brake power', 0.4, 2, 0.05], ['skill', 'Bot skill', 0.6, 1.1, 0.01], ['bots', 'Bots (next race)', 0, 7, 1]
+  ['brake', 'Brake power', 0.4, 2, 0.05], ['skill', 'Bot skill', 0.4, 1.1, 0.01], ['bots', 'Bots (next race)', 0, 7, 1]
 ];
+// v1.68.1: Bot level 1-10 in the menu and the room lobby; it sets the same Bot skill the Tuning panel has
+function botsFollowSkill() { if (race) for (const kk of race.karts) if (kk.isBot) kk.skill = S.tune.skill * (0.92 + (kk.id % 3) * 0.04); }
+function showLevel() { const n = $('lvN'); if (n) n.textContent = skillToLevel(S.tune.skill); }
+function setBotLevel(n) { S.tune.skill = levelToSkill(n); botsFollowSkill(); save(); buildTune(); showLevel(); }
+for (const [id, d] of [['lvM', -1], ['lvP', 1]]) $(id).addEventListener('click', () => setBotLevel(Math.max(1, Math.min(10, skillToLevel(S.tune.skill) + d))));
 function buildTune() {
   $('tuneRows').innerHTML = TUNE_ROWS.map(([k, l, a, b, st]) => `<div class="row"><span class="lbl">${l}: <b data-o="${k}">${S.tune[k]}</b></span><input type="range" data-t="${k}" min="${a}" max="${b}" step="${st}" value="${S.tune[k]}"></div>`).join('');
 }
 $('tuneRows').addEventListener('input', (e) => {
   const k = e.target.dataset.t; if (!k) return; S.tune[k] = +e.target.value;
   $('tuneRows').querySelector(`[data-o="${k}"]`).textContent = S.tune[k];
-  if (k === 'skill' && race) for (const kk of race.karts) if (kk.isBot) kk.skill = S.tune.skill * (0.92 + (kk.id % 3) * 0.04);
+  if (k === 'skill') { botsFollowSkill(); showLevel(); }
   if (k === 'bots') { $('botR').value = S.tune.bots; $('botN').textContent = S.tune.bots; }
   save();
 });

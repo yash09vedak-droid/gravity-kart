@@ -109,7 +109,7 @@ export function preRaceTalk(M, bots, name, rng = Math.random, used = new Set()) 
 // ---------- watching a race ----------
 // Returns a watcher; call step(race, player, halfW, dt) every sim step. It returns events: { type, k } where type is
 // pinnedBy (you pinned bot k), rammedBy (you rammed k from behind), pinnedYou (k pinned you), passedYou, youPassed.
-const PIN_HOLD = 0.25, COOL = 2.0;
+const PIN_HOLD = 0.25, COOL = 2.0; // v1.68.1: karts touch at 1.45 m sideways and 2.3 m lengthwise (shared/core.js BUMP_WID, BUMP_LEN), so 'alongside' and 'behind you' use those
 export function watchRace() {
   const st = new Map(); // per bot: { pinT, pinYouT, cool, side }
   const W = { live: new Map() };
@@ -120,7 +120,7 @@ export function watchRace() {
       if (k === p || !k.isBot || k.finished) continue;
       let s = st.get(k); if (!s) { s = { pinT: 0, pinYouT: 0, cool: 0, side: Math.sign(k.s - p.s) }; st.set(k, s); }
       s.cool -= dt;
-      const ds = k.s - p.s, dd = k.d - p.d, beside = Math.abs(ds) < 1.6 && Math.abs(dd) < 1.45, air = (k.h || 0) > 0.3 || (p.h || 0) > 0.3;
+      const ds = k.s - p.s, dd = k.d - p.d, beside = Math.abs(ds) < 1.6 && Math.abs(dd) < 1.75, air = (k.h || 0) > 0.3 || (p.h || 0) > 0.3;
       const ok = !air && !(k.fallen > 0) && !(p.fallen > 0) && !(k.ghost > 0) && !(p.ghost > 0);
       // pinned: squeezed against the wall by a kart alongside on the road side
       const atWall = (q) => Math.abs(q.d) > halfW - 0.8 && q.wallHit > 0.05; // wall contact flickers tick to tick: the timers fade, not reset
@@ -129,7 +129,7 @@ export function watchRace() {
       if (s.cool <= 0) {
         if (s.pinT > PIN_HOLD) { ev.push({ type: 'pinnedBy', k }); s.cool = COOL; s.pinT = 0; }
         else if (s.pinYouT > PIN_HOLD) { ev.push({ type: 'pinnedYou', k }); s.cool = COOL; s.pinYouT = 0; }
-        else if (ok && ds > 0.6 && ds < 2.3 && Math.abs(dd) < 1.0 && p.v - k.v > 1.2 && k.bump > 0.2) { ev.push({ type: 'rammedBy', k }); s.cool = COOL; }
+        else if (ok && ds > 0.6 && ds < 2.6 && Math.abs(dd) < 1.3 && p.v - k.v > 1.2 && k.bump > 0.2) { ev.push({ type: 'rammedBy', k }); s.cool = COOL; }
       }
       const side = Math.sign(ds);
       if (side && s.side && side !== s.side && race.time > 3 && Math.abs(ds) < 8) ev.push({ type: side > 0 ? 'passedYou' : 'youPassed', k });

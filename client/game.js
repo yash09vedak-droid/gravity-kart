@@ -597,6 +597,8 @@ function nameLabel(name, color, parent) {
 }
 const vP = new THREE.Vector3(), vT = new THREE.Vector3(), vR = new THREE.Vector3(), vN = new THREE.Vector3(), vF = new THREE.Vector3(), vX = new THREE.Vector3(), mB = new THREE.Matrix4();
 const WAc = {};
+const tyEls = [1, 0, 3, 2].map((i) => $('ty' + i)); $('tyBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); rspLatch = true; });
+const TY_WHEEL = [1, 0, 3, 2]; // tyre index (front +d, front -d, rear +d, rear -d) -> wheel mesh (FL, FR, RL, RR); +d is the kart's right
 function kartFrame(k) {
   sample(tr, k.s, O); worldPos(O, k.d, vP);
   const fly = (k.h || 0) > 0.05; if (k.h > 0) vP.y += k.h; // airborne: above the road, nose following the flight path
@@ -676,6 +678,7 @@ function placeKart(k, mesh, t) {
   if (mesh.userData.wheels?.length) { // v1.67.5: wheels roll with the kart's speed (freewheeling in the air too), front wheels turn with the steering
     const U = mesh.userData; if (dt > 0 && dt < 1) U.spin = (U.spin - k.v * dt / U.wheelR) % (Math.PI * 2);
     for (const wh of U.wheels) wh.rotation.x = U.spin;
+    if (U.wheels.length === 4) for (let i = 0; i < 4; i++) { const b = ((k.burst | 0) >> i) & 1, wh = U.wheels[TY_WHEEL[i]]; wh.scale.set(1, b ? 0.78 : 1, b ? 0.78 : 1); } // a burst tyre is a bare, smaller rim
     for (const sn of U.steers) sn.rotation.y = -Math.max(-1, Math.min(1, k.steer)) * 0.38;
   }
   const bar = mesh.userData.bar; bar.updateMatrix(); up.updateMatrix(); // arms follow the shoulders and the steering gloves
@@ -773,7 +776,6 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyP') { netOn = !netOn; showNet(); }
   if (e.code === 'KeyO' && netOn && online) { S.others = online.others = online.others === 'ahead' ? 'behind' : 'ahead'; save(); netT = 0; } // compare how other karts are drawn
   if (state === 'online') AU.init(); // a guest's first key press may be what unlocks sound
-  if (e.code === 'KeyR' && state === 'race') newRace();
   if (e.code === 'KeyT' && state !== 'online') toggleTune();
   if (e.code === 'KeyM') AU.toggle();
   if (e.code === 'Enter' && state === 'menu' && $('menu').style.display !== 'none' && !lobby.isOpen()) newRace(); // not in a friends' room (v1.60.2: the room panel sits in the menu)
@@ -782,7 +784,7 @@ addEventListener('keyup', (e) => { keys[e.code] = false; });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { online?.release(); sumo.online()?.release(); } });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; for (const k in tb) tb[k] = false; });
 const tb = { tL: false, tR: false, tB: false, tT: false, tH: false, tBo: false, tBk: false };
-let thrLatch = false, bstLatch = false; // throw and boost presses, kept until the next frame reads them
+let thrLatch = false, bstLatch = false, rspLatch = false; // throw and boost presses, kept until the next frame reads them
 for (const id of Object.keys(tb)) {
   const el = $(id);
   const on = (e) => { e.preventDefault(); tb[id] = true; el.classList.add('on'); AU.init(); if (id === 'tH') thrLatch = true; if (id === 'tBo') bstLatch = true; };
@@ -836,6 +838,7 @@ function readInput() {
   input.throw = keys.KeyE || keys.KeyF || (pwrQ && keys.KeyQ) || thrLatch ? 1 : 0; thrLatch = false;
   input.aim = online && online.mode === 'balloon' && mouseAim ? aimX * AIM_MAX : 0; // touch and keyboard-only: straight ahead
   input.boost = (keys.KeyQ && !pwrQ) || keys.KeyX || bstLatch || bo ? 1 : 0; bstLatch = false;
+  input.respawn = keys.KeyR || rspLatch ? 1 : 0; rspLatch = false; // v1.69.0: R (or the button) = fresh kart after a burst tyre
 }
 
 // ---------- audio ----------
@@ -1017,7 +1020,7 @@ function toggleView() { S.view = S.view === 'chase' ? 'pov' : 'chase'; save(); s
 function toggleTune() { const t = $('tune'); t.style.display = t.style.display === 'flex' ? 'none' : 'flex'; }
 const TUNE_ROWS = [
   ['slope', 'Gravity strength', 0.6, 2.2, 0.05], ['grip', 'Tyre grip', 0.5, 1.6, 0.05], ['drag', 'Air drag', 0.3, 2, 0.05],
-  ['brake', 'Brake power', 0.4, 2, 0.05], ['skill', 'Bot skill', 0.4, 1.1, 0.01], ['bots', 'Bots (next race)', 0, 7, 1]
+  ['brake', 'Brake power', 0.4, 2, 0.05], ['skill', 'Bot skill', 0.4, 1.1, 0.01], ['rub', 'Kart rub (1 = real)', 0, 1, 0.05], ['tyre', 'Tyre heat (0 = off)', 0, 2, 0.05], ['bots', 'Bots (next race)', 0, 7, 1]
 ];
 // v1.68.1: Bot level 1-10 in the menu and the room lobby; it sets the same Bot skill the Tuning panel has
 function botsFollowSkill() { if (race) for (const kk of race.karts) if (kk.isBot) kk.skill = S.tune.skill * (0.92 + (kk.id % 3) * 0.04); }
@@ -1154,6 +1157,11 @@ function updHud() {
   updatePhys(w);
   airHud(p);
   $('slip').style.opacity = w.slip > 0.05 ? 1 : 0;
+  { const ty = w.tyT, tw = w.tyW, bu = w.burst | 0, anyT = ty && (ty[0] + ty[1] + ty[2] + ty[3] + tw[0] + tw[1] + tw[2] + tw[3] > 0.04 || bu), box = $('tyres'); // v1.69.0: tyre widget
+    box.style.opacity = anyT ? 1 : 0; box.style.pointerEvents = bu && w === player ? 'auto' : 'none';
+    if (anyT) { for (let i = 0; i < 4; i++) { const el = tyEls[i], b = (bu >> i) & 1; el.style.background = b ? '#222' : `hsl(${Math.round(120 - 120 * Math.min(1, ty[i]))},75%,${48 - tw[i] * 14}%)`; el.textContent = b ? '✕' : ''; el.style.opacity = b ? 1 : 0.55 + 0.45 * Math.min(1, ty[i] * 2 + tw[i]); el.style.borderColor = !b && tw[i] > 0.6 ? '#fff' : 'transparent'; } $('tyBtn').style.display = bu && w === player ? 'block' : 'none'; }
+  }
+  { const rl = (w.rubShow || 0) * 3.6, rt = $('rubT'); rt.style.opacity = rl > 0.05 ? 1 : 0; if (rl > 0.05) rt.textContent = `Rub −${rl.toFixed(1)} km/h`; } // v1.68.2: why you slowed when karts touched side by side
   const bal = $('bal'); const showBal = p.tip > 0.02 || Math.abs(p.steer) > 1.02;
   bal.style.opacity = showBal ? 1 : 0; $('balF').style.width = Math.min(100, p.tip * 100) + '%';
   $('balT').textContent = p.tip > 0.6 ? 'Easing off or you fall!' : Math.abs(p.steer) > 1.02 ? 'Hand-brake drift: losing speed' : 'Balance';
@@ -1201,6 +1209,7 @@ function updatePhys(p) {
   const parts = [];
   if (p.tuck) parts.push(`tucked −${Math.round(TUCK_CUT * 100)}%`); else if (v > 4) parts.push('tuck (Shift) to cut drag');
   if (p.slip > 0.01) parts.push(`draft −${Math.round(p.slip * 100)}%`);
+  if ((p.rubShow || 0) > 0.02) parts.push('rubbing a kart');
   $('dNote').textContent = parts.join(' · ') || ' ';
   const lanes = race.lanes, d = lanes ? null : draftTarget(race, p);
   $('sPct').textContent = lanes ? 'off' : Math.round(p.slip * 100) + '%';
@@ -1462,6 +1471,7 @@ function povArms(m) {
 const mouseCam = createOrbit(canvas, () => S, () => state === 'sumo' && !sumo.demoing() && !finSeq); // v1.67.5: Bumpy Karts only; in Gravity Karts the mouse no longer turns the camera (it made balloons hard to aim); B still looks back
 // Browser checks only (URL has ?peek): __gkPeek(s, side, up, back, yawDeg) parks the camera at a point of the track. Off for players.
 let peek = null;
+if (/[?&]peek\b/.test(location.search)) globalThis.__gkTyres = (burst = 0, heat = 0) => { if (!player) return; player.burst = burst; player.tyT.fill(heat); player.tyW.fill(heat * 0.5); }; // look test only: set the player's burst mask and heat
 if (/[?&]peek\b/.test(location.search)) globalThis.__gkPeek = (s, side = 0, up = 6, back = 12, yaw = 0) => {
   if (!tr) return false; sample(tr, Math.max(0, Math.min(tr.len, s)), O); const at = new THREE.Vector3(); worldPos(O, side, at);
   const f = new THREE.Vector3(O.tx, 0, O.tz).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), (yaw * Math.PI) / 180);
@@ -1585,6 +1595,19 @@ function emitFx(k, dt) {
     kartFrame(k); const side = Math.sign(k.d) || 1; vE.copy(vP).addScaledVector(vR, side * 0.55).addScaledVector(vN, 0.3);
     for (let i = count(110 * q, dt); i > 0; i--) spawnPuff(vE, { x: vF.x * -k.v * 0.2 + r() * 5, y: 1 + Math.random() * 2.5, z: vF.z * -k.v * 0.2 + r() * 5 }, 0.25 + Math.random() * 0.2, 0.1, -0.4, Math.random() < 0.5 ? '#ffb347' : '#fff0b0', 1, true); // sparks
     for (let i = count(30 * q, dt); i > 0; i--) spawnPuff(vE, { x: r() * 1.5, y: 0.6 + Math.random(), z: r() * 1.5 }, 0.7, 0.5, 2.2, '#b9b3a6', 0.45, false); // dust
+  }
+  if (k.tyT && (k.burst || k.tyT[0] + k.tyT[1] + k.tyT[2] + k.tyT[3] > 0.05)) { // v1.69.0: smoke from a hot tyre (grey, then black), sparks from a burst one
+    kartFrame(k);
+    for (let i = 0; i < 4; i++) {
+      const T = k.tyT[i], bu = (k.burst >> i) & 1;
+      if (!bu && T < 0.05) continue;
+      vS.copy(vP).addScaledVector(vR, (i & 1 ? -1 : 1) * 0.62).addScaledVector(vF, i < 2 ? 0.62 : -0.66).addScaledVector(vN, 0.15);
+      if (T >= 0.05) for (let n = count(45 * q * T, dt); n > 0; n--) spawnPuff(vS, { x: r() * 0.8 - vF.x * 1.2, y: 0.6 + Math.random() * 0.8, z: r() * 0.8 - vF.z * 1.2 }, 0.5 + T * 0.5, 0.7, 2.4, T > 0.5 ? '#1a1a1a' : '#8d8d8d', 0.35 + T * 0.35, false);
+      if (bu && Math.abs(k.v) > 2) for (let n = count(70 * q, dt); n > 0; n--) spawnPuff(vS, { x: vF.x * -k.v * 0.15 + r() * 4, y: 0.8 + Math.random() * 2, z: vF.z * -k.v * 0.15 + r() * 4 }, 0.16 + Math.random() * 0.14, 0.1, -0.4, Math.random() < 0.5 ? '#ffb347' : '#ffe08a', 1, true);
+    }
+  }
+  if ((k.rubShow || 0) > 0.02 && !(k.tyT && k.tyT[0] + k.tyT[1] + k.tyT[2] + k.tyT[3] > 0.05)) { // v1.68.2: a little grey tyre smoke where the karts rub
+    kartFrame(k); for (const side of [-1, 1]) { vS.copy(vP).addScaledVector(vR, side * 0.62).addScaledVector(vN, 0.15); for (let i = count(25 * q, dt); i > 0; i--) spawnPuff(vS, { x: r() * 0.6 - vF.x * 1.2, y: 0.3 + Math.random() * 0.4, z: r() * 0.6 - vF.z * 1.2 }, 0.6, 0.3, 2.4, '#cfcfcf', 0.4, false); }
   }
   if (k.sliding > 0.15 && Math.abs(k.v) > 6) {
     kartFrame(k);

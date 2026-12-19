@@ -42,13 +42,41 @@ export const PITCH_ACC = 0.7, PITCH_INHERIT = 0.3, LAND_TOL = 0.09, LAND_LOSS_MA
 export const PITCH_BACK = 0.3, PITCH_DRAG = 0.0008, PITCH_UP_MAX = 1.6, TAKEOFF_UP = 0.35, TAKEOFF_TUCK = 0.1;
 export const pitchAcc = (tuck, v) => (tuck ? -PITCH_ACC : Math.min(PITCH_UP_MAX, PITCH_BACK + PITCH_DRAG * v * v));
 export function landingLoss(mis) { const m = Math.abs(mis) - LAND_TOL; return m <= 0 ? 0 : Math.min(LAND_LOSS_MAX, LAND_LOSS_MAX * Math.pow(m / 0.5, 1.2) * (mis < 0 ? 1.15 : 1)); }    // m/s of downward impact on landing before it costs speed
-export const TUNE_DEFAULT = { slope: 1.3, grip: 1.0, drag: 1.0, brake: 1.0, bots: 5, skill: 0.92 };
+export const TUNE_DEFAULT = { slope: 1.3, grip: 1.0, drag: 1.0, brake: 1.0, bots: 5, skill: 0.92, rub: 0.4, tyre: 1 };
 // v1.68.1: bot level 1-10 (1 = a beginner, 7 = the old default, 10 = as quick as the bots go). Winner's time on Hillside, 8 bots: about 81 s at level 1, 64 s at 7, 62 s at 10.
 export const BOT_LEVELS = [0.40, 0.50, 0.60, 0.70, 0.79, 0.86, 0.92, 0.97, 1.02, 1.10];
 export const levelToSkill = (n) => BOT_LEVELS[Math.max(1, Math.min(10, Math.round(+n) || 7)) - 1];
 export const skillToLevel = (sk) => BOT_LEVELS.reduce((best, v, i) => (Math.abs(v - sk) < Math.abs(BOT_LEVELS[best] - sk) ? i : best), 0) + 1;
 // v1.68.1: the bump box, centre to centre. It was 1.7 x 1.0 m, but the karts are about 2.5 m long and 1.5 m wide, so close karts drove through each other.
 export const BUMP_LEN = 2.3, BUMP_WID = 1.45;
+// v1.68.2: kart rub. Karts side by side that touch scrub each other's tyres: both lose the same speed. tune.rub is the share of real-world strength
+// (0 = off, 1 = real; default 0.4). Real is about 0.75 m/s2, which would cancel a gravity kart's whole downhill push (about 0.24 m/s2 on average), so we ship a soft version.
+// v1.69.0: tyres. Four tyres: index 0 front +d side, 1 front -d side, 2 rear +d side, 3 rear -d side (+d is the side psi > 0 turns towards).
+// Rubbing a kart or scraping a wall heats the tyres on that side; a hot tyre wears; a worn-out tyre bursts (bit i of k.burst).
+export const TY_RUB_HEAT = 0.4, TY_WALL_HEAT = 0.5, TY_COOL = 0.3, TY_HOT = 0.55, TY_WEAR = 0.3; // heat per s at full contact, 1/s cooling, heat where wear starts, wear per s at full heat
+export const TY_BURST_ROLL = 0.06, TY_PULL = 0.25; // m/s2 extra rolling drag per burst tyre; rad/s pull towards a burst tyre's side
+export const popBits = (m) => (m & 1) + ((m >> 1) & 1) + ((m >> 2) & 1) + ((m >> 3) & 1);
+export const steerAuth = (burst) => { const f = (burst & 3) === 3 ? 0.35 : (burst & 3) ? 0.6 : 1; return f; }; // one front tyre left to steer: 60%; none: 35%
+export const tyrePull = (burst) => ((burst & 1) ? 1 : 0) - ((burst & 2) ? 1 : 0) + 0.5 * (((burst & 4) ? 1 : 0) - ((burst & 8) ? 1 : 0)); // + pulls towards +d
+export function tyreHeat(k, mask, amount) { // heat the tyres in mask (bits) by amount
+  if (!(amount > 0) || k.burst === 15) return;
+  const T = k.tyT; for (let i = 0; i < 4; i++) if ((mask >> i) & 1 && !((k.burst >> i) & 1)) { T[i] = Math.min(1, T[i] + amount); k.tyHot |= 1 << i; }
+}
+function tyreStep(k, dt) { // cool what was not heated this tick, wear what is hot, burst what is worn out
+  const T = k.tyT, W = k.tyW;
+  for (let i = 0; i < 4; i++) {
+    if ((k.burst >> i) & 1) { T[i] = 0; continue; }
+    if (!((k.tyHot >> i) & 1)) T[i] = Math.max(0, T[i] - TY_COOL * dt);
+    if (T[i] > TY_HOT) W[i] += (T[i] - TY_HOT) / (1 - TY_HOT) * TY_WEAR * dt;
+    if (W[i] >= 1) { W[i] = 1; k.burst |= 1 << i; k.bursts = (k.bursts || 0) + 1; }
+  }
+  k.tyHot = 0;
+}
+export function respawnKart(k) { // fresh tyres, no momentum (the player asked for it)
+  k.burst = 0; k.tyT.fill(0); k.tyW.fill(0); k.tyHot = 0;
+  k.v = 0; k.psi = 0; k.steer = 0; k.yaw = 0; k.tip = 0; k.ghost = Math.max(k.ghost, GHOST_TIME); k.respawns = (k.respawns || 0) + 1;
+}
+export const RUB_REAL = 0.75, RUB_CAP_REAL = 3.0, RUB_RAMP = 0.15, RUB_PATCH = 1.5; // m/s2 slow-down, m/s most one contact can cost, seconds to reach full strength, m of side overlap for a full tyre patch
 
 
 function smooth(arr, w) {
@@ -255,7 +283,7 @@ export function makeRng(seed) {
 
 export function makeKart(id, s, d, isBot, skill, rng = Math.random) {
   return { id, s, d, psi: 0, v: 0, steer: 0, brake: 0, tuck: 0, isBot, skill, assist: false, rng, overtakes: 0, ahead: new Map(),
-    offset: (rng() - 0.5) * 1.4, slip: 0, sliding: 0, wallHit: 0, bump: 0, tip: 0, fallen: 0, fallSide: 1, ghost: 0, falls: 0, latG: 0, maxAir: 0, airTime: 0, scrapeT: 0, over: false, wall: 0, out: 0,
+    offset: (rng() - 0.5) * 1.4, slip: 0, sliding: 0, wallHit: 0, bump: 0, tip: 0, fallen: 0, fallSide: 1, ghost: 0, falls: 0, latG: 0, maxAir: 0, airTime: 0, scrapeT: 0, burst: 0, tyT: [0, 0, 0, 0], tyW: [0, 0, 0, 0], tyHot: 0, wallSide: 0, respawnHeld: 0, over: false, wall: 0, out: 0,
     finished: false, finishTime: 0, yaw: 0, maxV: 0, balloon: 0, reload: 0, daze: 0, boosts: 0, boostT: 0, boostHeld: 0, h: 0, vy: 0, oil: 0, oils: 0, att: 0, attV: 0, fly: 0, landN: 0, landMis: 0, landLoss: 0 };
 }
 
@@ -305,7 +333,7 @@ export function stepKart(k, tr, tune, dt, o) {
   const aG = air ? 0 : G * o.grade * tune.slope * cp;
   // Speed is signed along the kart's heading: turned round to face uphill, gravity rolls it backwards down the hill.
   // Rolling resistance and the brake always oppose the motion and can hold the kart still, never push it the other way.
-  const roll = !air && Math.abs(k.v) > 0.05 ? ROLL * G : 0;
+  const roll = !air && Math.abs(k.v) > 0.05 ? ROLL * G + (k.burst ? TY_BURST_ROLL * popBits(k.burst) : 0) : 0; // burst tyres: bare metal drags
   const dragK = dragCoef(tune, k.tuck, k.slip), br = air ? 0 : k.brake * 7 * tune.brake * (k.oil > 0 ? 0.3 : 1), hold = (air ? 0 : ROLL * G) + br;
   if (k.v >= 0) { // rolling forwards (the same sum as ever); coming to a stop, it starts rolling back only if gravity beats the brake and rolling resistance
     const vn = k.v + (aG - roll - dragK * k.v * k.v - br + (k.boostT > 0 && !air ? BOOST_ACCEL : 0)) * dt;
@@ -318,11 +346,13 @@ export function stepKart(k, tr, tune, dt, o) {
   // Steering asks for a share of the available grip. |steer| <= 1 stays near the limit;
   // holding past 1 (up to STEER_MAX) forces a drift: more turn, heavy speed scrub, rider load builds.
   const tuckF = k.tuck ? 0.6 : 1;
-  const lim = aLatMax(o, tune, Math.sign(k.steer) || 1) * Math.min(1, load / 0.8) * (k.oil > 0 ? OIL_GRIP : 1); // on oil: almost no grip, so it slides out wide on a bend; only a really light kart (near take-off) loses grip; in the air, none
-  const sc = Math.max(-1, Math.min(1, k.steer));
+  const lim = aLatMax(o, tune, Math.sign(k.steer) || 1) * Math.min(1, load / 0.8) * (k.oil > 0 ? OIL_GRIP : 1) * (k.burst ? 1 - 0.1 * popBits(k.burst) : 1); // on oil: almost no grip, so it slides out wide on a bend; only a really light kart (near take-off) loses grip; in the air, none
+  const sa = k.burst ? steerAuth(k.burst) : 1; // front tyres gone: less steering
+  const sc = Math.max(-1, Math.min(1, k.steer)) * sa;
   const yawGeo = k.v * Math.tan(sc * 0.5) / 1.15 * tuckF;
-  const yawGrip = sv * k.steer * lim * STEER_OVER / Math.max(av, 1) * tuckF;
+  const yawGrip = sv * k.steer * sa * lim * STEER_OVER / Math.max(av, 1) * tuckF;
   let yaw = air ? 0 : Math.abs(yawGeo) < Math.abs(yawGrip) ? yawGeo : yawGrip; // in the air the kart keeps its heading
+  if (k.burst && !air) yaw += tyrePull(k.burst) * TY_PULL * Math.min(1, av / 8) * sv; // the dragging side pulls the kart round
   k.sliding = 0;
   if (!air && av > 0.5 && Math.abs(yaw) * av > lim) {
     const yl = lim / av; const over = Math.abs(yaw) - yl; const ex = over / Math.abs(yaw);
@@ -471,7 +501,7 @@ function offTrack(k) { k.over = false; k.fallen = OFF_TIME; k.fallSide = Math.si
 const WALL_LOSS = 0.5, WALL_LOSS_MAX = 0.35; // share of speed lost per unit of sin(angle into the wall), and its cap (v1.49.4)
 const WALL_EASE = 25; // 1/s: how fast the heading and speed follow (about 40 ms to settle two thirds of the way)
 function wallHit(k, c, wl, dt = 1 / 120) {
-  const side = Math.sign(k.d - c); k.d = c + side * wl;
+  const side = Math.sign(k.d - c); k.d = c + side * wl; k.wallSide = side;
   const sp = Math.sin(k.psi);
   if ((k.v >= 0 ? sp : -sp) * side > 0) { // moving into the wall (forwards or backwards)
     const imp = Math.abs(sp), f = LEGACY.soft148 ? 1 - Math.exp(-dt * WALL_EASE) : 1;
@@ -585,6 +615,9 @@ export function applyInput(k, input, dt) {
   const push = input.boost ? 1 : 0; // a new press uses one boost, if there is one left and none is running
   if (push && !k.boostHeld && k.boosts > 0 && !(k.boostT > 0) && !(k.fallen > 0)) { k.boosts--; k.boostT = BOOST_TIME; }
   k.boostHeld = push;
+  const rs = input.respawn ? 1 : 0; // R: fresh kart, no speed (only if a tyre has burst)
+  if (rs && !k.respawnHeld && k.burst && !(k.fallen > 0)) respawnKart(k);
+  k.respawnHeld = rs;
 }
 
 // Bots take the first ids (front of the grid), humans the last ones (back of the grid)
@@ -684,10 +717,13 @@ export function stepRace(race, tr, tune, dt, inputs) {
       if (gap > DRAFT.MIN && gap < DRAFT.MAX && Math.abs(q.d - k.d) < DRAFT.SIDE) k.slip = Math.max(k.slip, draftSlip(gap));
     }
   }
+  const tyK = Math.max(0, Math.min(2, tune.tyre ?? TUNE_DEFAULT.tyre));
   for (const k of K) {
     if (k.fallen > 0) { k.s += k.v * Math.sign(Math.cos(k.psi) || 1) * dt; continue; }
     stepKart(k, tr, tune, dt, SO);
+    if (k.wallHit > 0.3 && k.wallSide && tyK > 0 && k.h < 0.3) tyreHeat(k, k.wallSide > 0 ? 5 : 10, TY_WALL_HEAT * tyK * dt * Math.min(1, Math.abs(k.v) / 8)); // scraping a wall heats that side
   }
+  const rubK = Math.max(0, Math.min(1, tune.rub ?? TUNE_DEFAULT.rub));
   for (let i = 0; i < (race.lanes || race.ghost ? 0 : K.length); i++) for (let j = i + 1; j < K.length; j++) {
     const a = K[i], b = K[j]; if (a.ghost > 0 || b.ghost > 0 || a.fallen > 0 || b.fallen > 0 || Math.abs(a.h - b.h) > 0.6) continue; // one flying over the other: no bump
     const ds = b.s - a.s, dd = b.d - a.d;
@@ -698,6 +734,13 @@ export function stepRace(race, tr, tune, dt, inputs) {
         const sg = dd >= 0 ? 1 : -1; const push = penD / 2;
         a.d -= push * sg; b.d += push * sg; a.psi -= 0.06 * sg; b.psi += 0.06 * sg;
         const m = penD * 4 + Math.abs(a.v - b.v) * 0.1; a.bump = Math.max(a.bump, m); b.bump = Math.max(b.bump, m);
+        if (rubK > 0 && !LEGACY.smallBox) { const f = Math.min(1, penS / RUB_PATCH); a.rubNow = Math.max(a.rubNow || 0, f); b.rubNow = Math.max(b.rubNow || 0, f);
+          // which tyres: the one whose nose overlaps the other's tail is the front tyre; side by side, both
+          const sa2 = sg > 0 ? 1 : 2, sb2 = sg > 0 ? 2 : 1; // a's tyres on the side facing b (+d if b is on +d), and b's
+          const fa = ds > 0.9 ? 1 : ds < -0.9 ? 4 : 5, fb = ds > 0.9 ? 4 : ds < -0.9 ? 1 : 5; // 1 = front, 4 = rear, 5 = both (shifted below)
+          const mk = (side, w) => (w & 1 ? side : 0) | (w & 4 ? side << 2 : 0);
+          const hr = TY_RUB_HEAT * tyK * f * dt;
+          tyreHeat(a, mk(sa2, fa), hr * Math.min(1, Math.abs(a.v) / 8)); tyreHeat(b, mk(sb2, fb), hr * Math.min(1, Math.abs(b.v) / 8)); }
       } else {
         const front = ds > 0 ? b : a, rear = ds > 0 ? a : b; const sep = penS / 2;
         front.s += sep; rear.s -= sep;
@@ -708,6 +751,19 @@ export function stepRace(race, tr, tune, dt, inputs) {
         }
       }
     }
+  }
+  if (rubK > 0) for (const k of K) { // v1.68.2: apply the rub: ramped in, capped per contact, never reverses the kart
+    const f = k.rubNow || 0; k.rubNow = 0;
+    if (f > 0 && k.fallen <= 0 && k.ghost <= 0 && (k.h || 0) < 0.3) {
+      k.rubR = Math.min(1, (k.rubR || 0) + dt / RUB_RAMP); k.rubGap = 0;
+      const left = RUB_CAP_REAL * rubK - (k.rubLoss || 0), dv = Math.min(Math.max(k.v, 0), left, RUB_REAL * rubK * f * k.rubR * dt);
+      if (dv > 0) { k.v -= dv; k.rubLoss = (k.rubLoss || 0) + dv; }
+    } else { k.rubR = Math.max(0, (k.rubR || 0) - dt / RUB_RAMP); k.rubGap = (k.rubGap || 0) + dt; if (k.rubGap > 0.3) k.rubLoss = 0; }
+    k.rubShow = k.rubGap < 0.4 ? k.rubLoss || 0 : 0; // what the screen tag shows: this contact's loss so far, for a moment after it ends
+  }
+  for (const k of K) { // v1.69.0: tyres cool, wear and burst; a bot with three gone takes a fresh kart
+    tyreStep(k, dt);
+    if (k.isBot && popBits(k.burst) >= 3 && k.fallen <= 0) respawnKart(k);
   }
   for (const p of K) {
     if (p.isBot || p.finished) continue;
@@ -733,14 +789,18 @@ export function standings(race) {
 // Compact kart state for network snapshots. unpackKart writes into an existing kart.
 const r2 = (x) => Math.round(x * 100) / 100, r3 = (x) => Math.round(x * 1000) / 1000;
 
+const nib = (a) => { let n = 0; for (let i = 0; i < 4; i++) n |= Math.min(15, Math.round(a[i] * 15)) << (i * 4); return n; };
+const unnib = (n, a) => { for (let i = 0; i < 4; i++) a[i] = ((n >> (i * 4)) & 15) / 15; };
 export function packKart(k) {
-  const flags = (k.tuck ? 1 : 0) | (k.finished ? 2 : 0) | (k.fallSide > 0 ? 4 : 0) | (k.assist ? 8 : 0) | (k.balloon ? 16 : 0) | (k.boostHeld ? 32 : 0) | (k.out ? 64 : 0) | (k.wall ? 128 : 0) | (k.fly ? 256 : 0);
-  return [k.id, r2(k.s), r2(k.d), r3(k.psi), r2(k.v), r3(k.steer), r2(k.brake), r3(k.tip), r3(k.fallen), r2(k.ghost), r3(k.slip), r3(k.yaw), flags, r2(k.daze), k.boosts, r2(k.boostT), r2(k.h), r2(k.vy), r2(k.oil), k.oils, r3(k.att), r3(k.attV)];
+  const flags = (k.tuck ? 1 : 0) | (k.finished ? 2 : 0) | (k.fallSide > 0 ? 4 : 0) | (k.assist ? 8 : 0) | (k.balloon ? 16 : 0) | (k.boostHeld ? 32 : 0) | (k.out ? 64 : 0) | (k.wall ? 128 : 0) | (k.fly ? 256 : 0) | ((k.burst & 15) << 9);
+  return [k.id, r2(k.s), r2(k.d), r3(k.psi), r2(k.v), r3(k.steer), r2(k.brake), r3(k.tip), r3(k.fallen), r2(k.ghost), r3(k.slip), r3(k.yaw), flags, r2(k.daze), k.boosts, r2(k.boostT), r2(k.h), r2(k.vy), r2(k.oil), k.oils, r3(k.att), r3(k.attV), r2(k.rubShow || 0), nib(k.tyT), nib(k.tyW)];
 }
 
 export function unpackKart(a, k) {
-  const [id, s, d, psi, v, steer, brake, tip, fallen, ghost, slip, yaw, flags, daze = 0, boosts = 0, boostT = 0, h = 0, vy = 0, oil = 0, oils = 0, att = 0, attV = 0] = a;
-  Object.assign(k, { id, s, d, psi, v, steer, brake, tip, fallen, ghost, slip, yaw, daze, boosts, boostT, h, vy, oil, oils, att, attV, boostHeld: flags & 32 ? 1 : 0,
-    tuck: flags & 1 ? 1 : 0, finished: !!(flags & 2), fallSide: flags & 4 ? 1 : -1, assist: !!(flags & 8), balloon: flags & 16 ? 1 : 0, out: flags & 64 ? 1 : 0, wall: flags & 128 ? 1 : 0, fly: flags & 256 ? 1 : 0 });
+  const [id, s, d, psi, v, steer, brake, tip, fallen, ghost, slip, yaw, flags, daze = 0, boosts = 0, boostT = 0, h = 0, vy = 0, oil = 0, oils = 0, att = 0, attV = 0, rubShow = 0, tT = 0, tW = 0] = a;
+  Object.assign(k, { id, s, d, psi, v, steer, brake, tip, fallen, ghost, slip, yaw, daze, boosts, boostT, h, vy, oil, oils, att, attV, rubShow, boostHeld: flags & 32 ? 1 : 0,
+    tuck: flags & 1 ? 1 : 0, finished: !!(flags & 2), fallSide: flags & 4 ? 1 : -1, assist: !!(flags & 8), balloon: flags & 16 ? 1 : 0, out: flags & 64 ? 1 : 0, wall: flags & 128 ? 1 : 0, fly: flags & 256 ? 1 : 0, burst: (flags >> 9) & 15 });
+  if (!k.tyT) { k.tyT = [0, 0, 0, 0]; k.tyW = [0, 0, 0, 0]; }
+  unnib(tT, k.tyT); unnib(tW, k.tyW);
   return k;
 }

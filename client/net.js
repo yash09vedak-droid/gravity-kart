@@ -93,7 +93,7 @@ export const GO_TICK = (() => { let n = 0; for (let t = -COUNTDOWN_MS / 1000; t 
 const HISTORY_MAX = 180;     // 1.5 s without an answer: stop running ahead and wait
 const SMOOTH_TAU = 0.045;    // seconds; a correction is 96% gone after 150 ms
 export const SNAP_OVER = 3;  // metres; a bigger error jumps straight to the server's answer
-const DRAWN = ['v', 'steer', 'brake', 'tuck', 'assist', 'tip', 'fallen', 'fallSide', 'ghost', 'slip', 'yaw', 'sliding', 'wallHit', 'balloon', 'daze', 'boosts', 'boostT', 'oil', 'oils', 'h', 'vy', 'out', 'wall']; // what gets copied onto the drawn kart
+const DRAWN = ['v', 'steer', 'brake', 'tuck', 'assist', 'tip', 'fallen', 'fallSide', 'ghost', 'slip', 'yaw', 'sliding', 'wallHit', 'balloon', 'daze', 'boosts', 'boostT', 'oil', 'oils', 'h', 'vy', 'out', 'wall', 'rubShow', 'burst', 'tyT', 'tyW']; // what gets copied onto the drawn kart
 
 // Runs your kart from your own inputs at once. Each snapshot restarts it from the server's version
 // and replays the inputs the server has not used yet.
@@ -265,9 +265,10 @@ export class OnlineRace {
     const burst = Math.floor((this.acc + dt) * TICK_HZ) + 6;
     if (input.boost) this.bst = Math.max(this.bst, burst);
     if (input.throw) this.thr = Math.max(this.thr, burst);
+    if (input.respawn) this.rsp = Math.max(this.rsp || 0, burst);
     for (this.acc += dt; this.acc >= h; this.acc -= h) {
-      this.record({ ...input, throw: this.thr > 0 ? 1 : 0, boost: this.bst > 0 ? 1 : 0 });
-      if (this.thr > 0) this.thr--; if (this.bst > 0) this.bst--;
+      this.record({ ...input, throw: this.thr > 0 ? 1 : 0, boost: this.bst > 0 ? 1 : 0, respawn: this.rsp > 0 ? 1 : 0 });
+      if (this.thr > 0) this.thr--; if (this.bst > 0) this.bst--; if (this.rsp > 0) this.rsp--;
       if (this.tick % 2 === 0) this.link.send(C2S.INPUT, { i: this.recent, a: input.assist ? 1 : 0 });
     }
   }

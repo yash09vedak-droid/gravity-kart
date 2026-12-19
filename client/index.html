@@ -141,6 +141,14 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
 #mom .fill{height:100%;width:0;background:var(--o);border-radius:6px}
 #mom .tags{display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:4px;text-shadow:0 1px 2px #000}
 #slip{color:var(--y);opacity:0}
+#tyres{position:absolute;left:calc(50% + min(180px,30vw) + 14px);bottom:14px;opacity:0;transition:opacity .2s;text-align:center}
+#tyres .tg{display:grid;grid-template-columns:20px 20px;grid-template-rows:26px 26px;gap:10px 14px;padding:3px 12px;border-radius:10px;background:rgba(0,0,0,.35)}
+#tyres i{display:block;border:2px solid transparent;border-radius:5px;color:#ff5a3c;font:700 15px/22px system-ui;font-style:normal}
+#tyBtn{display:none;margin-top:6px;font:800 12px system-ui;padding:6px 10px;border-radius:8px;border:2px solid #fff;background:#d9480f;color:#fff;cursor:pointer}
+@media (max-width:600px){#tyres{bottom:150px;left:auto;right:10px}}
+@media (max-height:500px){#tyres{left:calc(50% + 20vw + 12px);bottom:6px}}
+body.touch #tyres{left:calc(50% + 17vw + 10px);bottom:max(6px,env(safe-area-inset-bottom))}
+#rubT{color:#ff8a5c;opacity:0;transition:opacity .15s} /* v1.68.2: kart rub tag */
 #bal{position:absolute;left:50%;bottom:62px;transform:translateX(-50%);width:min(300px,55vw);opacity:0;transition:opacity .2s}
 #bal .bar{height:10px;border-radius:5px;background:rgba(255,255,255,.18);overflow:hidden}
 #bal .fill{height:100%;width:0;background:#ff3b2f}
@@ -1189,7 +1197,8 @@ body.touch .kbd{display:none}
     <div id="sStrip"><div id="sZone"></div><div id="sKart"></div></div>
     <div id="sNote"></div>
   </div>
-  <div id="mom"><div class="tags"><span>Momentum</span><span id="slip">Slipstream</span></div><div class="bar"><div class="fill" id="momF"></div></div></div>
+  <div id="tyres"><div class="tg"><i id="ty0"></i><i id="ty1"></i><i id="ty2"></i><i id="ty3"></i></div><button id="tyBtn" type="button">R · New kart</button></div>
+  <div id="mom"><div class="tags"><span>Momentum</span><span id="rubT"></span><span id="slip">Slipstream</span></div><div class="bar"><div class="fill" id="momF"></div></div></div>
 </div>
 <div id="rotate" hidden><b>↻</b><h2>Turn your phone sideways</h2><p>Chaos Club plays in landscape. On iPhone, switch Rotation Lock off first.</p></div>
 <div id="hedit" hidden>

@@ -41,7 +41,7 @@ import { initCrazy, crazy } from './crazy.js';
 try { await Promise.race([Promise.all([document.fonts.load('400 56px Bungee'), document.fonts.load('700 36px Barlow')]), new Promise((r) => setTimeout(r, 2500))]); } catch (e) {}
 const $ = (id) => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-const DEF = { track: 0, road: 'normal', ghost: 'off', length: '1', view: 'chase', mirror: 'on', quality: isTouch ? 'low' : 'high', scene: 'jungle', fps: '30', assist: isTouch ? 'on' : 'off', tilt: 'off', tiltRange: 40, tiltDead: 2, tiltSm: 'normal', tiltInv: 'off', mouseInv: 'off', mouseSpd: 'normal', char: '3', rivals: 'on', bSize: 'medium', bShrink: 'on', bRounds: '2', bFloor: 'normal', bDiff: 'normal', bBots: 5, music: 60, sfx: 100, others: 'ahead', tune: { ...TUNE_DEFAULT } };
+const DEF = { track: 0, road: 'normal', ghost: 'off', length: '1', view: 'chase', mirror: 'on', slipBg: 'glass', quality: isTouch ? 'low' : 'high', scene: 'jungle', fps: '30', assist: isTouch ? 'on' : 'off', tilt: 'off', tiltRange: 40, tiltDead: 2, tiltSm: 'normal', tiltInv: 'off', mouseInv: 'off', mouseSpd: 'normal', char: '3', rivals: 'on', bSize: 'medium', bShrink: 'on', bRounds: '2', bFloor: 'normal', bDiff: 'normal', bBots: 5, music: 60, sfx: 100, others: 'ahead', tune: { ...TUNE_DEFAULT } };
 let S = DEF;
 try { const j = JSON.parse(localStorage.getItem('gk-settings') || 'null'); if (j) S = { ...DEF, ...j, tune: { ...TUNE_DEFAULT, ...(j.tune || {}) } }; } catch (e) {}
 const save = () => { try { localStorage.setItem('gk-settings', JSON.stringify(S)); } catch (e) {} };
@@ -988,6 +988,7 @@ $('mMore')?.addEventListener('click', () => $('gSet').click());
 const optDrawer = (on) => { document.querySelector('#menu .kset:not(#lobby)')?.classList.toggle('open', on); $('menu').classList.toggle('opts', on); };
 $('optTab')?.addEventListener('click', () => optDrawer(true)); $('optX')?.addEventListener('click', () => optDrawer(false));
 function syncSeg() {
+  document.body.classList.toggle('slipSolid', S.slipBg === 'solid'); // v1.70.4
   if (S.length !== '1') { S.length = '1'; save(); } // the 3x / 5x length buttons are gone: every map is its own fixed length now
   const launch = !!(TRACKS[Number(S.track) || 0]?.launch || TRACKS[Number(S.track) || 0]?.snow);
   const rr = document.querySelector('.seg[data-k="road"]')?.closest('.krow'); if (rr) rr.style.display = launch ? 'none' : '';

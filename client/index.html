@@ -138,6 +138,11 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
 #phys .slip .pt{margin-bottom:3px}
 body.touch #phys .slip{position:static;transform:none;width:auto;padding:0;background:none;margin-top:8px}
 @media (max-height:520px){#phys{top:142px;transform:none}#phys .slip{top:130px}}
+/* v1.70.4: the time gaps sit under the Slipstream box (PC); Solid option for the box */
+body:not(.touch) #gap{top:266px}
+@media (max-height:520px){body:not(.touch) #gap{top:218px}}
+body.slipSolid #phys .slip{background:#15241c;box-shadow:0 2px 8px #0008}
+body.touch.slipSolid #phys{background:#15241c}
 @media (max-height:430px){#phys{top:140px;transform:none;width:min(172px,30vw);padding:5px 8px;font-size:10.5px}#phys .dr{margin:0}#phys .pt{margin-bottom:2px}#phys .pt small{display:none}#phys .sb{margin:1px 0 3px}#sStrip{height:13px}#dNote,#sNote{font-size:10px;min-height:1.2em}}
 #slip{display:none}
 #mom{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);width:min(360px,60vw)}
@@ -989,6 +994,8 @@ body.touch .kbd{display:none}
   <span class="lbl" style="opacity:.8;margin-top:6px">Gravity Karts races</span><!-- v1.60: moved here from Race Setup -->
   <div class="row"><span class="lbl">Rival bots (remember how you raced)</span>
     <div class="seg" data-k="rivals"><button data-v="on">On</button><button data-v="off">Off</button></div><button type="button" id="rvReset" class="btn" style="margin-top:6px">Reset rivalries</button></div>
+  <div class="row"><span class="lbl">Slipstream box</span>
+    <div class="seg" data-k="slipBg"><button data-v="glass">Translucent</button><button data-v="solid">Solid</button></div></div>
   <div class="row"><span class="lbl">Mirror (V in a race)</span>
     <div class="seg" data-k="mirror"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
   <div class="row"><span class="lbl">Steering assist (straightens when you let go)</span>

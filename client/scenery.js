@@ -241,7 +241,7 @@ const fogCol = new THREE.Color();
 // ctx: { scene, SKY, hemi, sun, floor (mesh), dome (mesh) }
 export function applyLook(ctx, kind, quality) {
   const L = LOOK[kind], T = tier(quality); curKind = kind; curQ = quality;
-  ctx.SKY.set(L.fog); ctx.scene.fog.color.copy(ctx.SKY); const k = kind === 'snow' ? 0.85 : L.fogK || 1; ctx.scene.fog.near = T.fog[0] * k; ctx.scene.fog.far = T.fog[1] * k;
+  ctx.SKY.set(L.fog); ctx.scene.fog.color.copy(ctx.SKY); const k = kind === 'snow' ? 0.85 : L.fogK || 1; ctx.scene.fog.near = T.fog[0] * k; ctx.scene.fog.far = T.fog[1] * k; if (kind === 'snow') { ctx.scene.fog.near = Math.max(ctx.scene.fog.near, 40); ctx.scene.fog.far = Math.max(ctx.scene.fog.far, 190); } // v1.70.3: snow at 150 km/h needs to see further (Low and Lite phones were a white-out)
   ctx.hemi.color.set(L.hemiSky); ctx.hemi.groundColor.set(L.hemiGround); ctx.hemi.intensity = L.hemi; ctx.sun.color.set(L.sun); ctx.sun.intensity = L.sunI;
   ctx.floor.material.color.set(L.floor);
   const pos = ctx.dome.geometry.attributes.position, cols = ctx.dome.geometry.attributes.color, top = new THREE.Color(L.top), mid = new THREE.Color(L.mid), hor = new THREE.Color(L.hor), c = new THREE.Color();

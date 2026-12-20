@@ -475,7 +475,8 @@ export function stepKart(k, tr, tune, dt, o) {
     } else if (Math.abs(k.d - c) > wl) {
       // Past the barrier. A kart that left the ground high enough goes over it (no invisible wall) and keeps flying on its
       // heading; when it comes down outside the road it has left the track. In lane mode the dividers always hold.
-      if (k.over) { if (k.h <= AIR_H) offTrack(k); }
+      if (tr.snow && k.h > AIR_H && !k.crash) { k.d = c + Math.sign(k.d - c) * wl; if (Math.sin(k.psi) * Math.sign(k.d - c) > 0) k.psi *= 0.5; k.over = false; } // v1.70.3: ski map: the side nets keep a flying kart over the road (no crash in the air; the brick wall still bites on the ground)
+      else if (k.over) { if (k.h <= AIR_H) offTrack(k); }
       else if (!lane && k.h > wallTopAt(tr, k.s)) k.over = true;
       else wallHit(k, c, wl, dt, tr);
     } else k.over = false;

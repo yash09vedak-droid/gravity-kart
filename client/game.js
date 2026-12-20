@@ -736,6 +736,7 @@ function showRace(mode) {
   for (const m of meshes) dropKart(m);
   meshes = race.karts.map((k, i) => kartMesh(k, i, k === player));
   if (race.ghost) meshes.forEach((m, i) => { if (race.karts[i] !== player) ghostLook(m); }); // ghost mode: the others are see-through
+  if (tr.snow && !kartLoaded('ski')) { const r0 = race; loadKart('ski').then((ok) => { if (!ok || race !== r0 || !tr.snow) return; for (const m of meshes) dropKart(m); meshes = race.karts.map((k, i) => kartMesh(k, i, k === player)); if (race.ghost) meshes.forEach((m, i) => { if (race.karts[i] !== player) ghostLook(m); }); }); } // v1.70.3: a slow connection started the ski race before the ski kart arrived: swap it in when it does
   state = mode; camInit = false; resTimer = 0; shownOT = -1; finSeq = null; cdLast = null; recStart(); $('rpOpen').hidden = true;
   $('replay').style.display = 'none'; $('mirror').style.visibility = ''; $('rpTags').replaceChildren(); controls.enabled = false; if (finishPlane) finishPlane.visible = false;
   for (const m of balloonMeshes.values()) { scene.remove(m); m.material.dispose(); } balloonMeshes.clear();
@@ -1042,7 +1043,7 @@ $('mPad').addEventListener('click', openPad);
 $('padClose').addEventListener('click', () => { $('padBox').style.display = 'none'; });
 $('padCopy').addEventListener('click', () => { navigator.clipboard?.writeText($('padUrl').textContent).then(() => { $('padCopy').textContent = 'Copied'; setTimeout(() => { $('padCopy').textContent = 'Copy link'; }, 1500); }).catch(() => {}); });
 $('botR').addEventListener('input', (e) => { S.tune.bots = +e.target.value; $('botN').textContent = S.tune.bots; save(); buildTune(); });
-const startRace = () => { const id = Number(S.track) || 0; if (TRACKS[id]?.snow && skiBriefWanted()) skiBrief(newRace); else newRace(); }; // the snow map shows its briefing first (skippable)
+const startRace = () => { const id = Number(S.track) || 0; if (TRACKS[id]?.snow && skiBriefWanted()) skiBrief(() => { if (state === 'menu' && !online) newRace(); }); else newRace(); }; // v1.70.3: a friends' race that starts while the briefing is open is not replaced by a solo race when it closes // the snow map shows its briefing first (skippable)
 $('start').addEventListener('click', startRace);
 const leaveRace = () => (state === 'online' ? lobby.quit() : toMenu());
 // v1.54: on CrazyGames a short ad may play between races (never during one); the SDK decides how often
@@ -1237,8 +1238,10 @@ function jumpPop(dist, air, best) {
   clearTimeout(jumpPopEl._t); jumpPopEl._t = setTimeout(() => { jumpPopEl.style.opacity = 0; }, 2600);
 }
 let myBestJump = 0;
+let slipEl = null;
 function airHud(p) {
   if (tr.snow) skiHud(p);
+  slipEl = slipEl || document.querySelector('#phys .slip'); if (slipEl) slipEl.style.visibility = p.fallen > 0 || p.crash ? 'hidden' : ''; // v1.70.3: the fall / crash banners sit where the slipstream readout is
   const pi = $('pitchInd'), fl = !!p.fly && !(p.fallen > 0); // v1.67.7: also over the finish ramp (you can still balance there)
   if (fl && !wasFly) flyFrom = race.time; wasFly = fl;
   if (pi) {

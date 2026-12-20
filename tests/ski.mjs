@@ -160,3 +160,14 @@ test('air lean: S / Brake leans the rider back (nose up), Shift forward (nose do
   const fwd = att(1, 0), mid = att(0, 0), back = att(0, 1);
   assert.ok(fwd < mid && mid < back, `forward ${fwd.toFixed(2)} < neutral ${mid.toFixed(2)} < back ${back.toFixed(2)}`);
 });
+
+test('side nets: a kart that takes off at an angle stays over the road in the air and is never put off the track', () => {
+  const r = createRace(tr, T, 0, { humans: 1, seed: 1 }), k = r.karts[0], IN = new Map(); r.time = 5; r.started = true; k.ghost = 0; let outs = 0, kicked = false;
+  for (let t = 0; t < 120 * 200 && k.s < 2200 && !k.crash; t++) {
+    if (k.fly && !kicked) { k.psi = 0.08; kicked = true; }
+    IN.set(k.id, { steer: 0, brake: 0, tuck: k.fly ? bal(k) : 1, assist: false });
+    stepRace(r, tr, T, H, IN); if (k.out) outs++;
+    assert.ok(Math.abs(k.d) <= tr.halfW, `d ${k.d.toFixed(2)} at s ${k.s.toFixed(0)}`);
+  }
+  assert.ok(kicked, 'it flew'); assert.equal(outs, 0, 'never off the track');
+});

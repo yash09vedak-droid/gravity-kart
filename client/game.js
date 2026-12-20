@@ -1241,7 +1241,7 @@ let myBestJump = 0;
 let slipEl = null;
 function airHud(p) {
   if (tr.snow) skiHud(p);
-  slipEl = slipEl || document.querySelector('#phys .slip'); if (slipEl) slipEl.style.visibility = p.fallen > 0 || p.crash ? 'hidden' : ''; // v1.70.3: the fall / crash banners sit where the slipstream readout is
+  slipEl = slipEl || document.querySelector('#phys .slip'); { const air = p.fly && !(p.fallen > 0); for (const id of ['gapA', 'gapB']) { const g = $(id); if (g) g.style.visibility = air ? 'hidden' : ''; } } if (slipEl) slipEl.style.visibility = p.fallen > 0 || p.crash || (p.fly && !(p.fallen > 0)) ? 'hidden' : ''; // and in the air: the level meter (#pitchInd) sits in the same place // v1.70.3: the fall / crash banners sit where the slipstream readout is
   const pi = $('pitchInd'), fl = !!p.fly && !(p.fallen > 0); // v1.67.7: also over the finish ramp (you can still balance there)
   if (fl && !wasFly) flyFrom = race.time; wasFly = fl;
   if (pi) {
@@ -1603,7 +1603,7 @@ function updCamera(dt, t) {
     // at a gentle pace that picks up again, instead of whipping round at the normal follow speed
     const fell = p.fallen > 0; if (fellWas && !fell) camEase = 0.9; fellWas = fell; camEase = Math.max(0, camEase - dt);
     const eased = camEase > 0 ? 1 - camEase / 0.9 : 1; // 0 right after the respawn, 1 when it has settled
-    const f = camInit ? 1 - Math.exp(-dt * (mouseCam.moving() ? 12 : 2.5 + 4.5 * eased * eased)) : 1; // a moving mouse is followed tightly
+    const f = camInit ? 1 - Math.exp(-dt * (mouseCam.moving() ? 12 : (2.5 + 4.5 * eased * eased) * (tr.snow ? 3 : 1))) : 1; // v1.70.3: the ski map is fast: follow three times tighter so the kart stays big enough to see it tilt // a moving mouse is followed tightly
     camPos.lerp(want, f); camLook.lerp(look, camInit ? 1 - Math.exp(-dt * (4 + 8 * eased * eased)) : 1);
     camUp.lerp(vN.clone().multiplyScalar(0.35).addScaledVector(UP, 0.65).normalize(), 1 - Math.exp(-dt * 4));
   }

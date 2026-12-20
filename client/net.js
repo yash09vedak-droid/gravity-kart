@@ -93,7 +93,7 @@ export const GO_TICK = (() => { let n = 0; for (let t = -COUNTDOWN_MS / 1000; t 
 const HISTORY_MAX = 180;     // 1.5 s without an answer: stop running ahead and wait
 const SMOOTH_TAU = 0.045;    // seconds; a correction is 96% gone after 150 ms
 export const SNAP_OVER = 3;  // metres; a bigger error jumps straight to the server's answer
-const DRAWN = ['v', 'steer', 'brake', 'tuck', 'assist', 'tip', 'fallen', 'fallSide', 'ghost', 'slip', 'yaw', 'sliding', 'wallHit', 'balloon', 'daze', 'boosts', 'boostT', 'oil', 'oils', 'h', 'vy', 'out', 'wall', 'rubShow', 'burst', 'tyT', 'tyW']; // what gets copied onto the drawn kart
+const DRAWN = ['v', 'steer', 'brake', 'tuck', 'assist', 'tip', 'fallen', 'fallSide', 'ghost', 'slip', 'yaw', 'sliding', 'wallHit', 'balloon', 'daze', 'boosts', 'boostT', 'oil', 'oils', 'h', 'vy', 'out', 'wall', 'rubShow', 'burst', 'tyT', 'tyW', 'att', 'attV', 'fly', 'crash']; // what gets copied onto the drawn kart (v1.70.5: + the air pitch, the flight flag and the ski crash, so tilt, the level meter and the crash show online)
 
 // Runs your kart from your own inputs at once. Each snapshot restarts it from the server's version
 // and replays the inputs the server has not used yet.

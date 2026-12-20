@@ -170,3 +170,11 @@ test('no side nets: a kart that takes off at an angle flies over the low wall an
   }
   assert.ok(kicked, 'it flew'); assert.ok(outs > 0, 'it left the track');
 });
+
+test('online: the drawn kart carries the air pitch, the flight flag and the crash flag (tilt, level meter, crash show in friends rooms)', async () => {
+  const { Predictor } = await import('../client/net.js');
+  const k = makeKart(0, 300, 0, false, 1); Object.assign(k, { fly: 1, att: 0.31, attV: -0.2, crash: 1 });
+  const own = new Predictor(k, T, tr), out = {};
+  own.draw(H, out);
+  assert.equal(out.fly, 1); assert.equal(out.att, 0.31); assert.equal(out.attV, -0.2); assert.equal(out.crash, 1);
+});

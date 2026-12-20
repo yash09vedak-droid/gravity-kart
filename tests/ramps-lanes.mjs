@@ -19,6 +19,7 @@ test('race tracks keep the finish where it was and add a long run-off; plain tra
     const plain = buildTrack(id), race = trackFor(id); // v1.49.5: lengths are exact now; the extra run-off point nudges the end by a metre or two
     assert.ok(Math.abs(race.fin - finishS(plain)) <= 3, `${TRACKS[id].name}: finish moved from ${finishS(plain)} to ${race.fin}`);
     assert.ok(race.len - race.fin > 120, 'run-off');
+    if (TRACKS[id].snow) { assert.equal(race.ramps.length, 0, 'snow tracks have no finish ramp'); continue; }
     assert.equal(race.ramps.length, 1); assert.equal(race.ramps[0].w, race.halfW, 'the ramp spans the road'); assert.equal(plain.ramps.length, 0);
   }
   assert.equal(finishS(buildTrack(0)), buildTrack(0).len - FINISH_PAD);

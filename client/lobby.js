@@ -158,7 +158,7 @@ export function initLobby({ getTune, onOpen, onBack = null, onRace, getChar = ()
     [...$('lGroups').children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.g === g)));
     [...$('lTrack').children].forEach((b) => { b.setAttribute('aria-pressed', String(+b.dataset.track === (room.settings.track || 0))); b.disabled = !host; b.hidden = groupOf(+b.dataset.track) !== g; });
     $('lOilRow').hidden = room.settings.mode !== 'oil' || room.settings.lanes; $('lOil').value = room.settings.oils || 3; $('lOilN').textContent = room.settings.oils || 3; $('lOil').disabled = !host;
-    const launch = !!TRACKS[room.settings.track || 0]?.launch;
+    const launch = !!(TRACKS[room.settings.track || 0]?.launch || TRACKS[room.settings.track || 0]?.snow);
     [...$('lGhost').children].forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.ghost === (room.settings.ghost ? '1' : '0'))); b.disabled = !host || room.settings.lanes; }); // lanes have no contact anyway
     const road = room.settings.lanes ? 'lanes' : room.settings.narrow ? 'narrow' : 'normal';
     [...$('lRoad').children].forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.road === road)); b.disabled = !host || launch; });

@@ -12,7 +12,7 @@ test('every map is in exactly one of the four groups', () => {
 });
 test('the groups hold the expected maps', () => {
   const names = (g) => groupMaps(g).map((id) => TRACKS[id].name);
-  assert.deepEqual(names('air'), ['Launch Pad', 'Skyfall']);
+  assert.deepEqual(names('air'), ['Launch Pad', 'Skyfall', 'Ski Flying']);
   assert.deepEqual(names('quick'), ['Hillside', 'Razor', 'Slalom', 'Straight Drop', 'Misty Pass']);
   assert.deepEqual(names('long'), ['Long Haul', 'Switchback Ridge', 'Sheer Drop', 'Grand Descent', 'Free Fall']);
   assert.deepEqual(names('extreme'), ['Cliff Run', 'Endless Slope', 'Endless Plunge', 'Terminal Velocity']);

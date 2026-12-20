@@ -179,6 +179,80 @@ const LAUNCH_B = route([
   ['S', 240], ['L', 180, 18], ['S', 200], ['R', 90, 18], ['S', 220], ['L', 140, 17], ['S', 180],
 ]);
 
+// ---- Ski Flying (v1.70.0): snow, five ski jumps with a landing slope shaped like a real ski-flying hill ----
+// Everything here is plain numbers. A jump unit is: link (twisty) -> in-run (steep, builds speed) -> take-off table (11 degrees) -> flight (5.5 s at the
+// design speed, gravity in the air only 35%) -> landing slope (follows the flight path, steepens to 36 degrees) -> flat run-out -> short counter-slope.
+// The landing slope is computed from the flight itself (the same drag and gravity the sim uses), so a kart at the design speed comes down parallel to it.
+export const SKI = { airG: 0.35, rollSnow: 0.04, tableG: 0.19, capG: 0.73, designT: 5.2, vLink: 19, vTarget: 26.5, cross: 0.18, linkG: 0.07, pop: 0, vLip: 0, K: 0, jumps: [], zones: [] };
+const POP = 3.4; // m/s pushed up off the end of the take-off table
+const ENTRY = 70; // metres of curved entry from the link into the in-run: a crest, so it must be gentle or the kart leaves the road there
+const SKI_G = 9.81, SKI_C = 0.0011, SKI_SLOPE = 1.3; // gravity, air drag, default Tuning slope (what the sim uses)
+function skiFlight(v0, pop, T, dtF = 0.005, airG = SKI.airG) { // lip at (0,0): path of a kart leaving at v0 with the table's downward speed plus the pop; returns x(t), y(t), slope arrays up to T
+  let x = 0, y = 0, vx = v0, vy = -SKI.tableG * v0 + pop; const X = [0], Y = [0], S = [SKI.tableG - pop / v0];
+  for (let t = 0; t < T; t += dtF) { vx -= SKI_C * vx * vx * dtF; vy -= SKI_G * airG * dtF; x += vx * dtF; y += vy * dtF; X.push(x); Y.push(y); S.push(-vy / vx); }
+  return { X, Y, S };
+}
+const ssm = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+function skiBuild() {
+  // 1. lip speed: coast down the in-run from the link speed until the design speed is reached (1D version of the sim's own sums)
+  const gIn = 0.5; let v = SKI.vLink, L = 0;
+  const acc = (g, vv) => SKI_G * g * SKI_SLOPE - SKI.rollSnow * SKI_G - SKI_C * vv * vv;
+  for (let s = 0; s < ENTRY; s += 0.5) { const g = SKI.linkG + (gIn - SKI.linkG) * ssm(s / ENTRY); v = Math.sqrt(Math.max(1, v * v + 2 * acc(g, v) * 0.5)); } // the curved entry
+  while (v < SKI.vTarget && L < 200) { v = Math.sqrt(v * v + 2 * acc(gIn, v) * 0.5); L += 0.5; }
+  const inRun = L, TABLE = 9, TRANS = 15; // the transition to the table is steep -> table, so it only adds a little
+  for (let s = 0; s < TRANS + TABLE; s += 0.5) { const g = gIn + (SKI.tableG - gIn) * ssm(s / TRANS); v = Math.sqrt(Math.max(1, v * v + 2 * acc(g, v) * 0.5)); }
+  SKI.vLip = v;
+  // 2. the pop that makes the path as steep as the landing slope at the design time
+  // 2. the push off the lip is fixed (POP); the air gravity is solved so that at the design time the path is as steep as the landing slope plus the crossing angle
+  SKI.pop = POP; let lo = 0.15, hi = 1, f;
+  for (let i = 0; i < 40; i++) { const gA = (lo + hi) / 2; f = skiFlight(v, POP, SKI.designT, 0.005, gA); if (f.S[f.S.length - 1] > SKI.capG + SKI.cross) hi = gA; else lo = gA; }
+  SKI.airG = (lo + hi) / 2;
+  f = skiFlight(v, SKI.pop, SKI.designT + 3); const iK = Math.round(SKI.designT / 0.005); SKI.K = f.X[iK];
+  // clearance of the surface below the path: starts at 0 matching the table (slope pop/v), comes back to 0 at K crossing it at a small angle (cross)
+  const K = SKI.K, a1 = K * SKI.pop / v, a3 = a1 - K * SKI.cross, a2 = -2 * a1 + K * SKI.cross;
+  // 3. grade after the lip, 1 m apart: surface = path - clearance up to K, then hold the steepest slope, flatten, counter-slope, back to the link
+  const HOLD = 90, FLAT = 100, g = [];
+  const yAt = (x) => { const i = Math.min(f.X.length - 2, Math.max(0, f.X.findIndex((q) => q >= x))); const a = f.X[i], b = f.X[i + 1], w = b > a ? (x - a) / (b - a) : 0; return f.Y[i] + (f.Y[i + 1] - f.Y[i]) * w; };
+  const surf = (x) => { const u = x / K; return yAt(x) - (a1 * u + a2 * u * u + a3 * u * u * u); };
+  for (let x = 0; x < K; x++) g.push(-(surf(x + 1) - surf(x)));
+  const gK = g[g.length - 1], cap = Math.min(SKI.capG, gK);
+  for (let x = 0; x < HOLD; x++) g.push(cap + (gK - cap) * (1 - x / HOLD));
+  for (let x = 0; x < FLAT; x++) g.push(SKI.linkG + (cap - SKI.linkG) * (1 - ssm(x / FLAT))); // never flat or uphill: a stopped kart can always roll on
+  // 4. the take-off side: link -> in-run (curved entry) -> in-run -> table
+  const pre = [];
+  for (let s = 0; s < ENTRY; s++) pre.push(SKI.linkG + (gIn - SKI.linkG) * ssm((s + 0.5) / ENTRY));
+  for (let s = 0; s < inRun; s++) pre.push(gIn);
+  for (let s = 0; s < TRANS; s++) pre.push(gIn + (SKI.tableG - gIn) * ssm((s + 0.5) / TRANS));
+  for (let s = 0; s < TABLE; s++) pre.push(SKI.tableG);
+  return { pre, post: g, lipAt: pre.length };
+}
+const SKI_UNIT = skiBuild();
+const SKI_LINKS = [ // twisty stretches between the jumps (net heading change zero), a little tighter each time
+  [['S', 170], ['R', 60, 80], ['S', 60], ['L', 120, 70], ['S', 50], ['R', 60, 80], ['S', 140]],
+  [['S', 170], ['L', 70, 70], ['S', 40], ['R', 140, 60], ['S', 40], ['L', 70, 70], ['S', 150]],
+  [['S', 170], ['R', 90, 65], ['S', 40], ['L', 150, 60], ['S', 30], ['R', 60, 65], ['S', 160]],
+  [['S', 170], ['L', 60, 70], ['R', 120, 60], ['L', 60, 70], ['S', 50], ['R', 90, 60], ['L', 90, 60], ['S', 150]],
+];
+function skiRoute() {
+  const zone = SKI_UNIT.pre.length + SKI_UNIT.post.length, cmds = [['S', 200 + zone + 20]], jumps = [], zones = []; // 200 m of start (steeper, so the first jump is entered at the same speed as the others), then the first unit
+  let at = 200; const grade = new Float32Array(6600).fill(0.07); for (let i = 0; i < 200; i++) grade[i] = 0.12 * (1 - ssm((i - 150) / 50) * 0.42);
+  const put = (s0f) => { // lay one jump unit that starts at s0
+    const s0 = Math.round(s0f);
+    SKI_UNIT.pre.forEach((g, i) => { grade[s0 + i] = g; }); const lip = s0 + SKI_UNIT.lipAt; jumps.push(lip); zones.push([s0, s0 + zone]);
+    SKI_UNIT.post.forEach((g, i) => { grade[lip + i] = g; });
+  };
+  put(at); at += zone;
+  let s = at + 20;
+  for (let u = 1; u < 5; u++) {
+    const link = SKI_LINKS[u - 1]; cmds.push(...link); const L = link.reduce((a, [c, x, r]) => a + (c === 'S' ? x : r * x * Math.PI / 180), 0); s += L;
+    cmds.push(['S', zone + 20]); put(s); s += zone + 20;
+  }
+  cmds.push(['S', 150]); // after the fifth run-out: the finish straight
+  return { ctrl: turtle(cmds), grade, jumps, zones, length: s + 150 };
+}
+const SKI_ROUTE = skiRoute();
+SKI.jumps = SKI_ROUTE.jumps; SKI.zones = SKI_ROUTE.zones;
+
 export const TRACKS = [
   { name: 'Hillside', blurb: 'banked hairpins', ctrl: HILLSIDE, grade: hill, minGrade: 0.03, smooth: 8 },
   { name: 'Long Haul', blurb: 'a marathon of long wiggly lanes', ctrl: LONG_HAUL, grade: (s) => 0.055 + 0.02 * Math.sin(s / 170) + 0.012 * Math.sin(s / 53) + (s < 60 ? -0.01 : 0), minGrade: 0.03, smooth: 8 },
@@ -203,6 +277,7 @@ export const TRACKS = [
   { name: 'Endless Slope', blurb: '10 km dead straight on one constant slope: no bumps, no flats, the speed just keeps building', ctrl: line(10000), grade: () => 0.09, minGrade: 0.05, smooth: 5, abreast: 4, jumps: 0 },
   { name: 'Endless Plunge', blurb: '10 km dead straight on one constant steep slope: a 2,000 m fall, speed building all the way', ctrl: line(10000), grade: () => 0.2, minGrade: 0.05, smooth: 5, abreast: 4, jumps: 0 },
   { name: 'Cliff Run', blurb: '8 km dead straight on one constant 50% slope: a 4,000 m fall', ctrl: line(8000), grade: () => 0.5, minGrade: 0.05, smooth: 5, abreast: 4, jumps: 0 },
+  { name: 'Ski Flying', blurb: 'five ski jumps on snow: fly 5 seconds, land on the slope', ctrl: SKI_ROUTE.ctrl, grade: (s) => SKI_ROUTE.grade[Math.round(s)] ?? 0.05, minGrade: -0.3, smooth: 0, exact: true, halfW: 7, abreast: 4, jumps: 0, jumpKick: 0, snow: true, airG: SKI.airG, lipPop: 0, skiJumps: SKI_ROUTE.jumps },
 ];
 export const TRACK_COUNT = TRACKS.length;
 export const ALL_LENGTHS = [1]; // (v1.50: no more length buttons; the plumbing stays so old saves and rooms still load)

@@ -39,7 +39,7 @@ export const MAP_GROUPS = [
   { id: 'extreme', name: 'Extreme', sub: '10 km or huge drops' }
 ];
 export function groupOf(id) {
-  if (TRACKS[id]?.launch) return 'air';
+  if (TRACKS[id]?.launch || TRACKS[id]?.snow) return 'air';
   const s = trackSummary(id);
   if (s.metres < 2500) return 'quick';
   if (s.metres >= 10000 || s.drop >= 900) return 'extreme';

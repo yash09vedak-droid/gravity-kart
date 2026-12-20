@@ -70,7 +70,7 @@ test('a slow kart only hops; the plain profile (buildTrack) has no jumps', () =>
 
 test('narrow road: walls are closer, bots still finish every track', () => {
   for (let id = 0; id < TRACKS.length; id++) {
-    if (TRACKS[id].launch) { assert.equal(trackFor(id, true).halfW, HALF_W, 'launch maps keep their own road'); continue; }
+    if (TRACKS[id].launch || TRACKS[id].snow) { assert.equal(trackFor(id, true).halfW, TRACKS[id].halfW || HALF_W, 'launch and snow maps keep their own road'); continue; }
     const tr = trackFor(id, true); assert.equal(tr.halfW, NARROW_W); assert.notEqual(tr, trackFor(id));
     const race = createRace(tr, T, 7, { humans: 1, seed: 7, shuffle: true }), inputs = new Map();
     let t = 0, maxD = 0;

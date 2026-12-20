@@ -728,7 +728,7 @@ function ghostLook(g) {
 }
 function newRace() {
   online = null; setTrack(Number(S.track) || 0); splits = new Map();
-  race = createRace(tr, S.tune, S.tune.bots, { shuffle: true, lanes: S.road === 'lanes' && !TRACKS[tr.id]?.launch, ghost: S.ghost === 'on' });
+  race = createRace(tr, S.tune, S.tune.bots, { shuffle: true, lanes: S.road === 'lanes' && !(TRACKS[tr.id]?.launch || TRACKS[tr.id]?.snow), ghost: S.ghost === 'on' });
   player = race.karts[race.karts.length - 1]; // the human is the last kart; its grid slot is random
   setupRivals(); startRun();
   showRace('race');
@@ -951,7 +951,7 @@ const optDrawer = (on) => { document.querySelector('#menu .kset:not(#lobby)')?.c
 $('optTab')?.addEventListener('click', () => optDrawer(true)); $('optX')?.addEventListener('click', () => optDrawer(false));
 function syncSeg() {
   if (S.length !== '1') { S.length = '1'; save(); } // the 3x / 5x length buttons are gone: every map is its own fixed length now
-  const launch = !!TRACKS[Number(S.track) || 0]?.launch;
+  const launch = !!(TRACKS[Number(S.track) || 0]?.launch || TRACKS[Number(S.track) || 0]?.snow);
   const rr = document.querySelector('.seg[data-k="road"]')?.closest('.krow'); if (rr) rr.style.display = launch ? 'none' : '';
   document.querySelectorAll('.seg[data-k]').forEach((seg) => {
     const k = seg.dataset.k;
@@ -1158,8 +1158,11 @@ function updHud() {
   airHud(p);
   $('slip').style.opacity = w.slip > 0.05 ? 1 : 0;
   { const ty = w.tyT, tw = w.tyW, bu = w.burst | 0, anyT = ty && (ty[0] + ty[1] + ty[2] + ty[3] + tw[0] + tw[1] + tw[2] + tw[3] > 0.04 || bu), box = $('tyres'); // v1.69.0: tyre widget
-    box.style.opacity = anyT ? 1 : 0; box.style.pointerEvents = bu && w === player ? 'auto' : 'none';
-    if (anyT) { for (let i = 0; i < 4; i++) { const el = tyEls[i], b = (bu >> i) & 1; el.style.background = b ? '#222' : `hsl(${Math.round(120 - 120 * Math.min(1, ty[i]))},75%,${48 - tw[i] * 14}%)`; el.textContent = b ? '✕' : ''; el.style.opacity = b ? 1 : 0.55 + 0.45 * Math.min(1, ty[i] * 2 + tw[i]); el.style.borderColor = !b && tw[i] > 0.6 ? '#fff' : 'transparent'; } $('tyBtn').style.display = bu && w === player ? 'block' : 'none'; }
+    const down = w.crash ? 1 : 0, snow = !!tr.snow; box.querySelector('.tg').style.display = snow ? 'none' : ''; // v1.70.0: on snow there are no tyres; a crash still gets the R button
+    box.style.opacity = anyT && !snow || down ? 1 : 0; box.style.pointerEvents = (bu || down) && w === player ? 'auto' : 'none';
+    if (down && w === player) $('tyBtn').style.display = 'block';
+    else if (anyT) { for (let i = 0; i < 4; i++) { const el = tyEls[i], b = (bu >> i) & 1; el.style.background = b ? '#222' : `hsl(${Math.round(120 - 120 * Math.min(1, ty[i]))},75%,${48 - tw[i] * 14}%)`; el.textContent = b ? '✕' : ''; el.style.opacity = b ? 1 : 0.55 + 0.45 * Math.min(1, ty[i] * 2 + tw[i]); el.style.borderColor = !b && tw[i] > 0.6 ? '#fff' : 'transparent'; } $('tyBtn').style.display = bu && w === player ? 'block' : 'none'; }
+    else $('tyBtn').style.display = 'none';
   }
   { const rl = (w.rubShow || 0) * 3.6, rt = $('rubT'); rt.style.opacity = rl > 0.05 ? 1 : 0; if (rl > 0.05) rt.textContent = `Rub −${rl.toFixed(1)} km/h`; } // v1.68.2: why you slowed when karts touched side by side
   const bal = $('bal'); const showBal = p.tip > 0.02 || Math.abs(p.steer) > 1.02;

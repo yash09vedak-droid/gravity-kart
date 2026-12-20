@@ -7,10 +7,10 @@ import { trackSummary, byLength, statLine, countTurns } from '../shared/tracksta
 import { RaceRun } from '../server/race.js';
 import { Room } from '../server/room.js';
 
-const NAMED = { 7: ['Switchback Ridge', 4000], 8: ['Grand Descent', 7000], 9: ['Sheer Drop', 5000], 10: ['Free Fall', 8000], 11: ['Terminal Velocity', 12000], 12: ['Misty Pass', 1917], 13: ['Endless Slope', 10000], 14: ['Endless Plunge', 10000], 15: ['Cliff Run', 8000] };
+const NAMED = { 7: ['Switchback Ridge', 4000], 8: ['Grand Descent', 7000], 9: ['Sheer Drop', 5000], 10: ['Free Fall', 8000], 11: ['Terminal Velocity', 12000], 12: ['Misty Pass', 1917], 13: ['Endless Slope', 10000], 14: ['Endless Plunge', 10000], 15: ['Cliff Run', 8000], 16: ['Ski Flying', 5539] };
 
 test('every map has one length, and the long ones are their own named routes', () => {
-  assert.equal(TRACKS.length, 16);
+  assert.equal(TRACKS.length, 17);
   for (let id = 0; id < TRACKS.length; id++) assert.deepEqual(lengthsOf(id), [1], `${TRACKS[id].name} has one length`);
   assert.equal(new Set(TRACKS.map((t) => t.name)).size, TRACKS.length, 'every map has its own name');
   assert.equal(trackFor(1, { length: 5 }), trackFor(1), 'an old saved length changes nothing');
@@ -49,7 +49,7 @@ test('map facts for the buttons: length, turns, drop', () => {
 test('the host cannot pick a length any more: the old setting is ignored', () => {
   const host = { id: 1, name: 'H', color: 0, device: 'pc', send() {} }, room = new Room('ABCD'); room.add(host);
   room.setSettings(host, { track: 12, length: 10 }); assert.equal(room.settings.track, 12); assert.equal(room.settings.length, 1);
-  room.setSettings(host, { track: 16 }); assert.equal(room.settings.track, 12, 'there are 16 maps (0 to 15)');
+  room.setSettings(host, { track: 17 }); assert.equal(room.settings.track, 12, 'there are 17 maps (0 to 16)');
   const run = new RaceRun({ players: [host], bots: 1, tune: T, now: () => 0, seed: 1, track: 11, length: 10 }); run.begin(); assert.ok(run.track.fin > 11900 && run.track.fin < 12100); run.stop();
   const lp = new RaceRun({ players: [host], bots: 1, tune: T, now: () => 0, seed: 1, track: 5, lanes: true, narrow: true });
   lp.begin(); assert.equal(lp.lanes, 0, 'launch maps ignore lanes and narrow'); assert.equal(lp.track.halfW, 4.2); lp.stop();

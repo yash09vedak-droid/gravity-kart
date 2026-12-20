@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TRACKS, defFor, lengthsOf } from './tracks.js';
+import { TRACKS, defFor, lengthsOf, SKI } from './tracks.js';
 
 export const G = 9.81;
 export const HALF_W = 4.2;
@@ -51,6 +51,11 @@ export const skillToLevel = (sk) => BOT_LEVELS.reduce((best, v, i) => (Math.abs(
 export const BUMP_LEN = 2.3, BUMP_WID = 1.45;
 // v1.68.2: kart rub. Karts side by side that touch scrub each other's tyres: both lose the same speed. tune.rub is the share of real-world strength
 // (0 = off, 1 = real; default 0.4). Real is about 0.75 m/s2, which would cancel a gravity kart's whole downhill push (about 0.24 m/s2 on average), so we ship a soft version.
+// v1.70.0: snow and the ski-kart (tracks with tr.snow). Steering is edge tilt: a skier tilts the skis, the more tilt the tighter the carve (radius = SIDECUT / tan(edge)).
+// Skis grip snow less than tyres grip tar (SNOW_GRIP), the brake is a claw in the snow, and snow friction replaces rolling resistance. Landing more than CRASH_MIS
+// off the slope, or tipping over, is a crash: the kart slides on (friction SLIDE_MU) and stays down until R, or CRASH_AUTO seconds (bots: BOT_RESET).
+export const SIDECUT = 14, EDGE_MAX = 0.9, SNOW_GRIP = 0.62, SNOW_BRAKE = 0.7, SLIDE_MU = 0.3, CRASH_MIS = 0.44, CRASH_AUTO = 15, BOT_RESET = 2;
+export const SKI_ALIGN = 6, SKI_DAMP = 2.5, TRIM_TUCK = -0.10, TRIM_UP = 0.04; // in the air the kart weathervanes towards its flight path; tuck / sit up trims it
 // v1.69.0: tyres. Four tyres: index 0 front +d side, 1 front -d side, 2 rear +d side, 3 rear -d side (+d is the side psi > 0 turns towards).
 // Rubbing a kart or scraping a wall heats the tyres on that side; a hot tyre wears; a worn-out tyre bursts (bit i of k.burst).
 export const TY_RUB_HEAT = 0.4, TY_WALL_HEAT = 0.5, TY_COOL = 0.3, TY_HOT = 0.55, TY_WEAR = 0.3; // heat per s at full contact, 1/s cooling, heat where wear starts, wear per s at full heat
@@ -72,8 +77,11 @@ function tyreStep(k, dt) { // cool what was not heated this tick, wear what is h
   }
   k.tyHot = 0;
 }
+export function startCrash(k) { // down until R (or the timer): slides on, no control
+  k.crash = 1; k.crashT = 0; k.fallen = FALL_TIME; k.falls++; k.tip = 0; k.fly = 0; k.h = 0; k.vy = 0; k.steer = 0; k.brake = 0; k.tuck = 0;
+}
 export function respawnKart(k) { // fresh tyres, no momentum (the player asked for it)
-  k.burst = 0; k.tyT.fill(0); k.tyW.fill(0); k.tyHot = 0;
+  k.burst = 0; k.tyT.fill(0); k.tyW.fill(0); k.tyHot = 0; k.crash = 0; k.crashT = 0; k.fallen = 0; k.h = 0; k.vy = 0; k.fly = 0; k.tip = 0;
   k.v = 0; k.psi = 0; k.steer = 0; k.yaw = 0; k.tip = 0; k.ghost = Math.max(k.ghost, GHOST_TIME); k.respawns = (k.respawns || 0) + 1;
 }
 export const RUB_REAL = 0.75, RUB_CAP_REAL = 3.0, RUB_RAMP = 0.15, RUB_PATCH = 1.5; // m/s2 slow-down, m/s most one contact can cost, seconds to reach full strength, m of side overlap for a full tyre patch
@@ -96,9 +104,9 @@ const cache = new Map();
 export function trackFor(id = 0, opt = false) {
   const i = Number.isInteger(id) && id >= 0 && id < TRACKS.length ? id : 0;
   const { narrow = false, lanes = 0, length = 1 } = typeof opt === 'object' && opt ? opt : { narrow: !!opt };
-  const plain = !!TRACKS[i].launch; // launch maps keep their own road: no narrow road, no lanes
+  const plain = !!TRACKS[i].launch || !!TRACKS[i].snow; // launch maps keep their own road: no narrow road, no lanes
   const nl = lanes && !plain ? Math.max(2, Math.min(8, lanes | 0)) : 0, len = lengthsOf(i).includes(length) ? length : 1; // a designed longer version, or the normal one
-  const halfW = nl ? (nl * LANE_W) / 2 : narrow && !plain ? NARROW_W : HALF_W, key = `${i}|${halfW}|${nl}|${len}`;
+  const halfW = nl ? (nl * LANE_W) / 2 : narrow && !plain ? NARROW_W : TRACKS[i].halfW || HALF_W, key = `${i}|${halfW}|${nl}|${len}`;
   if (!cache.has(key)) cache.set(key, buildTrack(i, { jumps: true, halfW, lanes: nl, length: len }));
   return cache.get(key);
 }
@@ -244,13 +252,13 @@ export function buildTrack(id = 0, { jumps = false, halfW = HALF_W, lanes = 0, l
     grade[i] = s > lenBase ? 0.03 : Math.max(def.minGrade, def.grade(s)); // run-off: nearly flat
   }
   grade = smooth(grade, def.smooth);
-  if (jumps) grade = smooth(grade, 4); // race tracks: no sudden changes of slope (jumps are added after, on purpose)
+  if (jumps && !def.exact) grade = smooth(grade, 4); // race tracks: no sudden changes of slope (jumps are added after, on purpose)
   const fin = jumps ? Math.floor(lenBase) - FINISH_PAD : (n - 1) * DS - FINISH_PAD;
-  const jumpAt = jumps ? addJumps(kap, grade, n, Math.round(fin / DS), def.jumps ?? 3) : []; // three on the normal tracks; designed long ones say how many
+  const jumpAt = def.skiJumps ? def.skiJumps.slice() : jumps ? addJumps(kap, grade, n, Math.round(fin / DS), def.jumps ?? 3) : []; // three on the normal tracks; designed long ones say how many
   py[0] = 60;
   for (let i = 1; i < n; i++) py[i] = py[i - 1] - grade[i - 1] * DS;
   return { id, n, len: (n - 1) * DS, px, py, pz, tx, tz, kap, grade, bank, halfW, jumps: jumpAt, narrow: halfW < HALF_W, abreast: def.abreast || 2,
-    fin, ramps: jumps ? makeRamps(fin, halfW) : [], lanes, length, launch: !!def.launch, jumpKick: jumps ? def.jumpKick ?? JUMP_KICK : 0, edge, edgeK, bridge: def.bridge || null, scenery: def.scenery || null };
+    fin, ramps: jumps && !def.snow ? makeRamps(fin, halfW) : [], lanes, length, launch: !!def.launch, snow: !!def.snow, airG: def.airG ?? 1, jumpKick: jumps ? def.jumpKick ?? JUMP_KICK : 0, edge, edgeK, bridge: def.bridge || null, scenery: def.scenery || null };
 }
 
 export function sample(tr, s, o) {
@@ -283,7 +291,7 @@ export function makeRng(seed) {
 
 export function makeKart(id, s, d, isBot, skill, rng = Math.random) {
   return { id, s, d, psi: 0, v: 0, steer: 0, brake: 0, tuck: 0, isBot, skill, assist: false, rng, overtakes: 0, ahead: new Map(),
-    offset: (rng() - 0.5) * 1.4, slip: 0, sliding: 0, wallHit: 0, bump: 0, tip: 0, fallen: 0, fallSide: 1, ghost: 0, falls: 0, latG: 0, maxAir: 0, airTime: 0, scrapeT: 0, burst: 0, tyT: [0, 0, 0, 0], tyW: [0, 0, 0, 0], tyHot: 0, wallSide: 0, respawnHeld: 0, over: false, wall: 0, out: 0,
+    offset: (rng() - 0.5) * 1.4, slip: 0, sliding: 0, wallHit: 0, bump: 0, tip: 0, fallen: 0, fallSide: 1, ghost: 0, falls: 0, latG: 0, maxAir: 0, airTime: 0, scrapeT: 0, crash: 0, crashT: 0, burst: 0, tyT: [0, 0, 0, 0], tyW: [0, 0, 0, 0], tyHot: 0, wallSide: 0, respawnHeld: 0, over: false, wall: 0, out: 0,
     finished: false, finishTime: 0, yaw: 0, maxV: 0, balloon: 0, reload: 0, daze: 0, boosts: 0, boostT: 0, boostHeld: 0, h: 0, vy: 0, oil: 0, oils: 0, att: 0, attV: 0, fly: 0, landN: 0, landMis: 0, landLoss: 0 };
 }
 
@@ -333,8 +341,8 @@ export function stepKart(k, tr, tune, dt, o) {
   const aG = air ? 0 : G * o.grade * tune.slope * cp;
   // Speed is signed along the kart's heading: turned round to face uphill, gravity rolls it backwards down the hill.
   // Rolling resistance and the brake always oppose the motion and can hold the kart still, never push it the other way.
-  const roll = !air && Math.abs(k.v) > 0.05 ? ROLL * G + (k.burst ? TY_BURST_ROLL * popBits(k.burst) : 0) : 0; // burst tyres: bare metal drags
-  const dragK = dragCoef(tune, k.tuck, k.slip), br = air ? 0 : k.brake * 7 * tune.brake * (k.oil > 0 ? 0.3 : 1), hold = (air ? 0 : ROLL * G) + br;
+  const roll = !air && Math.abs(k.v) > 0.05 ? (tr.snow ? SKI.rollSnow * G : ROLL * G + (k.burst ? TY_BURST_ROLL * popBits(k.burst) : 0)) : 0; // burst tyres: bare metal drags; snow friction on skis
+  const dragK = dragCoef(tune, k.tuck, k.slip), br = air ? 0 : k.brake * 7 * tune.brake * (k.oil > 0 ? 0.3 : 1) * (tr.snow ? SNOW_BRAKE : 1), hold = (air ? 0 : tr.snow ? SKI.rollSnow * G : ROLL * G) + br;
   if (k.v >= 0) { // rolling forwards (the same sum as ever); coming to a stop, it starts rolling back only if gravity beats the brake and rolling resistance
     const vn = k.v + (aG - roll - dragK * k.v * k.v - br + (k.boostT > 0 && !air ? BOOST_ACCEL : 0)) * dt;
     k.v = vn >= 0 ? vn : Math.min(0, (aG + hold) * dt);
@@ -346,10 +354,10 @@ export function stepKart(k, tr, tune, dt, o) {
   // Steering asks for a share of the available grip. |steer| <= 1 stays near the limit;
   // holding past 1 (up to STEER_MAX) forces a drift: more turn, heavy speed scrub, rider load builds.
   const tuckF = k.tuck ? 0.6 : 1;
-  const lim = aLatMax(o, tune, Math.sign(k.steer) || 1) * Math.min(1, load / 0.8) * (k.oil > 0 ? OIL_GRIP : 1) * (k.burst ? 1 - 0.1 * popBits(k.burst) : 1); // on oil: almost no grip, so it slides out wide on a bend; only a really light kart (near take-off) loses grip; in the air, none
+  const lim = aLatMax(o, tune, Math.sign(k.steer) || 1) * Math.min(1, load / 0.8) * (k.oil > 0 ? OIL_GRIP : 1) * (k.burst ? 1 - 0.1 * popBits(k.burst) : 1) * (tr.snow ? SNOW_GRIP : 1); // on oil: almost no grip, so it slides out wide on a bend; only a really light kart (near take-off) loses grip; in the air, none
   const sa = k.burst ? steerAuth(k.burst) : 1; // front tyres gone: less steering
   const sc = Math.max(-1, Math.min(1, k.steer)) * sa;
-  const yawGeo = k.v * Math.tan(sc * 0.5) / 1.15 * tuckF;
+  const yawGeo = (tr.snow ? k.v * Math.tan(sc * EDGE_MAX) / SIDECUT : k.v * Math.tan(sc * 0.5) / 1.15) * tuckF; // skis: more edge, tighter carve
   const yawGrip = sv * k.steer * sa * lim * STEER_OVER / Math.max(av, 1) * tuckF;
   let yaw = air ? 0 : Math.abs(yawGeo) < Math.abs(yawGrip) ? yawGeo : yawGrip; // in the air the kart keeps its heading
   if (k.burst && !air) yaw += tyrePull(k.burst) * TY_PULL * Math.min(1, av / 8) * sv; // the dragging side pulls the kart round
@@ -366,13 +374,14 @@ export function stepKart(k, tr, tune, dt, o) {
   const tipLim = G * (TIP_G + Math.max(-0.3, Math.tan(Math.sign(yaw) * o.bank)));
   k.latG = latA / G;
   if (!air && !k.wall && latA > tipLim) k.tip += (latA / tipLim - 1) * 25 * dt; else k.tip = Math.max(0, k.tip - 1.5 * dt); // on a wall the wall carries the load
-  if (k.tip >= 1) { k.fallen = FALL_TIME; k.fallSide = -Math.sign(yaw) || 1; k.falls++; k.tip = 0; }
+  if (k.tip >= 1) { if (tr.snow) startCrash(k); else { k.fallen = FALL_TIME; k.falls++; k.tip = 0; } k.fallSide = -Math.sign(yaw) || 1; }
   const fac = Math.max(0.3, 1 - k.d * o.kap);
   const sdot = k.v * cp / fac;
   k.psi += (yaw - o.kap * sdot) * dt;
   if (!air && k.assist && Math.abs(k.steer) < 0.05 && (LEGACY.headingLimit || Math.abs(k.psi) <= 1.2)) k.psi -= k.psi * Math.min(1, 2.2 * dt); // the touch assist straightens a kart heading downhill, not one turned round
   k.psi = LEGACY.headingLimit ? Math.max(-1.2, Math.min(1.2, k.psi)) : wrapAngle(k.psi); // free to turn all the way round (v1.42.0); kept in -pi..pi
   k.s += sdot * dt;
+  if (tr.snow && !(k.h > AIR_H) && !k.fly) for (const j of tr.jumps) if (k.s - sdot * dt < j && k.s >= j) { k.vy = -o.grade * sdot + SKI.pop; k.h = Math.max(k.h, 0.001); break; } // the push off the end of the take-off table
   k.d += k.v * Math.sin(k.psi) * dt;
   k.yaw = yaw;
   // Height above the road. The kart moves like a thrown stone; the road can only push it up, never pull it down.
@@ -380,7 +389,7 @@ export function stepKart(k, tr, tune, dt, o) {
   if (!(k.h > 0)) k.vy = -o.grade * sdot; // on the road at the start of the tick: moving up or down with it
   sample(tr, k.s, o);
   const vRoad = -o.grade * sdot; // how fast the road under the kart is going up or down now
-  k.vy -= G * dt;
+  k.vy -= G * (k.fly ? tr.airG ?? 1 : 1) * dt; // snow tracks: the kart glides, gravity in the air is only airG of normal
   k.h += (k.vy - vRoad) * dt; // vy is the kart's own vertical speed, kept from the last tick
   if (k.h <= 0) {
     if (air) { // landing after a real flight (rolling through a dip is not a landing)
@@ -390,7 +399,9 @@ export function stepKart(k, tr, tune, dt, o) {
     }
     if (k.fly) { // v1.66: the end of a real flight: how far off parallel to the road it came down
       const mis = wrapAngle(k.att - -Math.atan(o.grade)), loss = landingLoss(mis);
-      k.v *= 1 - loss; k.landN = (k.landN || 0) + 1; k.landMis = mis; k.landLoss = loss; k.fly = 0;
+      if (tr.snow && Math.abs(mis) > CRASH_MIS) startCrash(k); // a landing too far off the slope: down
+      else k.v *= 1 - loss;
+      k.landN = (k.landN || 0) + 1; k.landMis = mis; k.landLoss = loss; k.fly = 0;
     }
     k.h = 0; k.vy = vRoad;
   }
@@ -398,10 +409,12 @@ export function stepKart(k, tr, tune, dt, o) {
   else if (k.h > AIR_H && !k.fly) { // flying from the moment it is clearly off the road until the wheels touch again
     k.fly = 1;
     if (tr.jumpKick) for (const j of tr.jumps) if (k.s > j - 20 && k.s < j + 6) { k.vy += k.v * tr.jumpKick; break; } // v1.66: leaving a jump: the steeper lip
-    k.attV += k.tuck ? -TAKEOFF_TUCK : TAKEOFF_UP * Math.min(1, k.v / 25); // v1.67.4: the posture you leave the lip in
+    if (!tr.snow) k.attV += k.tuck ? -TAKEOFF_TUCK : TAKEOFF_UP * Math.min(1, k.v / 25); // v1.67.4: the posture you leave the lip in
   }
   if (k.fly) { // flying: the rider's weight tips it (a kart can't flip right over: it stops at about 55 degrees nose-down, 45 nose-up)
-    k.attV += pitchAcc(k.tuck, k.v) * dt; k.att += k.attV * dt;
+    if (tr.snow) k.attV += (SKI_ALIGN * (Math.atan2(k.vy, Math.max(1, k.v)) + (k.tuck ? TRIM_TUCK : TRIM_UP) - k.att) - SKI_DAMP * k.attV) * dt; // glides: nose follows the flight path
+    else k.attV += pitchAcc(k.tuck, k.v) * dt;
+    k.att += k.attV * dt;
     if (k.att < -0.96) { k.att = -0.96; k.attV = Math.max(0, k.attV); } else if (k.att > 0.79) { k.att = 0.79; k.attV = Math.min(0, k.attV); }
   }
   else { // on the road: along the road, turning with it (what it takes off with)
@@ -561,8 +574,8 @@ export function botControl(k, tr, tune, o, o2, dt = 0) {
   const psiDes = psiAim !== null ? psiAim : Math.atan2(target - k.d, zone ? look * 0.4 : look);
   const yawDes = bend(o.kap) * k.v + (psiDes - k.psi) * (zone ? 4 : 2.5);
   const v = Math.max(k.v, 1);
-  const lim = aLatMax(o, tune, Math.sign(yawDes) || 1);
-  const sGeo = Math.atan(yawDes * 1.15 / v) / 0.5, sGrip = yawDes * v / (lim * STEER_OVER);
+  const gs = tr.snow ? SNOW_GRIP : 1, lim = aLatMax(o, tune, Math.sign(yawDes) || 1) * gs;
+  const sGeo = tr.snow ? Math.atan(yawDes * SIDECUT / v) / EDGE_MAX : Math.atan(yawDes * 1.15 / v) / 0.5, sGrip = yawDes * v / (lim * STEER_OVER);
   const smax = k.hot > 0 ? STEER_MAX : k.tip > 0.4 ? 1 : 1 + (1.05 - k.skill) * 3;
   k.steer = Math.max(-smax, Math.min(smax, Math.abs(sGeo) > Math.abs(sGrip) ? sGeo : sGrip));
   // a bot that went in too hot sometimes panics and yanks full lock for a moment
@@ -572,12 +585,12 @@ export function botControl(k, tr, tune, o, o2, dt = 0) {
   for (let j = 5; j <= 75; j += 5) {
     sample(tr, k.s + j, o2);
     const ak = Math.max(Math.abs(bend(o2.kap)), 0.002);
-    const vmax = Math.sqrt(aLatMax(o2, tune, Math.sign(o2.kap) || 1) * skill / ak);
+    const vmax = Math.sqrt(aLatMax(o2, tune, Math.sign(o2.kap) || 1) * gs * skill / ak);
     if (vmax < minV) minV = vmax;
     if (k.v * k.v > vmax * vmax + 2 * 7 * tune.brake * 0.8 * j) brake = 1;
   }
   const ak0 = Math.max(Math.abs(bend(o.kap)), 0.002);
-  const vNow = Math.sqrt(aLatMax(o, tune, Math.sign(o.kap) || 1) * skill / ak0);
+  const vNow = Math.sqrt(aLatMax(o, tune, Math.sign(o.kap) || 1) * gs * skill / ak0);
   if (k.v > vNow * 1.02) brake = 1;
   k.brake = brake;
   sample(tr, k.s + 25, o2);
@@ -616,7 +629,7 @@ export function applyInput(k, input, dt) {
   if (push && !k.boostHeld && k.boosts > 0 && !(k.boostT > 0) && !(k.fallen > 0)) { k.boosts--; k.boostT = BOOST_TIME; }
   k.boostHeld = push;
   const rs = input.respawn ? 1 : 0; // R: fresh kart, no speed (only if a tyre has burst)
-  if (rs && !k.respawnHeld && k.burst && !(k.fallen > 0)) respawnKart(k);
+  if (rs && !k.respawnHeld && (k.crash || (k.burst && !(k.fallen > 0)))) respawnKart(k);
   k.respawnHeld = rs;
 }
 
@@ -656,6 +669,12 @@ function tickStatus(k, dt, tr) {
   if (k.daze > 0) k.daze = Math.max(0, k.daze - dt);
   if (k.boostT > 0) k.boostT = Math.max(0, k.boostT - dt);
   if (k.oil > 0) k.oil = Math.max(0, k.oil - dt);
+  if (k.crash) { // v1.70.0: crashed on snow: slides on down the slope with friction until it stops; R (or the timer) puts a fresh kart here
+    k.crashT += dt; k.fallen = FALL_TIME; k.steer = 0; k.brake = 0; k.tuck = 0; k.h = 0; k.vy = 0; k.fly = 0;
+    if (k.crashT >= (k.isBot ? BOT_RESET : CRASH_AUTO)) { respawnKart(k); return false; }
+    sample(tr, k.s, CSO); k.v = Math.max(0, k.v + (G * CSO.grade * TUNE_DEFAULT.slope - SLIDE_MU * G - 0.003 * k.v * k.v) * dt);
+    return true;
+  }
   if (!(k.fallen > 0)) { k.out = 0; return false; }
   k.fallen -= dt; k.v *= Math.exp(-dt * 3); k.steer = 0; k.brake = 0; k.tuck = 0; k.h = 0; k.vy = 0; k.fly = 0;
   if (k.fallen <= 0) { k.fallen = 0; k.psi = 0; k.v = 2; k.ghost = GHOST_TIME; const c = k.laneC ?? 0, m = k.laneC != null ? k.laneW / 2 - 0.6 : Math.min(2.8, (tr?.halfW || HALF_W) - (tr?.launch ? RAMP_R + 0.1 : 0.9)); k.d = Math.max(c - m, Math.min(c + m, k.d)); }
@@ -671,7 +690,7 @@ function coast(k, tr) {
     else k.tuck = k.airTuck ? 1 : 0;
   }
 }
-const CO = {};
+const CO = {}, CSO = {};
 
 // One tick of one kart alone, for client prediction. Slipstream stays as the server last sent it,
 // bumps are left to the server, and only the server may start a fall or declare a finish.
@@ -683,9 +702,9 @@ export function predictKart(k, tr, tune, dt, input, o) {
   if (over && input) k.airTuck = input.brake > 0.1 ? 0 : input.tuck;
   if (!tickStatus(k, dt, tr) && over) coast(k, tr);
   if (k.fallen > 0) { k.s += k.v * Math.sign(Math.cos(k.psi) || 1) * dt; return; }
-  const falls = k.falls;
+  const falls = k.falls, crash0 = k.crash;
   stepKart(k, tr, tune, dt, o);
-  if (k.fallen > 0) { k.fallen = 0; k.tip = 0.99; k.falls = falls; } // hold the balance meter at the edge
+  if (k.fallen > 0) { k.fallen = 0; k.tip = 0.99; k.falls = falls; if (k.crash && !crash0) { k.crash = 0; k.crashT = 0; } } // hold the balance meter at the edge
 }
 
 const SO = {}, SO2 = {}; // scratch track samples for stepRace
@@ -717,7 +736,7 @@ export function stepRace(race, tr, tune, dt, inputs) {
       if (gap > DRAFT.MIN && gap < DRAFT.MAX && Math.abs(q.d - k.d) < DRAFT.SIDE) k.slip = Math.max(k.slip, draftSlip(gap));
     }
   }
-  const tyK = Math.max(0, Math.min(2, tune.tyre ?? TUNE_DEFAULT.tyre));
+  const tyK = tr.snow ? 0 : Math.max(0, Math.min(2, tune.tyre ?? TUNE_DEFAULT.tyre)); // no tyres on skis
   for (const k of K) {
     if (k.fallen > 0) { k.s += k.v * Math.sign(Math.cos(k.psi) || 1) * dt; continue; }
     stepKart(k, tr, tune, dt, SO);
@@ -792,14 +811,14 @@ const r2 = (x) => Math.round(x * 100) / 100, r3 = (x) => Math.round(x * 1000) / 
 const nib = (a) => { let n = 0; for (let i = 0; i < 4; i++) n |= Math.min(15, Math.round(a[i] * 15)) << (i * 4); return n; };
 const unnib = (n, a) => { for (let i = 0; i < 4; i++) a[i] = ((n >> (i * 4)) & 15) / 15; };
 export function packKart(k) {
-  const flags = (k.tuck ? 1 : 0) | (k.finished ? 2 : 0) | (k.fallSide > 0 ? 4 : 0) | (k.assist ? 8 : 0) | (k.balloon ? 16 : 0) | (k.boostHeld ? 32 : 0) | (k.out ? 64 : 0) | (k.wall ? 128 : 0) | (k.fly ? 256 : 0) | ((k.burst & 15) << 9);
+  const flags = (k.tuck ? 1 : 0) | (k.finished ? 2 : 0) | (k.fallSide > 0 ? 4 : 0) | (k.assist ? 8 : 0) | (k.balloon ? 16 : 0) | (k.boostHeld ? 32 : 0) | (k.out ? 64 : 0) | (k.wall ? 128 : 0) | (k.fly ? 256 : 0) | ((k.burst & 15) << 9) | (k.crash ? 8192 : 0);
   return [k.id, r2(k.s), r2(k.d), r3(k.psi), r2(k.v), r3(k.steer), r2(k.brake), r3(k.tip), r3(k.fallen), r2(k.ghost), r3(k.slip), r3(k.yaw), flags, r2(k.daze), k.boosts, r2(k.boostT), r2(k.h), r2(k.vy), r2(k.oil), k.oils, r3(k.att), r3(k.attV), r2(k.rubShow || 0), nib(k.tyT), nib(k.tyW)];
 }
 
 export function unpackKart(a, k) {
   const [id, s, d, psi, v, steer, brake, tip, fallen, ghost, slip, yaw, flags, daze = 0, boosts = 0, boostT = 0, h = 0, vy = 0, oil = 0, oils = 0, att = 0, attV = 0, rubShow = 0, tT = 0, tW = 0] = a;
   Object.assign(k, { id, s, d, psi, v, steer, brake, tip, fallen, ghost, slip, yaw, daze, boosts, boostT, h, vy, oil, oils, att, attV, rubShow, boostHeld: flags & 32 ? 1 : 0,
-    tuck: flags & 1 ? 1 : 0, finished: !!(flags & 2), fallSide: flags & 4 ? 1 : -1, assist: !!(flags & 8), balloon: flags & 16 ? 1 : 0, out: flags & 64 ? 1 : 0, wall: flags & 128 ? 1 : 0, fly: flags & 256 ? 1 : 0, burst: (flags >> 9) & 15 });
+    tuck: flags & 1 ? 1 : 0, finished: !!(flags & 2), fallSide: flags & 4 ? 1 : -1, assist: !!(flags & 8), balloon: flags & 16 ? 1 : 0, out: flags & 64 ? 1 : 0, wall: flags & 128 ? 1 : 0, fly: flags & 256 ? 1 : 0, burst: (flags >> 9) & 15, crash: flags & 8192 ? 1 : 0 });
   if (!k.tyT) { k.tyT = [0, 0, 0, 0]; k.tyW = [0, 0, 0, 0]; }
   unnib(tT, k.tyT); unnib(tW, k.tyW);
   return k;

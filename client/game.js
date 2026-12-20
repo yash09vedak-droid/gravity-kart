@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BOT_LEVELS, levelToSkill, skillToLevel, wrapAngle, LAND_TOL, HALF_W, FINISH_PAD, FALL_TIME, OFF_TIME, TUNE_DEFAULT, LANE_W, LAND_W, RAMP_L, RAMP_H, RAMP_AT, rampAt, RAMP_R, RAMP_WALL, wallAt, moveOn as moveOnCore, finishS, laneStarts, trackFor, sample, worldPos, createRace, stepRace, standings, dragForce, draftTarget, DRAFT, TUCK_CUT, wallTopAt, WALL_TOP } from '../shared/core.js';
+import { CRASH_AUTO, BOT_LEVELS, levelToSkill, skillToLevel, wrapAngle, LAND_TOL, HALF_W, FINISH_PAD, FALL_TIME, OFF_TIME, TUNE_DEFAULT, LANE_W, LAND_W, RAMP_L, RAMP_H, RAMP_AT, rampAt, RAMP_R, RAMP_WALL, wallAt, moveOn as moveOnCore, finishS, laneStarts, trackFor, sample, worldPos, createRace, stepRace, standings, dragForce, draftTarget, DRAFT, TUCK_CUT, wallTopAt, WALL_TOP } from '../shared/core.js';
 import { createMusic, pickSection } from './music.js';
 import { initFullscreen } from './fullscreen.js';
 import { createSfx } from './sfx.js';
@@ -34,6 +34,7 @@ import { byLength, statLine, MAP_GROUPS, groupOf, groupMaps } from '../shared/tr
 import { MISSIONS, TIERS, tierOpen, tierDone, inTier, titleFor, missionProgress, watchRun, tickRun, summarize } from '../shared/missions.js';
 import { getProgress, settleRace, noteAgain, doubleCoins, buyItem, equipItem, myKart } from './progress.js';
 import { GAME, GAME_NAME } from './which-game.js';
+import { skiBrief, skiBriefWanted } from './ski-brief.js'; // v1.70.3: the Ski Flying briefing
 import { setupIntro, offerIntro, playLesson, fillLessons, introOpen } from './intro.js'; // v1.65.2: Gravity Karts lessons (videos)
 import { initCrazy, crazy } from './crazy.js';
 
@@ -143,6 +144,13 @@ snowRoadTex.generateMipmaps = true; snowRoadTex.minFilter = THREE.LinearMipmapLi
 const snowWallTex = tex(256, 256, (g, w, h) => { // a bank of piled snow with a blue shadow at the foot and a bright crest
   const gr = g.createLinearGradient(0, h, 0, 0); gr.addColorStop(0, '#b9cfe6'); gr.addColorStop(0.6, '#eaf1f8'); gr.addColorStop(1, '#ffffff'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
   for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '190,210,232'},${0.15 + Math.random() * 0.3})`; g.beginPath(); g.arc(Math.random() * w, Math.random() * h, 2 + Math.random() * 9, 0, 7); g.fill(); }
+}, true);
+const brickWallTex = tex(512, 256, (g, w, h) => { // v1.70.3: the ski map's low brick wall: only the top 25% of this picture is above the snow (the rest is buried): a snow cap, then four courses of red brick
+  g.fillStyle = '#dfe9f2'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, 7);
+  const rows = 4, bh = (64 - 8) / rows;
+  for (let r = 0; r < rows; r++) for (let c = -1; c < 20; c++) { const x = c * 26 + (r % 2 ? 13 : 0), y = 8 + r * bh, v = 150 + Math.random() * 40; g.fillStyle = `rgb(${v},${v * 0.38 | 0},${v * 0.28 | 0})`; g.fillRect(x + 1, y + 1, 24, bh - 2); g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(x + 1, y + 1, 24, 2); }
+  g.fillStyle = 'rgba(255,255,255,.65)'; for (let i = 0; i < 26; i++) { g.beginPath(); g.ellipse(Math.random() * w, 8 + Math.random() * 4, 8 + Math.random() * 10, 3, 0, 0, 7); g.fill(); } // snow lying on the top row
 }, true);
 const grimeTex = tex(128, 128, (g, w, h) => { // darker at the kerb, fading towards the middle, a little blotchy
   const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, 'rgba(70,62,50,.55)'); gr.addColorStop(1, 'rgba(70,62,50,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
@@ -258,7 +266,8 @@ function buildWorld() {
       sample(tr, s, O); worldPos(O, side * (tr.halfW + 0.05), p);
       const u = -side * s / 10, free = !(tr.edge && tr.edge[Math.min(tr.n - 1, Math.round(s / DSTEP))] === side) && !(tr.bridge && tr.bridge.some(([b0, b1]) => s >= b0 && s <= b1)); // no board on the bridge: the steel railing stands there (v1.50) // launch maps: no barrier where the curved ramp is
       const ext = Math.max(0, wallTopAt(tr, s) - WALL_TOP); // v1.48: taller along the landing of each jump (same height the physics uses); the extra is plain concrete
-      pos.push(p.x, p.y - 1.5, p.z, p.x, p.y + 0.9, p.z, p.x, p.y + 0.9, p.z, p.x, p.y + 0.9 + ext, p.z); uv.push(u, 0, u, 1, u, 0.3, u, 0.3); // v1.49.1: the extra height sits ON TOP of the sign as its own plain-concrete strip (v1.48 ran the texture backwards over it: mirrored letters)
+      const topY = tr.snow ? WALL_TOP : 0.9; // the ski map: a brick-height wall, not the tall board
+      pos.push(p.x, p.y - 1.5, p.z, p.x, p.y + topY, p.z, p.x, p.y + topY, p.z, p.x, p.y + topY + ext, p.z); uv.push(u, 0, u, 1, u, 0.3, u, 0.3); // v1.49.1: the extra height sits ON TOP of the sign as its own plain-concrete strip (v1.48 ran the texture backwards over it: mirrored letters)
       if (row > 0 && free && prevFree) { const a = (row - 1) * 4; idx.push(a, a + 4, a + 1, a + 1, a + 4, a + 5, a + 2, a + 6, a + 3, a + 3, a + 6, a + 7); }
       row++; prevFree = free;
     }
@@ -266,7 +275,7 @@ function buildWorld() {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, wlam({ map: tr.snow ? snowWallTex : wallTex, side: THREE.DoubleSide })); m.receiveShadow = true; world.add(m);
+    const m = new THREE.Mesh(g, wlam({ map: tr.snow ? brickWallTex : wallTex, side: THREE.DoubleSide })); m.receiveShadow = true; world.add(m);
   }
   wall(-1); wall(1);
   if (tr.edge) { // launch maps: the bobsleigh wall on the outside of every corner (the road curves up into a quarter circle, then goes straight up)
@@ -673,8 +682,11 @@ function placeKart(k, mesh, t) {
   mesh.position.copy(vP);
   // body roll: leans outward as balance load builds; tips onto its side when the rider falls
   const fallAge = (k.out ? OFF_TIME : FALL_TIME) - k.fallen; // seconds since the kart went over (a fall off the road lasts longer)
-  const roll = k.fallen > 0 ? k.fallSide * Math.min(1.45, fallAge * 5) : -Math.sign(k.yaw) * Math.min(1, k.tip) * 0.22;
-  if (roll) { mesh.rotateZ(-roll); if (k.fallen > 0) mesh.position.addScaledVector(vN, 0.35 * Math.min(1, fallAge * 3)); else mesh.position.addScaledVector(vN, Math.abs(Math.sin(roll)) * 0.67); } // v1.62.1: lean on the outer wheel, so the inner side never dips into the road
+  if (k.crash) { if (ud.crashAt == null) ud.crashAt = t; } else ud.crashAt = null; // v1.70.3: a ski crash: the kart barrel-rolls twice, hops, and ends on its side while the rider is thrown clear
+  const cAge = ud.crashAt == null ? 0 : t - ud.crashAt, cu = Math.min(1, cAge / 1.4), cE = 1 - (1 - cu) * (1 - cu);
+  const roll = k.crash ? (k.fallSide || 1) * (cE * (4 * Math.PI) + Math.min(1, cAge * 3) * 1.45) : k.fallen > 0 ? k.fallSide * Math.min(1.45, fallAge * 5) : -Math.sign(k.yaw) * Math.min(1, k.tip) * 0.22;
+  if (k.crash) { mesh.rotateZ(-roll); mesh.position.addScaledVector(vN, 0.35 * Math.min(1, cAge * 3) + Math.sin(cu * Math.PI) * 1.1); }
+  else if (roll) { mesh.rotateZ(-roll); if (k.fallen > 0) mesh.position.addScaledVector(vN, 0.35 * Math.min(1, fallAge * 3)); else mesh.position.addScaledVector(vN, Math.abs(Math.sin(roll)) * 0.67); } // v1.62.1: lean on the outer wheel, so the inner side never dips into the road
   mesh.visible = !(k.ghost > 0 && Math.floor(t * 10) % 2 === 0 && !(k === player && S.view === 'pov'));
   const lean = -k.steer * 0.12 * Math.min(1, Math.abs(k.v) / 10);
   const up = mesh.userData.upper, w = ud.wob || (ud.wob = { p: 0, vp: 0, r: 0, vr: 0, sq: 0, vs: 0, lv: k.v, lh: 0, tuck: 0 });
@@ -687,6 +699,11 @@ function placeKart(k, mesh, t) {
   }
   w.tuck += ((k.tuck && !(k.fallen > 0) ? -0.85 : 0) - w.tuck) * 0.15;
   up.rotation.z = lean + w.r; up.rotation.x = w.tuck + w.p; up.scale.set(1 - w.sq * 0.4, 1 + w.sq, 1 - w.sq * 0.4); up.position.set(0, 0.46 + up.rotation.x * 0.06, 0.44 + up.rotation.x * 0.06); // tuck: negative x leans the rider FORWARD (the kart faces -z): chest down over the knees, head low over the bar
+  if (k.crash) { // the rider flies off sideways, then lies in the snow and slides on behind the kart
+    const side = k.fallSide || 1, ru = Math.min(1, cAge / 0.7), re = 1 - (1 - ru) * (1 - ru);
+    vS.set(0, 0, 0).addScaledVector(vX, side * 1.3 * re).addScaledVector(vN, -0.1 * re + Math.sin(ru * Math.PI) * 1.3).addScaledVector(vF, -0.9 * re).applyQuaternion(mesh.quaternion.clone().invert()); // out to the side, a hop, a little behind (track frame, turned into the kart's own)
+    up.position.add(vS); up.rotation.z += side * 1.4 * re; up.rotation.x = -1.1 * re;
+  }
   for (const pu of mesh.userData.pupils) pu.position.x = pu.userData.bx + Math.max(-1, Math.min(1, k.steer)) * 0.03 * (pu.userData.k ?? 1);
   mesh.userData.bar.rotation.y = -k.steer * 0.45; mesh.userData.lever.position.z = -0.07 + k.brake * 0.05;
   if (mesh.userData.wheels?.length) { // v1.67.5: wheels roll with the kart's speed (freewheeling in the air too), front wheels turn with the steering
@@ -701,7 +718,7 @@ function placeKart(k, mesh, t) {
     for (const ti of U.tilts) ti.rotation.z = -st * 0.55;
   }
   const bar = mesh.userData.bar; bar.updateMatrix(); up.updateMatrix(); // arms follow the shoulders and the steering gloves
-  for (const a of mesh.userData.arms) { vArmA.copy(a.shoulder).applyMatrix4(up.matrix); vArmB.copy(a.glove.position).applyMatrix4(bar.matrix); setLimb(a.arm, vArmA, vArmB); }
+  for (const a of mesh.userData.arms) { a.arm.visible = !k.crash; vArmA.copy(a.shoulder).applyMatrix4(up.matrix); vArmB.copy(a.glove.position).applyMatrix4(bar.matrix); setLimb(a.arm, vArmA, vArmB); }
   mesh.position.addScaledVector(vN, Math.sin(t * 40 + k.id) * 0.006 * Math.min(1, Math.abs(k.v) / 15));
   const blob = mesh.userData.blob; if (blob) { const h = k.h || 0; blob.position.y = 0.03 - h; blob.scale.setScalar(1 / (1 + h * 0.4)); } // shadow stays on the ground in a jump
   const label = mesh.userData.label; if (label) { const dl = mesh.position.distanceTo(camera.position); label.visible = dl < 70; const lw = Math.max(0.6, Math.min(2.2, dl * 0.09)); label.scale.set(lw, lw * 0.25, 1); } // far names are only clutter; up close they shrink so they never cover the screen
@@ -757,6 +774,7 @@ function onlineRace(o) {
   online = o; splits = new Map(); setTrack(o.trackId || 0, { narrow: o.narrow, lanes: o.lanes, length: o.length }); race = o.race; player = race.karts[o.myId]; o.others = S.others === 'behind' ? 'behind' : 'ahead';
   for (const k in keys) keys[k] = false; startRun();
   showRace('online');
+  if (tr.snow && skiBriefWanted()) skiBrief(); // online the countdown does not wait: the briefing sits on top until it is skipped or read
 }
 // Behind the Play with Friends panel: the live scene of the menu it was opened from (a room link: the Chaos Club home scene)
 function lobbyScene(src) {
@@ -797,7 +815,7 @@ addEventListener('keydown', (e) => {
   if (state === 'online') AU.init(); // a guest's first key press may be what unlocks sound
   if (e.code === 'KeyT' && state !== 'online') toggleTune();
   if (e.code === 'KeyM') AU.toggle();
-  if (e.code === 'Enter' && state === 'menu' && $('menu').style.display !== 'none' && !lobby.isOpen()) newRace(); // not in a friends' room (v1.60.2: the room panel sits in the menu)
+  if (e.code === 'Enter' && state === 'menu' && $('menu').style.display !== 'none' && !lobby.isOpen()) startRace(); // not in a friends' room (v1.60.2: the room panel sits in the menu)
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { online?.release(); sumo.online()?.release(); } });
@@ -1024,7 +1042,8 @@ $('mPad').addEventListener('click', openPad);
 $('padClose').addEventListener('click', () => { $('padBox').style.display = 'none'; });
 $('padCopy').addEventListener('click', () => { navigator.clipboard?.writeText($('padUrl').textContent).then(() => { $('padCopy').textContent = 'Copied'; setTimeout(() => { $('padCopy').textContent = 'Copy link'; }, 1500); }).catch(() => {}); });
 $('botR').addEventListener('input', (e) => { S.tune.bots = +e.target.value; $('botN').textContent = S.tune.bots; save(); buildTune(); });
-$('start').addEventListener('click', newRace);
+const startRace = () => { const id = Number(S.track) || 0; if (TRACKS[id]?.snow && skiBriefWanted()) skiBrief(newRace); else newRace(); }; // the snow map shows its briefing first (skippable)
+$('start').addEventListener('click', startRace);
 const leaveRace = () => (state === 'online' ? lobby.quit() : toMenu());
 // v1.54: on CrazyGames a short ad may play between races (never during one); the SDK decides how often
 const adPause = (on) => { AU.adMute = on; AU.levels(); };
@@ -1039,7 +1058,7 @@ function toggleView() { S.view = S.view === 'chase' ? 'pov' : 'chase'; save(); s
 function toggleTune() { const t = $('tune'); t.style.display = t.style.display === 'flex' ? 'none' : 'flex'; }
 const TUNE_ROWS = [
   ['slope', 'Gravity strength', 0.6, 2.2, 0.05], ['grip', 'Tyre grip', 0.5, 1.6, 0.05], ['drag', 'Air drag', 0.3, 2, 0.05],
-  ['brake', 'Brake power', 0.4, 2, 0.05], ['skill', 'Bot skill', 0.4, 1.1, 0.01], ['rub', 'Kart rub (1 = real)', 0, 1, 0.05], ['tyre', 'Tyre heat (0 = off)', 0, 2, 0.05], ['bots', 'Bots (next race)', 0, 7, 1]
+  ['brake', 'Brake power', 0.4, 2, 0.05], ['skill', 'Bot skill', 0.4, 1.1, 0.01], ['rub', 'Kart rub (1 = real)', 0, 1, 0.05], ['tyre', 'Tyre heat (0 = off)', 0, 2, 0.05], ['skiSteer', 'Ski steer (snow map)', 0.5, 1.6, 0.05], ['bots', 'Bots (next race)', 0, 7, 1]
 ];
 // v1.68.1: Bot level 1-10 in the menu and the room lobby; it sets the same Bot skill the Tuning panel has
 function botsFollowSkill() { if (race) for (const kk of race.karts) if (kk.isBot) kk.skill = S.tune.skill * (0.92 + (kk.id % 3) * 0.04); }
@@ -1198,7 +1217,28 @@ function updHud() {
 }
 // ---- v1.66: in the air a small level shows your kart's nose against the slope you will land on; each landing says how it went ----
 const PO = {}; let shownLand = null, flyFrom = 0, wasFly = false;
+// v1.70.3: ski map: how far each jump went, and a banner while the kart is down
+let jumpPopEl = null, crashEl = null, crashFrom = null;
+const hudEl = (id, css) => { const e = document.createElement('div'); e.id = id; e.style.cssText = css; document.body.appendChild(e); return e; };
+function skiHud(p) {
+  if (race.time < 0.5) myBestJump = 0;
+  if (!tr.snow) { if (crashEl) crashEl.style.display = 'none'; return; }
+  crashEl = crashEl || hudEl('crashBar', 'position:fixed;left:50%;top:26%;transform:translateX(-50%);z-index:30;text-align:center;font:400 30px Bungee,sans-serif;color:#fff;text-shadow:0 3px 0 #b3261e,0 0 14px #000;pointer-events:none;display:none');
+  if (p.crash) {
+    if (crashFrom == null) crashFrom = race.time;
+    const left = Math.max(0, Math.ceil(CRASH_AUTO - (race.time - crashFrom)));
+    crashEl.style.display = 'block'; crashEl.innerHTML = `CRASH!<div style="font:800 17px system-ui;margin-top:6px;text-shadow:0 2px 6px #000">Press <b style="color:#ffd60a">R</b> for a fresh kart · auto reset in ${left}s</div>`;
+  } else { crashFrom = null; crashEl.style.display = 'none'; }
+}
+function jumpPop(dist, air, best) {
+  jumpPopEl = jumpPopEl || hudEl('jumpPop', 'position:fixed;left:50%;top:30%;transform:translateX(-50%);z-index:30;text-align:center;font:400 54px Bungee,sans-serif;color:#fff;text-shadow:0 4px 0 #0b5cad,0 0 18px #000;pointer-events:none;opacity:0;transition:opacity .25s,transform .25s');
+  jumpPopEl.innerHTML = `${dist.toFixed(1)} m<div style="font:800 16px system-ui;margin-top:2px;text-shadow:0 2px 6px #000">${air.toFixed(1)} s in the air${best ? ' · <b style="color:#ffd60a">your longest!</b>' : ''}</div>`;
+  jumpPopEl.style.opacity = 1; jumpPopEl.style.transform = 'translateX(-50%) scale(1.08)'; setTimeout(() => { jumpPopEl.style.transform = 'translateX(-50%) scale(1)'; }, 120);
+  clearTimeout(jumpPopEl._t); jumpPopEl._t = setTimeout(() => { jumpPopEl.style.opacity = 0; }, 2600);
+}
+let myBestJump = 0;
 function airHud(p) {
+  if (tr.snow) skiHud(p);
   const pi = $('pitchInd'), fl = !!p.fly && !(p.fallen > 0); // v1.67.7: also over the finish ramp (you can still balance there)
   if (fl && !wasFly) flyFrom = race.time; wasFly = fl;
   if (pi) {
@@ -1212,7 +1252,9 @@ function airHud(p) {
   if (p.landN !== shownLand) {
     if (shownLand != null && p.landN > shownLand && race.time - flyFrom > 0.45) {
       const L = p.landLoss || 0;
-      if (L > 0.03) { toast(`${p.landMis < 0 ? 'Nose-down' : 'Nose-up'} landing: -${Math.round(L * 100)}% speed`, true); shake = Math.max(shake, 0.2 + L); }
+      if (tr.snow && !p.crash && (p.landDist || 0) > 15) { const best = p.landDist > myBestJump; if (best) myBestJump = p.landDist; jumpPop(p.landDist, race.time - flyFrom, best && myBestJump > 0); }
+      if (p.crash) { /* the CRASH banner says it */ }
+      else if (L > 0.03) { toast(`${p.landMis < 0 ? 'Nose-down' : 'Nose-up'} landing: -${Math.round(L * 100)}% speed`, true); shake = Math.max(shake, 0.2 + L); }
       else toast('Clean landing! No speed lost', false);
     }
     shownLand = p.landN;
@@ -1261,7 +1303,7 @@ function fillResults(rows, overtakes, unfinished, awards = [], league = null) {
   $('resOT').textContent = `Overtakes: ${overtakes}`;
   podium(rows);
   const who = (id) => rows.find((r) => r.id === id)?.name ?? '';
-  const TEXT = { air: (v) => `Biggest air: ${v.toFixed(1)} m`, overtakes: (v) => `Most overtakes: ${v}`, clean: () => 'Cleanest race', photo: (v) => `Photo finish: ${v.toFixed(2)} s`, hang: (v) => `Hang time: ${v.toFixed(1)} s` };
+  const TEXT = { jump: (v) => `Longest jump: ${v.toFixed(1)} m`, air: (v) => `Biggest air: ${v.toFixed(1)} m`, overtakes: (v) => `Most overtakes: ${v}`, clean: () => 'Cleanest race', photo: (v) => `Photo finish: ${v.toFixed(2)} s`, hang: (v) => `Hang time: ${v.toFixed(1)} s` };
   $('awards').replaceChildren(...awards.map((a) => { const el = document.createElement('span'); const b = document.createElement('b'); b.textContent = who(a.id); el.append('🏅 ', b, ' ' + (TEXT[a.key]?.(a.v) ?? '')); return el; })); // text only
   const lg = $('league'); lg.replaceChildren();
   if (league?.length) {
@@ -1299,7 +1341,7 @@ function confetti() {
 }
 function showResults() {
   const rows = standings(race).map((k) => ({ id: k.id, me: k === player, name: k === player ? 'You' : k.name || `Bot ${k.id + 1}`, col: kartColor(k, k.id, k === player), falls: k.falls, time: k.finished ? k.finishTime : null,
-    overtakes: k.overtakes, maxAir: k.maxAir, airTime: k.airTime, scrapeT: k.scrapeT, human: k === player }));
+    overtakes: k.overtakes, maxAir: k.maxAir, maxJump: k.maxJump, airTime: k.airTime, scrapeT: k.scrapeT, human: k === player }));
   const awards = computeAwards(rows);
   fillResults(rows, player.overtakes, 'racing…', awards);
   if (run && !run.settled) {
@@ -1493,6 +1535,7 @@ function povArms(m) {
 const mouseCam = createOrbit(canvas, () => S, () => state === 'sumo' && !sumo.demoing() && !finSeq); // v1.67.5: Bumpy Karts only; in Gravity Karts the mouse no longer turns the camera (it made balloons hard to aim); B still looks back
 // Browser checks only (URL has ?peek): __gkPeek(s, side, up, back, yawDeg) parks the camera at a point of the track. Off for players.
 let peek = null;
+if (/[?&]peek\b/.test(location.search)) { globalThis.__gkCrash = () => { if (player) { player.crash = 1; player.fallen = FALL_TIME; player.fallSide = 1; } }; globalThis.__gkPop = () => jumpPop(142.5, 5.3, true); }
 if (/[?&]peek\b/.test(location.search)) globalThis.__gkTyres = (burst = 0, heat = 0) => { if (!player) return; player.burst = burst; player.tyT.fill(heat); player.tyW.fill(heat * 0.5); }; // look test only: set the player's burst mask and heat
 if (/[?&]peek\b/.test(location.search)) globalThis.__gkPeek = (s, side = 0, up = 6, back = 12, yaw = 0) => {
   if (!tr) return false; sample(tr, Math.max(0, Math.min(tr.len, s)), O); const at = new THREE.Vector3(); worldPos(O, side, at);

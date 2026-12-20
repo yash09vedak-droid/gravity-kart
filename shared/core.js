@@ -22,7 +22,7 @@ export const JUMP_WALL = 2.4, JUMP_WALL_FROM = 10, JUMP_WALL_LEN = 130;
 const ss3 = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export function wallTopAt(tr, s) {
   let top = WALL_TOP;
-  if (LEGACY.soft148 && tr.jumps && !tr.launch) for (const j of tr.jumps) {
+  if (LEGACY.soft148 && tr.jumps && !tr.launch && !tr.snow) for (const j of tr.jumps) { // (the ski map keeps its low brick wall everywhere)
     const a = j - JUMP_WALL_FROM, b = j + JUMP_WALL_LEN; if (s < a - 8 || s > b + 8) continue;
     top = Math.max(top, WALL_TOP + (JUMP_WALL - WALL_TOP) * ss3(a - 8, a, s) * (1 - ss3(b, b + 8, s)));
   }
@@ -42,7 +42,7 @@ export const PITCH_ACC = 0.7, PITCH_INHERIT = 0.3, LAND_TOL = 0.09, LAND_LOSS_MA
 export const PITCH_BACK = 0.3, PITCH_DRAG = 0.0008, PITCH_UP_MAX = 1.6, TAKEOFF_UP = 0.35, TAKEOFF_TUCK = 0.1;
 export const pitchAcc = (tuck, v) => (tuck ? -PITCH_ACC : Math.min(PITCH_UP_MAX, PITCH_BACK + PITCH_DRAG * v * v));
 export function landingLoss(mis) { const m = Math.abs(mis) - LAND_TOL; return m <= 0 ? 0 : Math.min(LAND_LOSS_MAX, LAND_LOSS_MAX * Math.pow(m / 0.5, 1.2) * (mis < 0 ? 1.15 : 1)); }    // m/s of downward impact on landing before it costs speed
-export const TUNE_DEFAULT = { slope: 1.3, grip: 1.0, drag: 1.0, brake: 1.0, bots: 5, skill: 0.92, rub: 0.4, tyre: 1 };
+export const TUNE_DEFAULT = { slope: 1.3, grip: 1.0, drag: 1.0, brake: 1.0, bots: 5, skill: 0.92, rub: 0.4, tyre: 1, skiSteer: 1 };
 // v1.68.1: bot level 1-10 (1 = a beginner, 7 = the old default, 10 = as quick as the bots go). Winner's time on Hillside, 8 bots: about 81 s at level 1, 64 s at 7, 62 s at 10.
 export const BOT_LEVELS = [0.40, 0.50, 0.60, 0.70, 0.79, 0.86, 0.92, 0.97, 1.02, 1.10];
 export const levelToSkill = (n) => BOT_LEVELS[Math.max(1, Math.min(10, Math.round(+n) || 7)) - 1];
@@ -54,6 +54,7 @@ export const BUMP_LEN = 2.3, BUMP_WID = 1.45;
 // v1.70.0: snow and the ski-kart (tracks with tr.snow). Steering is edge tilt: a skier tilts the skis, the more tilt the tighter the carve (radius = SIDECUT / tan(edge)).
 // Skis grip snow less than tyres grip tar (SNOW_GRIP), the brake is a claw in the snow, and snow friction replaces rolling resistance. Landing more than CRASH_MIS
 // off the slope, or tipping over, is a crash: the kart slides on (friction SLIDE_MU) and stays down until R, or CRASH_AUTO seconds (bots: BOT_RESET).
+export const WALL_TIP = 6.5; // ski map: hit the low brick wall at more than this sideways speed (m/s, about 23 km/h) and the skis take the blow, the kart tips over towards the wall
 export const SIDECUT = 14, EDGE_MAX = 0.9, SNOW_GRIP = 0.8, SNOW_BRAKE = 0.7, SLIDE_MU = 0.3, CRASH_MIS = 0.44, CRASH_AUTO = 15, BOT_RESET = 2;
 export const SKI_ALIGN = 0.9, SKI_DAMP = 0.5, SKI_RIDER = 0.8, TRIM_TUCK = -0.10, TRIM_UP = 0.04; // in the air the kart weathervanes towards its flight path; tuck / sit up trims it
 // v1.69.0: tyres. Four tyres: index 0 front +d side, 1 front -d side, 2 rear +d side, 3 rear -d side (+d is the side psi > 0 turns towards).
@@ -291,7 +292,7 @@ export function makeRng(seed) {
 
 export function makeKart(id, s, d, isBot, skill, rng = Math.random) {
   return { id, s, d, psi: 0, v: 0, steer: 0, brake: 0, tuck: 0, isBot, skill, assist: false, rng, overtakes: 0, ahead: new Map(),
-    offset: (rng() - 0.5) * 1.4, slip: 0, sliding: 0, wallHit: 0, bump: 0, tip: 0, fallen: 0, fallSide: 1, ghost: 0, falls: 0, latG: 0, maxAir: 0, airTime: 0, scrapeT: 0, crash: 0, crashT: 0, burst: 0, tyT: [0, 0, 0, 0], tyW: [0, 0, 0, 0], tyHot: 0, wallSide: 0, respawnHeld: 0, over: false, wall: 0, out: 0,
+    offset: (rng() - 0.5) * 1.4, slip: 0, sliding: 0, wallHit: 0, bump: 0, tip: 0, fallen: 0, fallSide: 1, ghost: 0, falls: 0, latG: 0, maxAir: 0, airTime: 0, scrapeT: 0, jumpS0: 0, landDist: 0, maxJump: 0, crash: 0, crashT: 0, burst: 0, tyT: [0, 0, 0, 0], tyW: [0, 0, 0, 0], tyHot: 0, wallSide: 0, respawnHeld: 0, over: false, wall: 0, out: 0,
     finished: false, finishTime: 0, yaw: 0, maxV: 0, balloon: 0, reload: 0, daze: 0, boosts: 0, boostT: 0, boostHeld: 0, h: 0, vy: 0, oil: 0, oils: 0, att: 0, attV: 0, fly: 0, landN: 0, landMis: 0, landLoss: 0 };
 }
 
@@ -357,7 +358,7 @@ export function stepKart(k, tr, tune, dt, o) {
   const lim = aLatMax(o, tune, Math.sign(k.steer) || 1) * Math.min(1, load / 0.8) * (k.oil > 0 ? OIL_GRIP : 1) * (k.burst ? 1 - 0.1 * popBits(k.burst) : 1) * (tr.snow ? SNOW_GRIP : 1); // on oil: almost no grip, so it slides out wide on a bend; only a really light kart (near take-off) loses grip; in the air, none
   const sa = k.burst ? steerAuth(k.burst) : 1; // front tyres gone: less steering
   const sc = Math.max(-1, Math.min(1, k.steer)) * sa;
-  const yawGeo = (tr.snow ? k.v * Math.tan(sc * EDGE_MAX) / SIDECUT : k.v * Math.tan(sc * 0.5) / 1.15) * tuckF; // skis: more edge, tighter carve
+  const yawGeo = (tr.snow ? k.v * Math.tan(sc * EDGE_MAX) / SIDECUT * Math.max(0.3, Math.min(2, tune.skiSteer ?? 1)) : k.v * Math.tan(sc * 0.5) / 1.15) * tuckF; // skis: more edge, tighter carve
   const yawGrip = sv * k.steer * sa * lim * STEER_OVER / Math.max(av, 1) * tuckF;
   let yaw = air ? 0 : Math.abs(yawGeo) < Math.abs(yawGrip) ? yawGeo : yawGrip; // in the air the kart keeps its heading
   if (k.burst && !air) yaw += tyrePull(k.burst) * TY_PULL * Math.min(1, av / 8) * sv; // the dragging side pulls the kart round
@@ -400,14 +401,14 @@ export function stepKart(k, tr, tune, dt, o) {
     if (k.fly) { // v1.66: the end of a real flight: how far off parallel to the road it came down
       const mis = wrapAngle(k.att - -Math.atan(o.grade)), loss = landingLoss(mis);
       if (tr.snow && Math.abs(mis) > CRASH_MIS) startCrash(k); // a landing too far off the slope: down
-      else k.v *= 1 - loss;
+      else { k.v *= 1 - loss; k.landDist = k.s - k.jumpS0; if (tr.snow && k.landDist > k.maxJump) k.maxJump = k.landDist; } // v1.70.3: metres flown, for the pop-up and the longest-jump award
       k.landN = (k.landN || 0) + 1; k.landMis = mis; k.landLoss = loss; k.fly = 0;
     }
     k.h = 0; k.vy = vRoad;
   }
   if (k.wall) k.fly = 0;
   else if (k.h > AIR_H && !k.fly) { // flying from the moment it is clearly off the road until the wheels touch again
-    k.fly = 1;
+    k.fly = 1; k.jumpS0 = k.s; // where this flight began (the ski map measures each jump)
     if (tr.jumpKick) for (const j of tr.jumps) if (k.s > j - 20 && k.s < j + 6) { k.vy += k.v * tr.jumpKick; break; } // v1.66: leaving a jump: the steeper lip
     if (!tr.snow) k.attV += k.tuck ? -TAKEOFF_TUCK : TAKEOFF_UP * Math.min(1, k.v / 25); // v1.67.4: the posture you leave the lip in
   }
@@ -475,7 +476,7 @@ export function stepKart(k, tr, tune, dt, o) {
       // heading; when it comes down outside the road it has left the track. In lane mode the dividers always hold.
       if (k.over) { if (k.h <= AIR_H) offTrack(k); }
       else if (!lane && k.h > wallTopAt(tr, k.s)) k.over = true;
-      else wallHit(k, c, wl, dt);
+      else wallHit(k, c, wl, dt, tr);
     } else k.over = false;
   }
   if (k.s > tr.len - 1) { k.s = tr.len - 1; k.v = 0; }
@@ -513,10 +514,11 @@ function offTrack(k) { k.over = false; k.fallen = OFF_TIME; k.fallSide = Math.si
 // leaves it at about 3 degrees; the speed it loses is the same share, taken in a few ticks instead of one.
 const WALL_LOSS = 0.5, WALL_LOSS_MAX = 0.35; // share of speed lost per unit of sin(angle into the wall), and its cap (v1.49.4)
 const WALL_EASE = 25; // 1/s: how fast the heading and speed follow (about 40 ms to settle two thirds of the way)
-function wallHit(k, c, wl, dt = 1 / 120) {
+function wallHit(k, c, wl, dt = 1 / 120, tr = null) {
   const side = Math.sign(k.d - c); k.d = c + side * wl; k.wallSide = side;
   const sp = Math.sin(k.psi);
   if ((k.v >= 0 ? sp : -sp) * side > 0) { // moving into the wall (forwards or backwards)
+    if (tr && tr.snow && !k.crash && Math.abs(sp) * Math.abs(k.v) > WALL_TIP) { startCrash(k); k.fallSide = side; k.wallHit = Math.abs(sp) * Math.abs(k.v); k.v *= 0.8; return; } // v1.70.3: a hard hit: the skis stop, the body goes over
     const imp = Math.abs(sp), f = LEGACY.soft148 ? 1 - Math.exp(-dt * WALL_EASE) : 1;
     k.wallHit = Math.max(k.wallHit, imp * Math.abs(k.v));
     const loss = LEGACY.driftCap ? Math.min(WALL_LOSS_MAX, imp * WALL_LOSS) : Math.min(0.6, imp * 0.9); // v1.49.4: a glance costs about half what it did

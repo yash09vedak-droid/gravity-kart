@@ -49,7 +49,13 @@ def tube(kind, a, b, r, verts=12):
 shell = []
 def body(*a, **k): o = rbox('Paint', *a, **k); parts['Paint'].remove(o); shell.append(o); return o
 body((0.88, 1.50, 0.28), (0, -0.08, 0.33), 0.13)               # main tub, low
-body((0.86, 0.58, 0.34), (0, 0.72, 0.38), 0.16)                # rounded nose
+def sbody(r, loc, scale, seg=24):
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=r, location=loc, segments=seg, ring_count=seg // 2); o = bpy.context.object; o.scale = scale
+    bpy.ops.object.transform_apply(scale=True); shell.append(o); return o
+sbody(0.5, (0, 0.78, 0.40), (0.9, 1.35, 0.62))                  # a pointed, bullet-shaped nose
+for sx in (-1, 1): sbody(0.2, (sx * 0.56, 0.64, 0.40), (0.55, 1.5, 0.42), 16)   # fairings that cover the front ski mounts
+for sx in (-1, 1): sbody(0.2, (sx * 0.56, -0.64, 0.40), (0.55, 1.6, 0.40), 16)  # and the rear ones
+body((0.40, 0.40, 0.20), (0, 0.20, 0.62), 0.08)                # raised cowl under the windscreen
 body((0.58, 0.44, 0.18), (0, 0.46, 0.52), 0.08)                # cowl in front of the bar
 for sx in (-1, 1):
     body((0.18, 0.58, 0.22), (sx * 0.40, -0.50, 0.42), 0.08)   # slim side pods beside the seat
@@ -78,6 +84,11 @@ for sx in (-1, 1):
     sph('Light', 0.085, (sx * 0.22, 0.99, 0.44), (1, 0.45, 1), 12)
     cyl('Chrome', 0.1, 0.03, (sx * 0.22, 0.975, 0.44), rot=(math.radians(90), 0, 0), verts=16)
 
+rbox('White', (0.12, 1.9, 0.015), (0, 0.05, 0.575), 0.006, 1)           # racing stripe down the middle
+for sx in (-1, 1): rbox('White', (0.04, 1.2, 0.015), (sx * 0.27, -0.10, 0.55), 0.006, 1)
+rbox('Dark', (0.46, 0.05, 0.22), (0, 0.30, 0.74), 0.02, 2, rot=(math.radians(-38), 0, 0))   # windscreen
+rbox('Chrome', (0.50, 0.035, 0.035), (0, 0.38, 0.64), 0.012, 1)                          # its frame
+rbox('Light', (0.5, 0.04, 0.05), (0, -1.1, 0.44), 0.02, 1)                                # tail light bar
 # ---- skis: front pair steer and tilt, rear pair are fixed sliders ----
 SKI_Z = 0.035   # the ski sole is on z = 0
 def empty(name, loc, parent):
@@ -100,12 +111,19 @@ def ski(name, centre, length, steerable, side):
     tip = piece('SkiTip', (0.15, 0.24, 0.04), (0, length / 2 + 0.07, zc + 0.045), 0.016, rot=(math.radians(26), 0, 0))
     tail = piece('SkiTail', (0.15, 0.14, 0.04), (0, -length / 2 - 0.02, zc + 0.012), 0.016, rot=(math.radians(-12), 0, 0))
     edge = piece('SkiEdge', (0.17, length * 0.9, 0.012), (0, 0, zc - 0.022), 0.004, seg=1)
-    strut_top = 0.30 - oz
-    st1 = piece('SkiStrutF', (0.06, 0.08, 0.30), (0, length * 0.22, (zc + strut_top) / 2 + 0.01), 0.02)
-    st2 = piece('SkiStrutR', (0.06, 0.08, 0.30), (0, -length * 0.22, (zc + strut_top) / 2 + 0.01), 0.02)
+    strut_top = 0.34 - oz
+    def rod(mname, p0, p1, r, mat):
+        a0, a1 = Vector(p0), Vector(p1); d = a1 - a0
+        bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=d.length, location=tuple((a0 + a1) / 2 + Vector((ox, oy, oz))), vertices=12); o = bpy.context.object
+        o.rotation_euler = d.to_track_quat('Z', 'Y').to_euler(); o.name = mname; o.data.materials.append(mat); objs.append(o); return o
+    base = zc + 0.04
+    for sgn in (-1, 1):   # an A-frame: two legs from the ski up to one point under the tub, and a spring on the middle
+        rod('SkiArm', (0, sgn * length * 0.24, base), (0, 0, strut_top), 0.022, M['Dark'])
+    rod('SkiSpring', (0, 0, base + 0.03), (0, 0, strut_top - 0.03), 0.038, M['Chrome'])
+    bind = piece('SkiBinding', (0.11, 0.26, 0.05), (0, 0, zc + 0.045), 0.02); bind.data.materials.append(M['Dark'])
+    stripe = piece('SkiStripe', (0.05, length * 0.8, 0.008), (0, 0, zc + 0.026), 0.003, seg=1); stripe.data.materials.append(M['White'])
     for o in (plate, tip, tail): o.data.materials.append(M['Ski'])
     edge.data.materials.append(M['Chrome'])
-    for o in (st1, st2): o.data.materials.append(M['Dark'])
     bpy.context.view_layer.update()   # so the parent's world matrix is real before the offset is taken
     for o in objs:
         for p in o.data.polygons: p.use_smooth = True

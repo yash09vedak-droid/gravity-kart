@@ -107,7 +107,7 @@ export class RaceRun {
     const r1 = (x) => Math.round(x * 100) / 100;
     const humanIds = new Set(this.seats.map((x) => x.kart));
     const rows = standings(this.race).map((k) => ({ id: k.id, time: k.finished ? k.finishTime : null, falls: k.falls, overtakes: k.overtakes,
-      maxAir: r1(k.maxAir), airTime: r1(k.airTime), scrapeT: r1(k.scrapeT), human: humanIds.has(k.id) }));
+      maxAir: r1(k.maxAir), maxJump: r1(k.maxJump), airTime: r1(k.airTime), scrapeT: r1(k.scrapeT), human: humanIds.has(k.id) }));
     const awards = computeAwards(rows).map((a) => ({ ...a, v: r1(a.v) }));
     this.send(S2C.RESULTS, { rows, awards, league: this.score ? this.score(rows) : undefined });
     this.onDone();

@@ -117,7 +117,7 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
 #hspd b{font:400 40px/1 Bungee,sans-serif;display:block}
 #hspd span{font-size:13px;color:#cfe3d7}
 #mini{position:absolute;right:max(12px,env(safe-area-inset-right));top:96px;width:130px;height:130px;background:var(--glass);border-radius:12px}
-#phys{position:absolute;left:calc(max(12px,env(safe-area-inset-left)) + 52px);top:50%;transform:translateY(-50%);width:min(210px,32vw);padding:9px 10px;border-radius:12px;background:rgba(10,20,15,.58);font-size:12px;font-weight:700;text-shadow:0 1px 2px #000;pointer-events:none}
+#phys{position:absolute;left:calc(max(12px,env(safe-area-inset-left)) + 52px);top:calc(50% - 62px);width:min(210px,32vw);padding:9px 10px;border-radius:12px;background:rgba(10,20,15,.58);font-size:12px;font-weight:700;text-shadow:0 1px 2px #000;pointer-events:none}
 #phys.off{display:none}
 #phys .pt{display:flex;justify-content:space-between;align-items:baseline;letter-spacing:1px;text-transform:uppercase;font-weight:800;margin-bottom:5px;color:var(--y)}
 #phys .pt small{font:600 10px Barlow,sans-serif;letter-spacing:0;text-transform:none;color:#cfe3d7}
@@ -133,7 +133,11 @@ input[type=range]{width:100%;accent-color:var(--y);height:28px}
 #sStrip{position:relative;height:18px;border-radius:5px;background:rgba(255,255,255,.12);overflow:hidden}
 #sZone{position:absolute;top:0;bottom:0;left:31.25%;width:37.5%;background:rgba(60,220,110,.38);border-left:1px solid #3cdc6e;border-right:1px solid #3cdc6e}
 #sKart{position:absolute;top:3px;width:14px;height:12px;margin-left:-7px;border-radius:3px;background:#ff6a1a;left:50%;opacity:0}
-@media (max-height:520px){#phys{top:142px;transform:none}}
+/* v1.70.3: the slipstream readout sits at the top centre, just under the mirror, where you are already looking (PC). On phones it stays inside the panel. */
+#phys .slip{position:fixed;left:50%;top:178px;transform:translateX(-50%);width:min(300px,56vw);padding:6px 10px 7px;border-radius:12px;background:rgba(10,20,15,.58)}
+#phys .slip .pt{margin-bottom:3px}
+body.touch #phys .slip{position:static;transform:none;width:auto;padding:0;background:none;margin-top:8px}
+@media (max-height:520px){#phys{top:142px;transform:none}#phys .slip{top:130px}}
 @media (max-height:430px){#phys{top:140px;transform:none;width:min(172px,30vw);padding:5px 8px;font-size:10.5px}#phys .dr{margin:0}#phys .pt{margin-bottom:2px}#phys .pt small{display:none}#phys .sb{margin:1px 0 3px}#sStrip{height:13px}#dNote,#sNote{font-size:10px;min-height:1.2em}}
 #slip{display:none}
 #mom{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);width:min(360px,60vw)}
@@ -1192,10 +1196,12 @@ body.touch .kbd{display:none}
     <div id="dSt">Upright</div>
     <div class="dr now"><span>Force</span><div class="db"><i id="dN"></i></div><b id="dNn">0</b></div>
     <div id="dNote"></div>
-    <div class="pt" style="margin-top:8px"><span>Slipstream</span><b id="sPct">0%</b></div>
-    <div class="db sb"><i id="sBar"></i></div>
-    <div id="sStrip"><div id="sZone"></div><div id="sKart"></div></div>
-    <div id="sNote"></div>
+    <div class="slip">
+      <div class="pt"><span>Slipstream</span><b id="sPct">0%</b></div>
+      <div class="db sb"><i id="sBar"></i></div>
+      <div id="sStrip"><div id="sZone"></div><div id="sKart"></div></div>
+      <div id="sNote"></div>
+    </div>
   </div>
   <div id="tyres"><div class="tg"><i id="ty0"></i><i id="ty1"></i><i id="ty2"></i><i id="ty3"></i></div><button id="tyBtn" type="button">R · New kart</button></div>
   <div id="mom"><div class="tags"><span>Momentum</span><span id="rubT"></span><span id="slip">Slipstream</span></div><div class="bar"><div class="fill" id="momF"></div></div></div>

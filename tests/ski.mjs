@@ -122,3 +122,27 @@ test('ski race: eight bots finish; crashes are rare; every flight is 4-9 s', () 
   assert.ok(jumpsOnly.every((a) => a > 4 && a < 9), `flight times ${jumpsOnly.map((a) => a.toFixed(1))}`);
   const fin = Math.max(...r.karts.map((k) => k.finishTime)); assert.ok(fin > 150 && fin < 320, `last bot ${fin.toFixed(0)} s`);
 });
+
+test('jump distance: each landing remembers how far it flew, the longest becomes an award, the ski-steer tune scales the carve', async () => {
+  const { computeAwards } = await import('../shared/awards.js');
+  const r = solo(bal, 600), k = r.k;
+  assert.ok(r.out[0].dist > 120 && r.out[0].dist < 210); assert.ok(k.landDist > 120 && k.landDist < 210, `landDist ${k.landDist.toFixed(0)} m`); assert.equal(k.maxJump, k.landDist);
+  const rows = [{ id: 0, time: 100, falls: 0, overtakes: 0, maxAir: 0, maxJump: 148, airTime: 0, scrapeT: 0, human: true }, { id: 1, time: 101, falls: 0, overtakes: 0, maxAir: 0, maxJump: 162, airTime: 0, scrapeT: 0, human: false }];
+  assert.deepEqual(computeAwards(rows).find((a) => a.key === 'jump'), { key: 'jump', id: 1, v: 162 });
+  assert.equal(computeAwards(rows.map((x) => ({ ...x, maxJump: 10 }))).some((a) => a.key === 'jump'), false, 'a short hop is no award');
+  const turn = (tune) => { const q = makeKart(0, 300, 0, false, 1); q.v = 8; const o = {}; for (let i = 0; i < 60; i++) { q.steer = 0.2; stepKart(q, tr, tune, H, o); } return Math.abs(q.psi); };
+  assert.ok(turn({ ...T, skiSteer: 1.5 }) > turn({ ...T, skiSteer: 1 }) * 1.2 && turn({ ...T, skiSteer: 0.6 }) < turn({ ...T, skiSteer: 1 }) * 0.85, 'ski steer makes the skis carve more or less');
+});
+
+test('walls: low brick wall everywhere (no tall jump walls); a hard side hit tips the kart over towards the wall, a glance only scrapes', async () => {
+  const { wallTopAt, WALL_TOP, WALL_TIP } = await import('../shared/core.js');
+  for (const j of tr.jumps) for (const dz of [-20, 0, 60, 140]) assert.equal(wallTopAt(tr, j + dz), WALL_TOP, 'brick height next to the jumps too');
+  const hit = (psi, v = 28) => { const k = makeKart(0, 800, 0, false, 1); k.v = v; k.psi = psi; k.d = tr.halfW - 0.6; const o = {}; for (let i = 0; i < 12; i++) stepKart(k, tr, T, H, o); return k; };
+  const hard = hit(0.4), glance = hit(0.06);
+  assert.equal(hard.crash, 1, 'a hard hit crashes'); assert.equal(hard.fallSide, 1, 'it goes over towards the wall it hit');
+  assert.equal(glance.crash, 0, 'a glance does not'); assert.ok(glance.wallHit > 0 || glance.v < 28, 'but it scrapes and slows');
+  const left = (() => { const k = makeKart(0, 800, 0, false, 1); k.v = 28; k.psi = -0.4; k.d = -(tr.halfW - 0.6); const o = {}; for (let i = 0; i < 12; i++) stepKart(k, tr, T, H, o); return k; })();
+  assert.equal(left.crash, 1); assert.equal(left.fallSide, -1);
+  assert.ok(Math.sin(0.4) * 28 > WALL_TIP && Math.sin(0.06) * 28 < WALL_TIP);
+  assert.equal(trackFor(0).jumps.length > 0 && wallTopAt(trackFor(0), trackFor(0).jumps[0] + 40) > WALL_TOP, true, 'the other maps keep their tall jump walls');
+});

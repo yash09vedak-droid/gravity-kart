@@ -54,8 +54,8 @@ export const BUMP_LEN = 2.3, BUMP_WID = 1.45;
 // v1.70.0: snow and the ski-kart (tracks with tr.snow). Steering is edge tilt: a skier tilts the skis, the more tilt the tighter the carve (radius = SIDECUT / tan(edge)).
 // Skis grip snow less than tyres grip tar (SNOW_GRIP), the brake is a claw in the snow, and snow friction replaces rolling resistance. Landing more than CRASH_MIS
 // off the slope, or tipping over, is a crash: the kart slides on (friction SLIDE_MU) and stays down until R, or CRASH_AUTO seconds (bots: BOT_RESET).
-export const SIDECUT = 14, EDGE_MAX = 0.9, SNOW_GRIP = 0.62, SNOW_BRAKE = 0.7, SLIDE_MU = 0.3, CRASH_MIS = 0.44, CRASH_AUTO = 15, BOT_RESET = 2;
-export const SKI_ALIGN = 6, SKI_DAMP = 2.5, TRIM_TUCK = -0.10, TRIM_UP = 0.04; // in the air the kart weathervanes towards its flight path; tuck / sit up trims it
+export const SIDECUT = 14, EDGE_MAX = 0.9, SNOW_GRIP = 0.8, SNOW_BRAKE = 0.7, SLIDE_MU = 0.3, CRASH_MIS = 0.44, CRASH_AUTO = 15, BOT_RESET = 2;
+export const SKI_ALIGN = 0.9, SKI_DAMP = 0.5, SKI_RIDER = 0.8, TRIM_TUCK = -0.10, TRIM_UP = 0.04; // in the air the kart weathervanes towards its flight path; tuck / sit up trims it
 // v1.69.0: tyres. Four tyres: index 0 front +d side, 1 front -d side, 2 rear +d side, 3 rear -d side (+d is the side psi > 0 turns towards).
 // Rubbing a kart or scraping a wall heats the tyres on that side; a hot tyre wears; a worn-out tyre bursts (bit i of k.burst).
 export const TY_RUB_HEAT = 0.4, TY_WALL_HEAT = 0.5, TY_COOL = 0.3, TY_HOT = 0.55, TY_WEAR = 0.3; // heat per s at full contact, 1/s cooling, heat where wear starts, wear per s at full heat
@@ -412,7 +412,7 @@ export function stepKart(k, tr, tune, dt, o) {
     if (!tr.snow) k.attV += k.tuck ? -TAKEOFF_TUCK : TAKEOFF_UP * Math.min(1, k.v / 25); // v1.67.4: the posture you leave the lip in
   }
   if (k.fly) { // flying: the rider's weight tips it (a kart can't flip right over: it stops at about 55 degrees nose-down, 45 nose-up)
-    if (tr.snow) k.attV += (SKI_ALIGN * (Math.atan2(k.vy, Math.max(1, k.v)) + (k.tuck ? TRIM_TUCK : TRIM_UP) - k.att) - SKI_DAMP * k.attV) * dt; // glides: nose follows the flight path
+    if (tr.snow) k.attV += (pitchAcc(k.tuck, k.v) * SKI_RIDER + SKI_ALIGN * (Math.atan2(k.vy, Math.max(1, k.v)) - k.att) - SKI_DAMP * k.attV) * dt; // v1.70.1: the rider tips it (sit up = nose back, tuck = nose down); the air only gently pulls the nose towards the flight path
     else k.attV += pitchAcc(k.tuck, k.v) * dt;
     k.att += k.attV * dt;
     if (k.att < -0.96) { k.att = -0.96; k.attV = Math.max(0, k.attV); } else if (k.att > 0.79) { k.att = 0.79; k.attV = Math.min(0, k.attV); }

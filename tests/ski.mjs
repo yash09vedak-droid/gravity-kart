@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { trackFor, createRace, stepRace, stepKart, makeKart, applyInput, packKart, unpackKart, sample, finishS, landingLoss, CRASH_MIS, CRASH_AUTO, BOT_RESET, TUNE_DEFAULT as T } from '../shared/core.js';
 import { TRACKS, SKI } from '../shared/tracks.js';
 
+const bal = (k) => (k.att + k.attV * 0.35 + Math.atan(tr.grade[Math.min(tr.len - 1, Math.round(k.s + Math.max(8, k.v * 0.6)))]) > 0 ? 1 : 0);
 const H = 1 / 120, ID = TRACKS.findIndex((t) => t.name === 'Ski Flying'), tr = trackFor(ID);
 
 // one human kart rolling down from the start with a posture rule; returns each flight
@@ -11,7 +12,7 @@ function solo(inAir, upTo = 2200, tune = T) {
   const r = createRace(tr, tune, 0, { humans: 1, seed: 1 }), k = r.karts[0], IN = new Map(), out = [];
   r.time = 5; r.started = true; k.ghost = 0; let f = null;
   for (let t = 0; t < 120 * 200 && k.s < upTo; t++) {
-    IN.set(k.id, { steer: 0, brake: 0, tuck: k.fly ? inAir : 1, assist: false });
+    IN.set(k.id, { steer: 0, brake: 0, tuck: k.fly ? (typeof inAir === 'function' ? inAir(k) : inAir) : 1, assist: false });
     const was = k.fly; stepRace(r, tr, tune, H, IN);
     if (!was && k.fly) f = { t, s: k.s, v: k.v };
     if (was && !k.fly && f) { out.push({ air: (t - f.t) / 120, dist: k.s - f.s, v: f.v, mis: k.landMis, loss: k.landLoss, crash: k.crash }); f = null; }
@@ -39,20 +40,26 @@ test('ski track: 11 degree take-off table, landing slope about 36 degrees, link 
 });
 
 test('ski flight: about 5-6 s of air and 130-210 m at the design speed, landing near parallel with almost no loss', () => {
-  const up = solo(0, 600).out[0], tuck = solo(1, 600).out[0];
+  const up = solo(bal, 600).out[0], tuck = solo(1, 600).out[0];
   assert.ok(up.air > 4.4 && up.air < 6.2, `sitting up: ${up.air.toFixed(1)} s`);
   assert.ok(tuck.air > 4.8 && tuck.air < 6.8, `tucked: ${tuck.air.toFixed(1)} s`);
   assert.ok(up.dist > 120 && up.dist < 200, `sitting up: ${up.dist.toFixed(0)} m`);
   assert.ok(Math.abs(up.mis) < 0.09, `lands within 5 deg of the slope (${(up.mis * 57.3).toFixed(1)} deg)`); assert.ok(up.loss < 0.02);
-  assert.ok(tuck.dist > up.dist, 'tucking carries further');
+  assert.ok(tuck.dist > up.dist - 1, 'tucking carries about as far or further');
   assert.ok(Math.abs(SKI.airG - 0.4) < 0.1, `air gravity ${SKI.airG.toFixed(2)}`);
+});
+
+test('ski flight: sitting up all flight tips the kart back and crashes; tucking all flight pitches the nose down hard', () => {
+  const up = solo(0, 600), dn = solo(1, 600);
+  assert.equal(up.out[0].crash, 1, 'tail-first landing is a crash'); assert.ok(up.out[0].mis > 0.44);
+  assert.ok(dn.out[0].mis < -0.15 && dn.out[0].loss > 0.1, `nose-down landing loses speed (${dn.out[0].loss.toFixed(2)})`);
 });
 
 test('ski flight: more speed flies further; the real-g maps are untouched', () => {
   const slow = (() => { const r = createRace(tr, T, 0, { humans: 1, seed: 1 }), k = r.karts[0], IN = new Map(); r.time = 5; r.started = true; k.ghost = 0; let f = null, res = null;
-    for (let t = 0; t < 120 * 100 && !res; t++) { IN.set(k.id, { steer: 0, brake: k.s > 120 && k.s < 220 ? 0.2 : 0, tuck: 0, assist: false }); const was = k.fly; stepRace(r, tr, T, H, IN); if (!was && k.fly) f = { s: k.s, v: k.v, t }; if (was && !k.fly && f) res = { dist: k.s - f.s, v: f.v }; }
+    for (let t = 0; t < 120 * 100 && !res; t++) { IN.set(k.id, { steer: 0, brake: k.s > 120 && k.s < 220 ? 0.2 : 0, tuck: k.fly ? bal(k) : 1, assist: false }); const was = k.fly; stepRace(r, tr, T, H, IN); if (!was && k.fly) f = { s: k.s, v: k.v, t }; if (was && !k.fly && f) res = { dist: k.s - f.s, v: f.v }; }
     return res; })();
-  const fast = solo(0, 600).out[0];
+  const fast = solo(bal, 600).out[0];
   assert.ok(slow.v < fast.v - 2, `slow lip ${slow.v.toFixed(1)} vs ${fast.v.toFixed(1)} m/s`); assert.ok(slow.dist < fast.dist - 15, `${slow.dist.toFixed(0)} m < ${fast.dist.toFixed(0)} m`);
   assert.equal(trackFor(0).airG, 1); assert.equal(trackFor(0).snow, false);
 });

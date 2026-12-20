@@ -184,7 +184,7 @@ const LAUNCH_B = route([
 // design speed, gravity in the air only 35%) -> landing slope (follows the flight path, steepens to 36 degrees) -> flat run-out -> short counter-slope.
 // The landing slope is computed from the flight itself (the same drag and gravity the sim uses), so a kart at the design speed comes down parallel to it.
 export const SKI = { airG: 0.35, rollSnow: 0.04, tableG: 0.19, capG: 0.73, designT: 5.2, vLink: 19, vTarget: 26.5, cross: 0.18, linkG: 0.07, pop: 0, vLip: 0, K: 0, jumps: [], zones: [] };
-const POP = 3.4; // m/s pushed up off the end of the take-off table
+const POP = 1.8; // m/s pushed up off the end of the take-off table
 const ENTRY = 70; // metres of curved entry from the link into the in-run: a crest, so it must be gentle or the kart leaves the road there
 const SKI_G = 9.81, SKI_C = 0.0011, SKI_SLOPE = 1.3; // gravity, air drag, default Tuning slope (what the sim uses)
 function skiFlight(v0, pop, T, dtF = 0.005, airG = SKI.airG) { // lip at (0,0): path of a kart leaving at v0 with the table's downward speed plus the pop; returns x(t), y(t), slope arrays up to T

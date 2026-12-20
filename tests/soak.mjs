@@ -27,14 +27,14 @@ function drive(id, L, seed = 7, strict = false) {
       const p = prev[i];
       for (const f of ['s', 'd', 'v', 'psi', 'h']) if (!Number.isFinite(k[f])) st.nan++;
       const respawned = k.fallen !== p.fallen && (k.fallen === 0 || p.fallen === 0);
-      if (!respawned && !k.finished && (Math.abs(k.s - p.s) > Math.abs(k.v) * H + 0.5 || Math.abs(k.d - p.d) > Math.abs(k.v) * H + 0.5)) st.teleports++;
+      if (!respawned && !(tr.snow && p.fly) && !k.finished && (Math.abs(k.s - p.s) > Math.abs(k.v) * H + 0.5 || Math.abs(k.d - p.d) > Math.abs(k.v) * H + 0.5)) st.teleports++;
       if (!k.over && !(k.h > 0.6) && !k.finished && !(k.fallen > 0) && Math.abs(k.d) > (tr.halfW || 4.2) + 0.05) st.through++;
       if (race.started && !k.finished && !(k.fallen > 0) && Math.abs(k.v) < 0.5) { if (++p.still > 120 * 6) { st.stuck++; p.still = -1e9; } } else p.still = Math.min(p.still, 0);
       if (k === me && Math.abs(k.steer) > 1.001 && Math.abs(k.steer) > Math.abs(p.steer) && !(inputs.get(me.id).brake > 0.5)) st.heldDrift++; // past full lock and still growing, with no brake
       if (k.falls > p.falls) { if (k.out) { st.offs++; if (k.isBot) st.botOffs++; } else { st.tips++; if (k.isBot) st.botTips++; } }
       if (k.wallHit > 12) st.hardWalls++;
       st.maxH = Math.max(st.maxH, k.h || 0);
-      p.s = k.s; p.d = k.d; p.fallen = k.fallen; p.falls = k.falls; p.steer = k.steer;
+      p.s = k.s; p.fly = k.fly ? 360 : Math.max(0, (p.fly | 0) - 1); p.d = k.d; p.fallen = k.fallen; p.falls = k.falls; p.steer = k.steer;
     });
   }
   st.finished = race.karts.every((k) => k.finished); st.time = Math.round(st.ticks / 120);

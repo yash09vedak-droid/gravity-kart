@@ -146,3 +146,17 @@ test('walls: low brick wall everywhere (no tall jump walls); a hard side hit tip
   assert.ok(Math.sin(0.4) * 28 > WALL_TIP && Math.sin(0.06) * 28 < WALL_TIP);
   assert.equal(trackFor(0).jumps.length > 0 && wallTopAt(trackFor(0), trackFor(0).jumps[0] + 40) > WALL_TOP, true, 'the other maps keep their tall jump walls');
 });
+
+test('air lean: S / Brake leans the rider back (nose up), Shift forward (nose down), nothing is in between', () => {
+  const att = (tuck, brake) => {
+    const r = createRace(tr, T, 0, { humans: 1, seed: 1 }), k = r.karts[0], IN = new Map(); r.time = 5; r.started = true; k.ghost = 0; let t0 = -1;
+    for (let t = 0; t < 120 * 200 && k.s < 2200; t++) {
+      IN.set(k.id, { steer: 0, brake: k.fly ? brake : 0, tuck: k.fly ? tuck : 1, assist: false });
+      stepRace(r, tr, T, H, IN);
+      if (k.fly && t0 < 0) t0 = t;
+      if (t0 >= 0 && (t - t0 === 150 || !k.fly)) return k.att;
+    }
+  };
+  const fwd = att(1, 0), mid = att(0, 0), back = att(0, 1);
+  assert.ok(fwd < mid && mid < back, `forward ${fwd.toFixed(2)} < neutral ${mid.toFixed(2)} < back ${back.toFixed(2)}`);
+});

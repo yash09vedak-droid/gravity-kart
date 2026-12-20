@@ -215,6 +215,11 @@ function backdropTex(kind, far) {
   const L = LOOK[kind], c = document.createElement('canvas'); c.width = 1024; c.height = 256; const g = c.getContext('2d'), r = rng(far ? 7 : 3), haze = new THREE.Color(L.fog), mix = far ? 0.62 : 0.36;
   const col = (hex) => `#${new THREE.Color(hex).lerp(haze, mix).getHexString()}`;
   g.fillStyle = col(L.crowns[3]); g.fillRect(0, 150, 1024, 106);
+  if (kind === 'snow') { // v1.70.3: smooth rolling snow hills (the painted round tree crowns showed up as big pale ovals when a kart was high in the air)
+    const hill = (base, amp, colr, ph) => { g.fillStyle = colr; g.beginPath(); g.moveTo(0, 256); for (let x = 0; x <= 1024; x += 8) { const u = x / 1024 * Math.PI * 2, n = Math.sin(u * 3 + ph) * 0.5 + Math.sin(u * 7 + 2 * ph) * 0.3 + Math.sin(u * 11) * 0.2; g.lineTo(x, base - amp * (0.55 + 0.45 * n)); } g.lineTo(1024, 256); g.closePath(); g.fill(); };
+    hill(far ? 128 : 136, far ? 52 : 40, col(L.crowns[2]), far ? 1 : 4); hill(far ? 146 : 152, far ? 34 : 26, col('#f4f8fb'), far ? 3 : 6);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.repeat.set(far ? 2 : 3, 1); return t;
+  }
   for (let i = 0; i < 120; i++) {
     const x = r() * 1024, y = 62 + r() * 90, rad = 18 + r() * 34; g.fillStyle = col(L.crowns[Math.floor(r() * 4)]);
     for (const dx of [-1024, 0, 1024]) { g.beginPath(); g.ellipse(x + dx, y, rad * 1.15, rad * 0.8, 0, 0, 7); g.fill(); if (kind === 'snow') { g.fillStyle = 'rgba(244,248,251,.8)'; g.beginPath(); g.ellipse(x + dx, y - rad * 0.38, rad * 0.8, rad * 0.32, 0, 0, 7); g.fill(); g.fillStyle = col(L.crowns[Math.floor(r() * 4)]); } }

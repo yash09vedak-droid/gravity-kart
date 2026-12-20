@@ -47,6 +47,7 @@ const save = () => { try { localStorage.setItem('gk-settings', JSON.stringify(S)
 const lowQ = () => S.quality === 'low' || S.quality === 'lite'; // Lite and Low both keep the cheap materials and effects
 
 let tr = trackFor(Number(S.track) || 0);
+const SCN = () => (tr.snow ? 'snow' : S.scene); // v1.70.2: the Ski Flying map is always the snow scene
 const UP = new THREE.Vector3(0, 1, 0);
 const O = {};
 
@@ -131,6 +132,18 @@ const roadTex = tex(1024, 1024, (g, w, h) => {
   for (let pch = 0; pch < 2; pch++) { const x = Math.random() * (w - 220), y = Math.random() * (h - 160); g.fillStyle = 'rgba(120,116,110,.35)'; g.fillRect(x, y, 140 + Math.random() * 80, 90 + Math.random() * 70); } // repair patches
 }, true);
 roadTex.generateMipmaps = true; roadTex.minFilter = THREE.LinearMipmapLinearFilter;
+// v1.70.2: the Ski Flying road: packed snow, 1024 px across and 18 m along. Soft drifts, sparkle, a few long ski grooves (they run along the road, so they tile).
+const snowRoadTex = tex(1024, 1024, (g, w, h) => {
+  g.fillStyle = '#eef3f8'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 160; i++) { const x = Math.random() * w, y = Math.random() * h, rr = 30 + Math.random() * 90, gr = g.createRadialGradient(x, y, 2, x, y, rr), v = Math.random() < 0.5 ? '205,222,240' : '255,255,255'; gr.addColorStop(0, `rgba(${v},.38)`); gr.addColorStop(1, `rgba(${v},0)`); g.fillStyle = gr; g.fillRect(x - rr, y - rr, rr * 2, rr * 2); } // drifts
+  for (let i = 0; i < 9; i++) { const x = (0.12 + 0.76 * Math.random()) * w, wd = 3 + Math.random() * 5; g.fillStyle = 'rgba(150,175,205,.22)'; g.fillRect(x, 0, wd, h); g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(x + wd, 0, 2, h); } // old ski grooves
+  const img = g.getImageData(0, 0, w, h), d = img.data; for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - 0.5) * 14 + (Math.random() < 0.004 ? 40 : 0); d[i] += n; d[i + 1] += n; d[i + 2] += n; } g.putImageData(img, 0, 0); // fine grain and sparkle
+}, true);
+snowRoadTex.generateMipmaps = true; snowRoadTex.minFilter = THREE.LinearMipmapLinearFilter;
+const snowWallTex = tex(256, 256, (g, w, h) => { // a bank of piled snow with a blue shadow at the foot and a bright crest
+  const gr = g.createLinearGradient(0, h, 0, 0); gr.addColorStop(0, '#b9cfe6'); gr.addColorStop(0.6, '#eaf1f8'); gr.addColorStop(1, '#ffffff'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '190,210,232'},${0.15 + Math.random() * 0.3})`; g.beginPath(); g.arc(Math.random() * w, Math.random() * h, 2 + Math.random() * 9, 0, 7); g.fill(); }
+}, true);
 const grimeTex = tex(128, 128, (g, w, h) => { // darker at the kerb, fading towards the middle, a little blotchy
   const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, 'rgba(70,62,50,.55)'); gr.addColorStop(1, 'rgba(70,62,50,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
   for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(60,52,42,${Math.random() * 0.25})`; g.beginPath(); g.arc(Math.random() * w * 0.6, Math.random() * h, 2 + Math.random() * 7, 0, 7); g.fill(); }
@@ -218,10 +231,11 @@ function ramp(r) {
 function buildWorld() {
   clearWorld();
   L = tr.len; FIN = finishS(tr); const OPEN = tr.ramps.length ? FIN + 3 : L; // past the line the barriers stop over the landing area
-  strip(0, L, -tr.halfW, tr.halfW, 0, 1 / ROAD_TILE, wlam({ map: roadTex, bumpMap: roadTex, bumpScale: 0.6 }), 1); // 1 m steps: smooth slopes and banking
-  strip(0, OPEN, -tr.halfW, -tr.halfW + 0.6, 0.015, 1 / 1.2, wlam({ map: kerbTex }), 1);
-  strip(0, OPEN, tr.halfW - 0.6, tr.halfW, 0.015, 1 / 1.2, wlam({ map: kerbTex }), 1);
-  const grime = wlam({ map: grimeTex, transparent: true, depthWrite: false, side: THREE.DoubleSide }); // dust and rubber gather at the edges
+  const snowy = !!tr.snow, rd = snowy ? snowRoadTex : roadTex, kerbM = snowy ? wlam({ color: '#a9c8e8' }) : wlam({ map: kerbTex }); // v1.70.2: snow: packed-snow road, pale blue edge line, no kerb stripes
+  strip(0, L, -tr.halfW, tr.halfW, 0, 1 / ROAD_TILE, wlam({ map: rd, bumpMap: rd, bumpScale: snowy ? 1.4 : 0.6 }), 1); // 1 m steps: smooth slopes and banking
+  strip(0, OPEN, -tr.halfW, -tr.halfW + (snowy ? 0.25 : 0.6), 0.015, 1 / 1.2, kerbM, 1);
+  strip(0, OPEN, tr.halfW - (snowy ? 0.25 : 0.6), tr.halfW, 0.015, 1 / 1.2, kerbM, 1);
+  const grime = wlam({ map: grimeTex, transparent: true, opacity: snowy ? 0 : 1, depthWrite: false, side: THREE.DoubleSide }); // dust and rubber gather at the edges
   strip(0, OPEN, -tr.halfW + 0.6, -tr.halfW + 1.8, 0.008, 1 / 6, grime, 2); strip(0, OPEN, tr.halfW - 0.6, tr.halfW - 1.8, 0.008, 1 / 6, grime, 2);
   if (tr.lanes) { // lanes: a start mark in every lane (staggered), and a low divider between lanes up to the finish
     const lineM = wlam({ color: '#ffffff' }), divM = wlam({ color: '#d8d4cc' });
@@ -252,7 +266,7 @@ function buildWorld() {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, wlam({ map: wallTex, side: THREE.DoubleSide })); m.receiveShadow = true; world.add(m);
+    const m = new THREE.Mesh(g, wlam({ map: tr.snow ? snowWallTex : wallTex, side: THREE.DoubleSide })); m.receiveShadow = true; world.add(m);
   }
   wall(-1); wall(1);
   if (tr.edge) { // launch maps: the bobsleigh wall on the outside of every corner (the road curves up into a quarter circle, then goes straight up)
@@ -295,7 +309,7 @@ function buildWorld() {
   function gateAt(s, text, color, finish) { sample(tr, s, O); const a = new THREE.Vector3(), b = new THREE.Vector3(); worldPos(O, -tr.halfW - 0.4, a); worldPos(O, tr.halfW + 0.4, b); const r = SC.gate(world, finish, a, b, tr.halfW, text, color); if (r) worldTex.push(r.tex); return r; }
   if (!gateAt(36.6, 'START', '#0f6b45', false)) banner(36.6, 'START', '#0f6b45'); // the old flat banner is the fallback if the models fail to load
   if (!gateAt(FIN + 1, 'FINISH', '#c0261a', true)) banner(FIN + 1, 'FINISH', '#c0261a');
-  strip(0, OPEN, -tr.halfW, tr.halfW, 0.012, 1 / 30, wlam({ map: SC.shadeTexture(), transparent: true, opacity: S.scene === 'snow' ? 0.5 : S.scene === 'coast' ? 0.3 : 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 2); // sun through the leaves
+  strip(0, OPEN, -tr.halfW, tr.halfW, 0.012, 1 / 30, wlam({ map: SC.shadeTexture(), transparent: true, opacity: SCN() === 'snow' ? 0.5 : SCN() === 'coast' ? 0.3 : 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 2); // sun through the leaves
   
   // terrain
   minX = 1e9; maxX = -1e9; minZ = 1e9; maxZ = -1e9;
@@ -319,7 +333,7 @@ function buildWorld() {
   }
   // v1.58 Coast: the sea lies to one side of the start-to-finish line (fixed in the world, so hairpins do not swap it) and beyond the
   // finish; that side falls away to the sea, the other side climbs into mountains. Sea level is just under the finish line.
-  const coast = S.scene === 'coast', iF = Math.min(tr.n - 1, Math.round(FIN / DSTEP)), seaY = tr.py[iF] - 1.3;
+  const coast = SCN() === 'coast', iF = Math.min(tr.n - 1, Math.round(FIN / DSTEP)), seaY = tr.py[iF] - 1.3;
   const fdx = tr.px[iF] - tr.px[0], fdz = tr.pz[iF] - tr.pz[0], fl = Math.hypot(fdx, fdz) || 1, seaW = [-fdz / fl, fdx / fl]; // left of the overall run
   const iF2 = Math.max(0, iF - 10), tfx = tr.px[iF] - tr.px[iF2], tfz = tr.pz[iF] - tr.pz[iF2], tfl = Math.hypot(tfx, tfz) || 1; // direction of travel at the finish
   function groundAt(x, z) {
@@ -341,9 +355,9 @@ function buildWorld() {
   {
     const TILE = 400, SEG = 50, tiles = new Set();
     for (let i = 0; i < tr.n; i += 20) for (const ox of [-180, 0, 180]) for (const oz of [-180, 0, 180]) tiles.add(`${Math.floor((tr.px[i] + ox) / TILE)},${Math.floor((tr.pz[i] + oz) / TILE)}`);
-    const [c1, c2, c3] = SC.groundColors(S.scene), soil = SC.soilColor(S.scene), c = new THREE.Color(); // the scene's ground colours; soil by the road
+    const [c1, c2, c3] = SC.groundColors(SCN()), soil = SC.soilColor(SCN()), c = new THREE.Color(); // the scene's ground colours; soil by the road
     const cSand = new THREE.Color(SC.LOOK.coast.sand), cWet = new THREE.Color('#c9b07a'), cRock = new THREE.Color(SC.LOOK.coast.rock), cRockHi = new THREE.Color(SC.LOOK.coast.rockHi);
-    const mat = wlam({ vertexColors: true, map: SC.groundTexture(S.scene) });
+    const mat = wlam({ vertexColors: true, map: SC.groundTexture(SCN()) });
     for (const t of tiles) {
       const [tx, tz] = t.split(',').map(Number), g = new THREE.PlaneGeometry(TILE, TILE, SEG, SEG); g.rotateX(-Math.PI / 2);
       const pa = g.attributes.position; const cols = new Float32Array(pa.count * 3);
@@ -370,7 +384,7 @@ function buildWorld() {
     strip(Math.max(0, FIN - 70), Math.max(0, FIN - 35), -tr.halfW - 0.2, tr.halfW + 0.2, 0.02, 1 / 6, sandM(0.45), 1);
     strip(Math.max(0, FIN - 35), L, -tr.halfW - 0.2, tr.halfW + 0.2, 0.022, 1 / 6, sandM(0.97), 1);
   }
-  SC.build({ tr, groundAt, world, kind: S.scene, quality: S.quality, seaY: coast ? seaY : undefined }); builtQ = S.quality; builtKind = S.scene; // jungle plants, in chunks along the track
+  SC.build({ tr, groundAt, world, kind: SCN(), quality: S.quality, seaY: coast ? seaY : undefined }); builtQ = S.quality; builtKind = SCN(); // jungle plants, in chunks along the track
   buildTrackside(groundAt);
 }
 
@@ -487,8 +501,8 @@ const visorM = lam({ color: '#0e1a24' }), helmetM = lam({ color: '#f4f4f4' }), g
 const blobM = new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false });
 // Which of the eight riders a racer is: online it comes from the server, solo you pick yours and the bots get a spread of the others.
 const charOf = (k, i, me) => { const mine = cleanChar(+S.char || 0); if (k.char !== undefined) return k.char; if (me) return mine; const c = (i * 3 + 1) % 8; return c === mine ? (c + 1) % 8 : c; };
-loadModels().then(() => { if (GAME === 'gravity') { loadKart(myKart()); setTimeout(() => KARTS.forEach((K) => loadKart(K.id)), 1500); } }); // yours first // Blender kart and riders; until they arrive (or if they fail) the built-in kart is used. v1.67: then the Garage karts, in the background (bots drive them too)
-const kartIdOf = (k, i, me) => (GAME !== 'gravity' ? 'toy' : k.kart || (me ? myKart() : botKart(k.name || 'Bot ' + i))); // v1.67: online karts bring theirs; bots pick from their name
+loadModels().then(() => { if (GAME === 'gravity') { loadKart(myKart()); loadKart('ski'); setTimeout(() => KARTS.forEach((K) => loadKart(K.id)), 1500); } }); // yours first // Blender kart and riders; until they arrive (or if they fail) the built-in kart is used. v1.67: then the Garage karts, in the background (bots drive them too)
+const kartIdOf = (k, i, me) => (GAME !== 'gravity' ? 'toy' : tr.snow && kartLoaded('ski') ? 'ski' : k.kart || (me ? myKart() : botKart(k.name || 'Bot ' + i))); // v1.67: online karts bring theirs; bots pick from their name
 const kartColor = (k, i, me) => (k.color !== undefined ? COLORS[k.color] : me ? '#ff6a1a' : KCOL[i % KCOL.length]); // online karts bring their colour
 
 const _Y = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3();
@@ -532,7 +546,7 @@ function glbKart(k, i, player, col) {
   const armGeo = bake([[geo.limb2, col, 0, 0, 0]]);
   const arms = [-1, 1].map((sx) => { const a = new THREE.Mesh(armGeo, kartMat); a.castShadow = true; g.add(a); return { arm: a, shoulder: new THREE.Vector3(sx * 0.21, 0.4, -0.05), glove: { position: new THREE.Vector3(sx * 0.36, 0.03, 0.02) } }; });
   arms.forEach((a, n) => { const gp = m.bar?.getObjectByName(n ? 'GripR' : 'GripL'); if (gp) a.glove = { position: gp.position.clone() }; }); // v1.67.2: Garage karts have a steering wheel; the hands go where the model says
-  g.userData.bar = m.bar; g.userData.lever = m.lever; g.userData.upper = r.upper; g.userData.arms = arms; g.userData.pupils = r.pupils; g.userData.wheels = m.wheels || []; g.userData.steers = m.steers || []; g.userData.wheelR = m.wheelR || 0.24; g.userData.spin = 0; // v1.67.5
+  g.userData.bar = m.bar; g.userData.lever = m.lever; g.userData.upper = r.upper; g.userData.arms = arms; g.userData.pupils = r.pupils; g.userData.wheels = m.wheels || []; g.userData.steers = m.steers || []; g.userData.tilts = m.tilts || []; g.userData.wheelR = m.wheelR || 0.24; g.userData.spin = 0; // v1.67.5
   const blob = new THREE.Mesh(geo.blob, blobM); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.03; g.add(blob); g.userData.blob = blob;
   if (k.name && !player) g.userData.label = nameLabel(k.name, col, g);
   scene.add(g); return g;
@@ -680,6 +694,11 @@ function placeKart(k, mesh, t) {
     for (const wh of U.wheels) wh.rotation.x = U.spin;
     if (U.wheels.length === 4) for (let i = 0; i < 4; i++) { const b = ((k.burst | 0) >> i) & 1, wh = U.wheels[TY_WHEEL[i]]; wh.scale.set(1, b ? 0.78 : 1, b ? 0.78 : 1); } // a burst tyre is a bare, smaller rim
     for (const sn of U.steers) sn.rotation.y = -Math.max(-1, Math.min(1, k.steer)) * 0.38;
+  }
+  else if (mesh.userData.tilts?.length) { // v1.70.2: skis: the front pair turn with the steering and roll onto their inner edge, like real skis (the rear sliders are fixed)
+    const U = mesh.userData, st = Math.max(-1, Math.min(1, k.steer));
+    for (const sn of U.steers) sn.rotation.y = -st * 0.34;
+    for (const ti of U.tilts) ti.rotation.z = -st * 0.55;
   }
   const bar = mesh.userData.bar; bar.updateMatrix(); up.updateMatrix(); // arms follow the shoulders and the steering gloves
   for (const a of mesh.userData.arms) { vArmA.copy(a.shoulder).applyMatrix4(up.matrix); vArmB.copy(a.glove.position).applyMatrix4(bar.matrix); setLimb(a.arm, vArmA, vArmB); }
@@ -1049,7 +1068,7 @@ function adapt(ms) {
   else if (fastT > 4000 && resScale < 1) { resScale = Math.min(1, resScale + 0.08); fastT = 0; setPR(); }
 }
 function applyScene() { // light, fog, sky and backdrop for the chosen scene and quality
-  SC.applyLook({ scene, SKY, hemi, sun, floor: skyFloor, dome: skyGroup.children[0] }, S.scene, S.quality);
+  SC.applyLook({ scene, SKY, hemi, sun, floor: skyFloor, dome: skyGroup.children[0] }, SCN(), S.quality);
   envTex?.dispose(); envTex = null; setEnv(); // the glossy karts reflect this sky
   if (state === 'sumo') sumoLook(true); // a settings change while Bumpy Karts is on screen keeps the indoor look
 }
@@ -1070,7 +1089,7 @@ function applyQuality() {
   basePR = Math.min(dpr, q === 'lite' ? 0.7 : q === 'low' ? 1 : q === 'medium' ? 1.5 : 2); resScale = 1; slowT = fastT = 0; ftEma = 16; warm = 0; renderer.setPixelRatio(basePR);
   const sh = q === 'medium' || q === 'high'; renderer.shadowMap.enabled = sh; sun.castShadow = sh; // medium too, at a smaller shadow map
   const ms = q === 'high' ? 2048 : 1024; if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); sun.shadow.map?.dispose(); sun.shadow.map = null; }
-  if (builtQ !== null && (builtQ !== q || builtKind !== S.scene)) buildWorld(); // plant density depends on the tier
+  if (builtQ !== null && (builtQ !== q || builtKind !== SCN())) buildWorld(); // plant density depends on the tier
   setEnv();
   applyScene();
   for (const m of mats) m.needsUpdate = true;
@@ -1087,7 +1106,7 @@ let mmPts = []; function buildMini() { mmPts = []; const sx = maxX - minX - 280,
 const roadOpt = () => ({ ...(S.road === 'lanes' ? { lanes: S.tune.bots + 1 } : { narrow: S.road === 'narrow' }), length: +S.length || 1 }); // solo: one lane per racer
 function setTrack(id, opt = roadOpt()) {
   const t = trackFor(id, opt); if (t === tr) return;
-  tr = t; buildWorld(); buildMini();
+  const was = SCN(); tr = t; if (was !== SCN()) applyScene(); else buildWorld(); buildMini(); // v1.70.2: snow and the other maps have different skies
 }
 function trackText() { $('menuTrack').textContent = TRACKS[tr.id].name; $('menuTrackSub').textContent = statLine(tr.id); // v1.62: the map ribbon at the top
   $('menuBlurb').textContent = TRACKS[tr.id].name; $('pvMenuInfo').textContent = trackFacts(tr.id, tr.length); drawPreview($('pvMenu'), tr.id, tr.length); }
@@ -1591,7 +1610,18 @@ function emitBoost(k, dt) {
 const fxRate = () => (S.quality === 'lite' ? 0.2 : S.quality === 'low' ? 0.35 : S.quality === 'medium' ? 0.7 : 1);
 const count = (perSec, dt) => { const e = perSec * dt; let n = Math.floor(e); if (Math.random() < e - n) n++; return n; };
 const vS = new THREE.Vector3();
+// v1.70.2: snow spray: a fine white plume off the four skis that grows with speed, a big roostertail when the kart skids or brakes, and a heap of snow when it slides on its side
+function emitSnow(k, dt) {
+  const q = fxRate(), r = () => (Math.random() - 0.5), sp = Math.min(1, Math.abs(k.v) / 30), hard = Math.max(k.sliding || 0, k.brake || 0, k.crash ? 1 : 0);
+  kartFrame(k);
+  const spots = k.crash ? [[0, 0.3], [0, -0.3], [-0.3, 0], [0.3, 0]] : [[-0.56, -0.64], [0.56, -0.64], [-0.56, 0.62], [0.56, 0.62]];
+  for (const [x, z] of spots) {
+    vS.copy(vP).addScaledVector(vR, x).addScaledVector(vF, z).addScaledVector(vN, 0.08);
+    for (let n = count((24 * sp + 90 * hard) * q * (z < 0 ? 1 : 0.5), dt); n > 0; n--) spawnPuff(vS, { x: r() * 1.3 - vF.x * (1 + 2 * sp), y: 0.4 + Math.random() * (0.7 + 1.3 * hard), z: r() * 1.3 - vF.z * (1 + 2 * sp) }, 0.5 + 0.4 * Math.random(), 0.22 + 0.3 * hard, 1.6 + 1.5 * hard, '#f4f8fc', 0.55, false);
+  }
+}
 function emitFx(k, dt) {
+  if (tr.snow && Math.abs(k.v) > 2 && (k.crash || (!k.fly && !(k.h > 0.15)))) { emitSnow(k, dt); if (k.crash) return; } // v1.70.2: snow spray off the skis
   if (Math.abs(k.v) < 2 || k.fallen > 0) return;
   const q = fxRate(), r = () => (Math.random() - 0.5);
   if (k.wallHit > 0.25) {

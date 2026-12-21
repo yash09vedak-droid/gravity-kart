@@ -113,9 +113,11 @@ test('stones: aim reaches the runner from the towers; head hit = dizzy, a second
   const stone = (y) => { B.stones.push({ n: 99, by, s: r.s - 0.2, x: r.x, y: r.y + y, vs: 3, vx: 0, vy: 0, age: 0, dead: false }); return stepClimb(B, H, new Map([[r.id, { jump: true }]])); };
   let ev = stone(1.2); assert.ok(ev.some((e) => e.type === 'hit' && e.head)); assert.ok(r.dizzy > 0); assert.equal(r.mode, 'hang', 'one head hit: dizzy, still hanging');
   const pull = run(B, 0.3, () => ({ jump: true, fwd: 1 })); assert.ok(!pull.some((e) => e.type === 'pullup'), 'too dizzy to pull up');
+  ev = stone(1.2); assert.ok(!ev.some((e) => e.type === 'hit'), 'v1.71.1: no second hit straight after the first (1.2 s)');
+  B.stones = []; r.immune = 0; r.dizzy = 0.2; // past the no-hit time, inside the 4 s head-hit gap
   ev = stone(1.2); assert.ok(ev.some((e) => e.type === 'hit' && e.knock) && ev.some((e) => e.type === 'drop'), 'second head hit: off you go');
   assert.equal(B.players[by].hits, 2);
-  run(B, 1, () => ({})); r.grace = 0; r.dizzy = 0; put(B, 0.9, 0, 6); run(B, 0.3, reach); assert.equal(r.mode, 'hang');
+  run(B, 1, () => ({})); r.grace = 0; r.dizzy = 0; r.immune = 0; put(B, 0.9, 0, 6); run(B, 0.3, reach); assert.equal(r.mode, 'hang');
   ev = stone(0.5); assert.ok(ev.some((e) => e.type === 'hit' && !e.head) && ev.some((e) => e.type === 'drop'), 'body hit while hanging: you lose your grip');
 });
 
@@ -137,4 +139,18 @@ test('a full match: everyone runs once, points add up, a champion', () => {
   const B = createClimb({ players: [{ isBot: true }, { isBot: true }, { isBot: true }], seed: 2 });
   for (let i = 0; i < 120 * 400 && B.phase !== 'done'; i++) stepClimb(B, H);
   assert.equal(B.phase, 'done'); assert.ok(B.players.every((p) => p.run)); assert.ok(B.champion >= 0);
+});
+
+test('v1.71.1: towers 11 m out, one stone in the air per thrower, a short dizzy', () => {
+  const S = climbConfig(); assert.equal(S.TOWER_X, 11); assert.equal(S.DIZZY, 1); assert.equal(S.HIT_IMMUNE, 1.2);
+  for (let k = 0; k < SPOTS.length; k++) assert.equal(Math.abs(spot(S, k).x), 11);
+  const B = createClimb({ players: [{ isBot: false }, { isBot: false }], seed: 5 }); while (B.phase !== 'play') stepClimb(B, H); // both people: the runner stands still
+  const c = B.throwers[0], id = c.id; c.reload = 0;
+  const step = (pull) => stepClimb(B, H, new Map([[id, { yaw: c.yaw, pitch: 0.9, pull }]]));
+  for (let i = 0; i < 60; i++) step(true); let ev = step(false); assert.ok(ev.some((e) => e.type === 'throw'), 'first throw');
+  for (let i = 0; i < 120; i++) step(true); ev = step(false);
+  assert.ok(B.stones.some((st) => st.by === id) ? !ev.some((e) => e.type === 'throw') : true, 'no second stone while the first is still flying');
+  let thrown = 0; for (let i = 0; i < 120 * 8; i++) { const e2 = stepClimb(B, H, new Map([[id, { yaw: c.yaw, pitch: 0.9, pull: i % 80 < 60 }]])); thrown += e2.filter((e) => e.type === 'throw' && e.id === id).length;
+    assert.ok(B.stones.filter((st) => st.by === id).length <= 1, 'never two of mine in the air'); }
+  assert.ok(thrown >= 2, `kept throwing (${thrown})`);
 });

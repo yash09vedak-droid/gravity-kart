@@ -437,6 +437,27 @@ function myInput() {
 
 // ---------- sound for sim events ----------
 function nearness(s, x) { const d = camera.position.distanceTo(W(s, x, B.cfg.DECK)); return Math.max(0, Math.min(1, 1.3 - d / 30)); }
+// v1.71.1 course 3: warn the runner about a stone that will pass close in the next second: a whistle once, and a "!" ring on the
+// stone (at the screen edge, pointing to it, when it is off screen). It pulses slowly (under 3 flashes a second).
+const warned = new Set(); let warnEl = null;
+function stoneWarning() {
+  if (!warnEl) { warnEl = document.createElement('div'); warnEl.id = 'stoneWarn'; warnEl.textContent = '!'; Object.assign(warnEl.style, { position: 'fixed', zIndex: 6, pointerEvents: 'none', width: '46px', height: '46px', margin: '-23px 0 0 -23px', borderRadius: '50%', border: '4px solid #ffe14a', color: '#ffe14a', font: '900 28px/38px Bungee, Impact, sans-serif', textAlign: 'center', textShadow: '0 2px 0 #000a', boxShadow: '0 0 0 3px #000a', display: 'none' }); document.body.appendChild(warnEl); }
+  if (!B || !isClimb() || !iRun() || B.phase !== 'play' || B.runner.fall > 0 || B.runner.done) { warnEl.style.display = 'none'; return; }
+  const r = B.runner, S = B.cfg; let best = null;
+  for (const st of B.stones) {
+    let dmin = 1e9, tmin = 0;
+    for (let t = 0; t <= 1; t += 0.04) { const d = Math.hypot(st.s + st.vs * t - r.s, st.x + st.vx * t - r.x, st.y + st.vy * t - 0.5 * S.STONE_GRAV * t * t - (r.y + 0.8)); if (d < dmin) { dmin = d; tmin = t; } }
+    if (dmin < 1.4 && tmin > 0 && (!best || tmin < best.t)) best = { st, t: tmin };
+  }
+  if (!best) { warnEl.style.display = 'none'; return; }
+  if (!warned.has(best.st.n)) { warned.add(best.st.n); if (warned.size > 200) warned.clear(); audio.sfx('whistle', 0.45); }
+  const p = W(best.st.s, best.st.x, best.st.y).project(camera); let x = p.x, y = p.y;
+  if (p.z > 1) { x = -x; y = -y; } // behind the camera: point the other way
+  const m = Math.max(Math.abs(x), Math.abs(y)), edge = p.z > 1 || m > 0.88;
+  if (edge) { const k = 0.88 / Math.max(m, 1e-3); x *= k; y *= k; }
+  warnEl.style.display = 'block'; warnEl.style.left = `${((x + 1) / 2) * innerWidth}px`; warnEl.style.top = `${((1 - y) / 2) * innerHeight}px`;
+  warnEl.style.transform = `scale(${1 + 0.15 * Math.sin(performance.now() / 1000 * Math.PI * 2 * 2.5)})`; // 2.5 pulses a second
+}
 function climbEvent(e) { // v1.71.0 course 3: the runner's climbing and the stones. true = handled here
   const r = B.runner;
   switch (e.type) {
@@ -704,7 +725,7 @@ function toMenu(leave = true) {
   online = null;
   if (document.pointerLockElement) document.exitPointerLock();
   if (view) { scene.remove(view.runner.group); view.cannons.forEach((c) => { scene.remove(c.group); scene.remove(c.mark); }); view = null; }
-  wv.clear(); cv.clear();
+  wv.clear(); cv.clear(); if (warnEl) warnEl.style.display = 'none';
   for (const m of ballMeshes.values()) scene.remove(m); ballMeshes.clear(); dots.forEach((d) => (d.visible = false)); pullHeld = false; audio.stretch(false);
   refreshMenuBuddy();
   state = 'menu'; $('hud').style.display = 'none'; $('res').style.display = 'none'; $('quit').style.display = 'none'; $('touch').style.display = 'none'; $('menu').style.display = 'flex';
@@ -780,7 +801,7 @@ function frame(now) {
       onEvents((B.lap ? stepLap : isWreck() ? stepWrecking : isClimb() ? stepClimb : stepBridge)(B, H, inputs)); acc -= H; if (state !== 'play') break;
     }
   }
-  if (B && view) { draw(dt); hud(); }
+  if (B && view) { draw(dt); hud(); stoneWarning(); }
   if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('hMsg').style.opacity = 0; }
   renderer.render(scene, camera);
 }

@@ -22,11 +22,13 @@ export const CLIMB = {
   ROPE_S: 31.5, ROPE_Y: 29, ROPE_LEN: 6.5, ROPE_X: 0, ROPE_GRAB: 0.5, ROPE_MIN: 2.5, PUMP: 1.3, ROPE_DAMP: 0.05, ROPE_MAX: 1.25, ROPE_REGRAB: 0.6, ROPE_FREE_DAMP: 0.5,
   HAND_FWD: 0.25,                           // the hands reach this far in front of the body (rope grab)
   // stones: radius, throw speed (always full power), gravity, life; wind-up and reload; bucket size; aim limits (rad: a little below flat to steep)
-  STONE_R: 0.13, STONE_V: 15, STONE_GRAV: 14, STONE_LIFE: 4, PULL_TIME: 0.45, RELOAD: 0.8, TUB: 6, PITCH_MIN: -0.35, PITCH_MAX: 1.25,
-  HEAD_Y: 0.9, DIZZY: 1.6, HEAD_GAP: 6,  // a hit this high on the runner is a head hit; dizzy time; a second head hit within this many seconds knocks you off
+  STONE_R: 0.13, STONE_V: 16.5, STONE_GRAV: 14, STONE_LIFE: 4, PULL_TIME: 0.45, RELOAD: 0.8, TUB: 6, PITCH_MIN: -0.35, PITCH_MAX: 1.25,
+  // a hit this high on the runner is a head hit; dizzy time; a second head hit within this many seconds knocks you off; no hit at all for this long after a hit.
+  // v1.71.1 (Yash: hit and stunned all the time): dizzy 1.6 -> 1.0 s, head-hit gap 6 -> 4 s, the no-hit time is new
+  HEAD_Y: 0.9, DIZZY: 1.0, HEAD_GAP: 4, HIT_IMMUNE: 1.2,
   KNOCK_VS: 2.6, KNOCK_VY: 3, KNOCK_VX: 1.5, ROPE_SHAKE: 0.4,
   // the throwers' towers in the pool and the rope lift between them
-  TOWER_X: 7.5, TOWER_HALF: 1.0, ARM_Y: 1.6, LIFT_IN: 0.15, LIFT_V: 14, LIFT_MAX: 1.2, MARK: 2,
+  TOWER_X: 11, TOWER_HALF: 1.0,   /* v1.71.1: towers 11 m out (were 7.5 m), stones a bit faster to reach */ ARM_Y: 1.6, LIFT_IN: 0.15, LIFT_V: 14, LIFT_MAX: 1.2, MARK: 2,
   PTS_FINISH: 10, PTS_HIT: 1, PTS_KO: 3,
 };
 
@@ -111,7 +113,7 @@ export function createClimb({ players = [{ isBot: false }, { isBot: true }, { is
 }
 function freshRunner(S, id) {
   return { id, s: 0, x: 0, y: S.DECK, vs: 0, vx: 0, vy: 0, kx: 0, ks: 0, air: false, mode: 'ground', stagger: 0, fall: 0, grace: 0, falls: 0, hits: 0, heads: 0, best: 0, cp: 0,
-    lastBy: -1, lastHitT: -99, lastHeadT: -99, leaveT: -99, dizzy: 0, jumpHeld: false, lastPress: -9, prevPress: -9, dive: 0, diveT: 0, dived: false,
+    lastBy: -1, lastHitT: -99, lastHeadT: -99, leaveT: -99, dizzy: 0, immune: 0, jumpHeld: false, lastPress: -9, prevPress: -9, dive: 0, diveT: 0, dived: false,
     hangB: -1, ledge: 0, face: 0, pullT: 0, pullTot: 0, regrab: 0, noGrab: -1, ropeRegrab: 0, l: 0, th: 0, om: 0,
     fwd: 0, steer: 0, run: false, done: false, finishT: 0, wet: false, think: 0, plan: null, wait: 0 };
 }
@@ -169,7 +171,7 @@ export function moveClimber(B, r, inp, dt, ev) {
     }
     return;
   }
-  for (const k of ['grace', 'stagger', 'dizzy', 'regrab', 'ropeRegrab']) if (r[k] > 0) r[k] -= dt;
+  for (const k of ['grace', 'stagger', 'dizzy', 'regrab', 'ropeRegrab', 'immune']) if (r[k] > 0) r[k] -= dt;
   const steer = clamp(+inp.steer || 0, -1, 1), fwd = clamp(+inp.fwd || 0, -1, 1), dizzy = r.dizzy > 0;
   r.steer = steer; r.fwd = fwd; r.run = !!inp.run;
   if (r.mode === 'hang') {
@@ -274,7 +276,7 @@ function stoneHit(S, r, st) {
   return !low && st.y >= r.y + S.HEAD_Y ? 'head' : 'body';
 }
 function hitRunner(B, r, st, where, ev) {
-  const S = B.cfg; r.hits++; r.lastBy = st.by; r.lastHitT = B.t;
+  const S = B.cfg; r.hits++; r.lastBy = st.by; r.lastHitT = B.t; r.immune = S.HIT_IMMUNE;
   const g = B.players[st.by]; g.hits++; g.score += S.PTS_HIT;
   const side = Math.abs(st.vx) > 0.4 ? Math.sign(st.vx) : Math.sign(r.x - st.x) || 1;
   let knock = false;
@@ -307,7 +309,7 @@ function botThrower(B, c) {
   if (c.move > 0 || r.fall > 0 || r.done || B.phase !== 'play') return hold;
   if (c.go && !c.pulling && freeTower(B, c) >= 0) return { ...hold, jump: c.goT > 0.25 + 0.6 * (1 - sk) && !c.jumpWas };
   if (c.ammo <= 0) return hold;
-  if (c.reload > 0 && !c.pulling) { c.think = 0; return hold; }
+  if ((c.reload > 0 || c.flying) && !c.pulling) { c.think = 0; return hold; }
   if (!c.pulling) {
     if (c.think === 0) { c.think = 0.8 + B.rng() * (1.8 - 0.8 * sk); c.err = [(B.rng() - 0.5) * 2, (B.rng() - 0.5) * 2]; c.high = B.rng() < 0.15; c.head = B.rng() < 0.25 + 0.2 * sk; }
     c.think -= 1 / 120; if (c.think > 0) return hold;
@@ -320,7 +322,7 @@ function botThrower(B, c) {
     const T = stoneTime(S, d, pitch); ts = r.s + vs * (T + draw) * (0.5 + 0.5 * sk); tx = r.x + r.vx * T * 0.4 * sk;
   }
   if (pitch === null) { c.think = 0.3; return hold; }
-  const yaw = Math.atan2(tx - h.x, ts - h.s) + c.err[1] * (0.008 + 0.04 * (1 - sk)), pit = clamp(pitch + c.err[0] * (0.006 + 0.04 * (1 - sk)), S.PITCH_MIN, S.PITCH_MAX);
+  const yaw = Math.atan2(tx - h.x, ts - h.s) + c.err[1] * (0.005 + 0.025 * (1 - sk)), pit = clamp(pitch + c.err[0] * (0.004 + 0.025 * (1 - sk)), S.PITCH_MIN, S.PITCH_MAX); // v1.71.1: a little sharper (the towers are further away)
   const pull = !c.pulling || c.pull < 1; if (!pull) c.think = 0;
   return { yaw, pitch: pit, pull };
 }
@@ -418,7 +420,8 @@ export function stepClimb(B, dt, inputs = new Map()) {
     if (c.go && press && rideLift(B, c, ev)) continue;
     if (Number.isFinite(inp.yaw)) c.yaw = Math.atan2(Math.sin(inp.yaw), Math.cos(inp.yaw));
     if (Number.isFinite(inp.pitch)) c.pitch = clamp(inp.pitch, S.PITCH_MIN, S.PITCH_MAX);
-    if (inp.pull && B.phase === 'play' && c.ammo > 0 && (c.pulling || c.reload <= 0)) {
+    const flying = B.stones.some((st) => st.by === c.id); c.flying = flying; // v1.71.1: one stone in the air per thrower
+    if (inp.pull && B.phase === 'play' && c.ammo > 0 && (c.pulling || (c.reload <= 0 && !flying))) {
       if (!c.pulling) { c.pulling = true; c.pull = 0; ev.push({ type: 'wind', id: c.id }); }
       c.pull = Math.min(1, c.pull + dt / S.PULL_TIME);
     } else if (c.pulling) {
@@ -432,7 +435,7 @@ export function stepClimb(B, dt, inputs = new Map()) {
   if (B.phase === 'play') {
     const rin = B.players[r.id].isBot ? botRunner(B, r) : inputs.get(r.id) || {};
     moveClimber(B, r, rin, dt, ev);
-    if (r.fall <= 0 && !r.done && r.grace <= 0) for (const st of B.stones) {
+    if (r.fall <= 0 && !r.done && r.grace <= 0 && r.immune <= 0) for (const st of B.stones) { // (stones pass through you for a moment after a hit)
       if (st.dead) continue; const where = stoneHit(S, r, st); if (!where) continue;
       st.dead = true; hitRunner(B, r, st, where, ev); break;
     }

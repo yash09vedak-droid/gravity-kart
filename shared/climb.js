@@ -1,15 +1,22 @@
-// Climb: course 3 of the Hexagon Gauntlet (Dunk Dash). One runner climbs a stack of foam towers from the 6 m start pad
-// to the 22 m top platform, grabbing ledges GTA San Andreas style (hold Space = hold on), then swings on a rope across
-// an 8 m gap to the landing pad. Everyone else throws stones from foam towers in the pool. v1.71.0, design in the
-// Project doc claude/course3-climb-swing.md.
-// Pure simulation (no drawing), seeded, 120 Hz. Same coordinates as shared/bridge.js: s = metres along the course,
-// x = sideways (+ = the runner's right), y = up (pool water at 0).
+// Climb: course 3 of the Hexagon Gauntlet (Dunk Dash). v1.72.0 "Lighthouse Siege" (council 21 Dec, Project doc
+// claude/council-course3-redesign.md). The runner climbs a spiral of foam blocks round a hollow lighthouse in the pool,
+// grabbing ledges GTA San Andreas style (hold Space = hold on), then swings on a rope off the top to the landing pad.
+// Everyone else is INSIDE the lighthouse: they run up its stairs to balconies, pick up stones from a pile shared by everyone
+// on that balcony (10 each), carry one at a time and throw. The lighthouse itself blocks stones, so a balcony only sees part
+// of the route. Pure simulation (no drawing), seeded, 120 Hz.
+//
+// Two coordinate systems:
+// - The runner and the blocks use COURSE coordinates like the other courses: s = metres along the route, x = across it
+//   (+ = the runner's right = away from the lighthouse), y = up (pool water at 0). The route is bent round the lighthouse:
+//   wrap() turns (s, x, y) into the world; past S_EXIT (the top platform) the route runs straight on (rope and landing pad).
+// - Throwers, stones and the lighthouse use WORLD coordinates [X, Y, Z] with the lighthouse centre at X = Z = 0.
 import { makeRng } from './core.js';
 import { BRIDGE, DIFFICULTY, wantSpeed } from './bridge.js';
 
 export const CLIMB = {
   ...BRIDGE,
-  L: 38, TIME: 90, DECK: 6, POOL_HALF: 14, // progress is measured to the landing pad (s = 38); the time limit
+  L: 60, TIME: 120, DECK: 6,                // progress is measured to the landing pad (s = 60); the time limit
+  R_PATH: 12.5, THETA0: 0, S_EXIT: 51,      // the route's middle line circles the lighthouse at 12.5 m; straight on after the top platform (s 51)
   STEP: 0.3, HEIGHT: 1.37,                  // walk up anything this high without jumping; the runner is this tall (feet to the top of the head)
   REACH: 1.7, GRAB_UP: 0.15, GRAB_GAP: 0.3, // hands above the feet; how far above the hands a ledge can still be caught; how close (m) to the wall
   GRAB_DELAY: 0.12,                         // in the air at least this long before you catch anything (so a quick tap of jump is just a jump)
@@ -18,49 +25,98 @@ export const CLIMB = {
   DROP_PUSH: 0.8, REGRAB: 0.35,             // letting go: a little push off the wall; no catching the same edge again for this long
   HARD_LAND: 9, LAND_STAGGER: 0.5,          // landing faster than this (m/s down) knocks the wind out of you for a moment
   SWIM: 1.4,                                // in the pool before you are back on the last rest ledge
-  // the rope: anchor high above the gap, rope length, how close the hands must be, shortest grip, pump strength (rad/s^2), damping, highest swing
-  ROPE_S: 31.5, ROPE_Y: 29, ROPE_LEN: 6.5, ROPE_X: 0, ROPE_GRAB: 0.5, ROPE_MIN: 2.5, PUMP: 1.3, ROPE_DAMP: 0.05, ROPE_MAX: 1.25, ROPE_REGRAB: 0.6, ROPE_FREE_DAMP: 0.5,
+  // the rope (course coordinates, on the straight part): anchor, length, how close the hands must be, shortest grip, pump (rad/s^2), damping, highest swing
+  ROPE_S: 53.5, ROPE_Y: 29, ROPE_LEN: 6.5, ROPE_X: 0, ROPE_GRAB: 0.5, ROPE_MIN: 2.5, PUMP: 1.3, ROPE_DAMP: 0.05, ROPE_MAX: 1.25, ROPE_REGRAB: 0.6, ROPE_FREE_DAMP: 0.5,
   HAND_FWD: 0.25,                           // the hands reach this far in front of the body (rope grab)
-  // stones: radius, throw speed (always full power), gravity, life; wind-up and reload; bucket size; aim limits (rad: a little below flat to steep)
-  STONE_R: 0.13, STONE_V: 16.5, STONE_GRAV: 14, STONE_LIFE: 4, PULL_TIME: 0.45, RELOAD: 0.8, TUB: 6, PITCH_MIN: -0.35, PITCH_MAX: 1.25,
-  // a hit this high on the runner is a head hit; dizzy time; a second head hit within this many seconds knocks you off; no hit at all for this long after a hit.
-  // v1.71.1 (Yash: hit and stunned all the time): dizzy 1.6 -> 1.0 s, head-hit gap 6 -> 4 s, the no-hit time is new
+  // stones: radius, throw speed (always full power), gravity, life; wind-up and reload; aim limits (rad: a little below flat to steep)
+  STONE_R: 0.13, STONE_V: 16.5, STONE_GRAV: 14, STONE_LIFE: 4, PULL_TIME: 0.45, RELOAD: 0.8, PITCH_MIN: -0.5, PITCH_MAX: 1.25,
+  // a hit this high on the runner is a head hit; dizzy time; a second head hit within this many seconds knocks you off; no hit at all for this long after a hit (v1.71.1)
   HEAD_Y: 0.9, DIZZY: 1.0, HEAD_GAP: 4, HIT_IMMUNE: 1.2,
   KNOCK_VS: 2.6, KNOCK_VY: 3, KNOCK_VX: 1.5, ROPE_SHAKE: 0.4,
-  // the throwers' towers in the pool and the rope lift between them
-  TOWER_X: 11, TOWER_HALF: 1.0,   /* v1.71.1: towers 11 m out (were 7.5 m), stones a bit faster to reach */ ARM_Y: 1.6, LIFT_IN: 0.15, LIFT_V: 14, LIFT_MAX: 1.2, MARK: 2,
+  // the lighthouse: wall radius, height that blocks stones; inside stairs (a helix) from the floor at STAIR_Y0, rising STAIR_RISE per metre walked, at STAIR_V
+  LH_R: 3.5, LH_TOP: 28, STAIR_Y0: 3, STAIR_RISE: 0.35, STAIR_V: 3.2, STAIR_R: 2.3, DOOR: 0.9,
+  BALC_R: 4.15, HAND_R: 4.5, ARM_Y: 1.5,    // where a thrower stands on a balcony, and where the stone leaves the hand
+  PILE: 10, PILE_TOP: 6, PICK_T: 0.8,       // stones per balcony (shared), on the top gallery; time to pick one up (you carry one)
+  // the world round the course (for drawing): the pool and where the lighthouse stands in it
+  POOL_HALF: 24, POOL_L: 54, CZ: -27,
   PTS_FINISH: 10, PTS_HIT: 1, PTS_KO: 3,
 };
 
-// The course, in climbing order: [s0, s1, x0, x1, top, kind]. Every block is a solid foam tower from the water up to its top.
-// kind: start, block, rest (a rest ledge: checkpoint), top (top platform: checkpoint), pad (landing pad: the finish).
+// The route, in climbing order: [s0, s1, x0, x1, top, kind]. Blocks are thick foam slabs on poles (bottom = top - 1.2; beams 0.4).
+// kind: start, block, beam (narrow), rest (rest ledge: checkpoint), top (top platform: checkpoint), pad (landing pad: the finish).
 export const BLOCKS = [
   [-4, 1.5, -2, 2, 6, 'start'],
-  [1.5, 3.5, -1.6, 1.6, 7.6, 'block'],
-  [3.5, 5.5, -1.6, 1.6, 9.4, 'block'],
-  [6.7, 8.5, -1.4, 1.4, 10.6, 'block'],   // across a gap over the pool
-  [8.5, 10.3, -3.0, 0.2, 12.2, 'block'],  // off to the left
-  [10.3, 12.6, -3.0, 1.2, 12.6, 'rest'],
-  [12.6, 14.4, -0.4, 2.6, 14.4, 'block'], // off to the right
-  [14.4, 16.2, -0.4, 2.6, 16.4, 'block'], // the tallest step
-  [17.4, 19.2, -1.5, 1.5, 17.6, 'block'], // across the second gap
-  [19.2, 21.4, -2.5, 2.5, 19.4, 'rest'],
-  [21.4, 23.2, -1.8, 1.8, 21.0, 'block'],
-  [23.2, 29.0, -2.2, 2.2, 22.4, 'top'],
-  [37.0, 43.0, -3.0, 3.0, 20.4, 'pad'],
-].map(([s0, s1, x0, x1, top, kind], i) => ({ i, s0, s1, x0, x1, top, kind }));
+  [1.5, 3.5, -1.5, 1.5, 7.6, 'block'],
+  [3.5, 5.5, -1.5, 1.5, 9.2, 'block'],
+  [7.0, 9.0, -1.4, 1.4, 10.2, 'block'],   // across a gap: jump and hold on
+  [9.0, 11.0, -1.8, 0.6, 11.8, 'block'],  // to the inside
+  [11.0, 13.0, -0.4, 1.8, 12.2, 'block'], // to the outside
+  [13.0, 17.0, 0.5, 1.5, 12.2, 'beam'],   // a narrow beam (a hit can knock you off)
+  [17.0, 20.0, -1.5, 1.5, 12.6, 'rest'],
+  [20.8, 22.2, -0.5, 0.5, 13.0, 'block'], // stepping pillars: hop, hop, hop
+  [23.0, 24.4, -0.3, 0.7, 13.4, 'block'],
+  [25.2, 26.6, -0.6, 0.4, 13.8, 'block'],
+  [27.4, 29.4, -1.5, 1.5, 15.4, 'block'], // a gap and a step: jump and hold on
+  [29.4, 31.4, -1.5, 1.5, 17.2, 'block'],
+  [33.0, 34.8, -1.4, 1.4, 18.2, 'block'], // across a gap: jump and hold on
+  [34.8, 36.6, -1.5, 0.5, 19.6, 'block'],
+  [36.6, 40.6, -1.2, -0.2, 19.6, 'beam'], // a narrow beam on the inside
+  [40.6, 43.4, -1.5, 1.5, 20.0, 'rest'],
+  [43.4, 45.4, -1.5, 1.5, 20.8, 'block'],
+  [45.4, 51.0, -2, 2, 22.4, 'top'],
+  [59.0, 65.0, -3, 3, 20.4, 'pad'],
+].map(([s0, s1, x0, x1, top, kind], i) => ({ i, s0, s1, x0, x1, top, kind, y0: top - (kind === 'beam' ? 0.4 : 1.2) }));
 export const PAD = BLOCKS.length - 1, TOP = PAD - 1;
-// the throwers' towers: [s, side, platform height]; each a little higher than the last, alternating sides
-export const SPOTS = [[1, -1, 5], [4, 1, 7], [7.5, -1, 9], [11, 1, 11], [14.5, -1, 13], [18, 1, 15], [21.5, -1, 17], [25, 1, 19], [29, -1, 19], [33, 1, 18]];
-export const spot = (S, k) => { const [s, side, y] = SPOTS[k]; return { k, s, x: side * S.TOWER_X, y, side }; };
-export const hand = (S, c) => ({ s: c.s, x: c.x - Math.sign(c.x) * 0.4, y: c.y + S.ARM_Y });
-export const ropeTip = (S, th, l = S.ROPE_LEN) => ({ s: S.ROPE_S + l * Math.sin(th), y: S.ROPE_Y - l * Math.cos(th) });
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export function climbConfig({ difficulty = 'normal' } = {}) {
   const d = DIFFICULTY[difficulty] ? difficulty : 'normal';
   return { ...CLIMB, BOT_SKILL: DIFFICULTY[d], difficulty: d, length: 'climb' };
 }
+
+// ---------- course <-> world ----------
+// the route's direction (f) and its right-hand side (n, away from the lighthouse) at s, as [X, Z]
+export function frameAt(S, s) {
+  const th = S.THETA0 + Math.min(s, S.S_EXIT) / S.R_PATH;
+  return { th, f: [Math.cos(th), -Math.sin(th)], n: [Math.sin(th), Math.cos(th)] };
+}
+export function wrap(S, s, x, y) { // course (s, x, y) -> world [X, Y, Z]
+  const { th, f, n } = frameAt(S, s), rr = S.R_PATH + x, k = Math.max(0, s - S.S_EXIT);
+  return [rr * Math.sin(th) + f[0] * k, y, rr * Math.cos(th) + f[1] * k];
+}
+const TURN = (S) => 2 * Math.PI * S.R_PATH;
+// world (X, Z) -> the course points it can be: on the bent part and on the straight part; [[s, x], ...]
+export function toCourse(S, X, Z) {
+  const out = [], th = Math.atan2(X, Z), T = TURN(S);
+  let s = (((th - S.THETA0) * S.R_PATH) % T + T) % T; if (s > S.S_EXIT && s > T - 6) s -= T;
+  if (s <= S.S_EXIT) out.push([s, Math.hypot(X, Z) - S.R_PATH]);
+  const e = frameAt(S, S.S_EXIT), ex = S.R_PATH * Math.sin(e.th), ez = S.R_PATH * Math.cos(e.th), d = (X - ex) * e.f[0] + (Z - ez) * e.f[1];
+  if (d >= 0) out.push([S.S_EXIT + d, (X - ex) * e.n[0] + (Z - ez) * e.n[1]]);
+  return out;
+}
+
+// ---------- the lighthouse: stairs and balconies ----------
+export const stairU = (S, y) => (y - S.STAIR_Y0) / S.STAIR_RISE; // metres of stairs to reach height y
+export const U_TOP = (S) => stairU(S, 24.5);
+// five balconies, each facing the stretch of route at about its height, plus the top gallery facing the rope and the pad
+export function balconies(S) {
+  const out = [8.5, 11.5, 14.5, 17.5, 20.5].map((h, k) => {
+    const b = BLOCKS.find((q) => q.top >= h - 1.5) || BLOCKS[TOP], s = (b.s0 + b.s1) / 2;
+    return { k, h, phi: frameAt(S, s).th, u: stairU(S, h), pile: S.PILE, top: false };
+  });
+  const p = wrap(S, (BLOCKS[TOP].s1 + BLOCKS[PAD].s0) / 2, 0, 0);
+  out.push({ k: 5, h: 24.5, phi: Math.atan2(p[0], p[2]), u: U_TOP(S), pile: S.PILE_TOP, top: true });
+  return out;
+}
+export const standAt = (S, b) => [S.BALC_R * Math.sin(b.phi), b.h, S.BALC_R * Math.cos(b.phi)];
+export function handAt(S, b) { return [S.HAND_R * Math.sin(b.phi), b.h + S.ARM_Y, S.HAND_R * Math.cos(b.phi)]; }
+export function stairPos(S, u) { const a = u / S.STAIR_R; return [S.STAIR_R * Math.sin(a), S.STAIR_Y0 + u * S.STAIR_RISE, S.STAIR_R * Math.cos(a)]; }
+// does the straight line between two world points pass the lighthouse wall? (seen from above; the wall is taller than any balcony)
+export function clearView(S, a, b) {
+  const dx = b[0] - a[0], dz = b[2] - a[2], L2 = dx * dx + dz * dz, t = L2 > 0 ? clamp(-(a[0] * dx + a[2] * dz) / L2, 0, 1) : 0;
+  return Math.hypot(a[0] + dx * t, a[2] + dz * t) > S.LH_R + 0.25;
+}
+export const ropeTip = (S, th, l = S.ROPE_LEN) => ({ s: S.ROPE_S + l * Math.sin(th), y: S.ROPE_Y - l * Math.cos(th) });
 
 // ---------- the blocks ----------
 const inRect = (b, s, x, m) => s >= b.s0 - m && s <= b.s1 + m && x >= b.x0 - m && x <= b.x1 + m;
@@ -75,7 +131,7 @@ export function blockUnder(S, s, x) { let best = null; for (const b of BLOCKS) i
 function pushOut(S, r, y0 = r.y) { // y0: where the feet were before this step (a block you come down onto is a floor, not a wall)
   const lift = r.air ? 0.02 : S.STEP;
   for (const b of BLOCKS) {
-    if (b.top <= r.y + lift || (r.air && y0 >= b.top - 1e-6) || r.y + S.HEIGHT <= 0) continue;
+    if (b.top <= r.y + lift || (r.air && y0 >= b.top - 1e-6) || b.y0 >= r.y + S.HEIGHT) continue; // (v1.72: blocks are slabs; one above your head is not in the way)
     const cs = clamp(r.s, b.s0, b.s1), cx = clamp(r.x, b.x0, b.x1), ds = r.s - cs, dx = r.x - cx, d = Math.hypot(ds, dx);
     if (d >= S.R_RAD) continue;
     if (d > 1e-6) {
@@ -104,11 +160,11 @@ function ledgeInReach(S, r) {
 // ---------- the match ----------
 export function createClimb({ players = [{ isBot: false }, { isBot: true }, { isBot: true }], seed = 1, options = {} } = {}) {
   const S = climbConfig(options), rng = makeRng(seed);
-  const P = players.map((p, i) => ({ id: i, isBot: !!p.isBot, score: 0, hits: 0, kos: 0, run: null, skill: 0.75 + rng() * 0.25 }));
+  const P = players.map((p, i) => ({ id: i, isBot: !!p.isBot, score: 0, hits: 0, kos: 0, throws: 0, run: null, skill: 0.75 + rng() * 0.25 }));
   const order = P.map((p) => p.id);
   for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
   const B = { kind: 'climb', cfg: S, rng, players: P, order, round: 0, rounds: P.length, phase: 'intro', t: 0, runner: null, throwers: [], stones: [], nextStone: 1,
-    rope: { th: 0, om: 0, held: false }, cannons: [], balls: [], champion: null, tick: 0 };
+    rope: { th: 0, om: 0, held: false }, balc: balconies(S), cannons: [], balls: [], champion: null, tick: 0 };
   startRound(B); return B;
 }
 function freshRunner(S, id) {
@@ -117,17 +173,19 @@ function freshRunner(S, id) {
     hangB: -1, ledge: 0, face: 0, pullT: 0, pullTot: 0, regrab: 0, noGrab: -1, ropeRegrab: 0, l: 0, th: 0, om: 0,
     fwd: 0, steer: 0, run: false, done: false, finishT: 0, wet: false, think: 0, plan: null, wait: 0 };
 }
+export function refillPiles(B) { for (const b of B.balc) b.pile = b.top ? B.cfg.PILE_TOP : B.cfg.PILE; }
 export function startRound(B) {
-  const S = B.cfg; B.round++; B.phase = 'intro'; B.t = -(S.INTRO + S.COUNTDOWN); B.stones = []; B.rope = { th: 0, om: 0, held: false };
+  const S = B.cfg; B.round++; B.phase = 'intro'; B.t = -(S.INTRO + S.COUNTDOWN); B.stones = []; B.rope = { th: 0, om: 0, held: false }; refillPiles(B);
   const rid = B.order[B.round - 1];
   B.runner = freshRunner(S, rid);
-  B.throwers = B.players.filter((p) => p.id !== rid).map((p, k) => {
-    const sp = spot(S, k);
-    const c = { id: p.id, k, s: sp.s, x: sp.x, y: sp.y, ammo: S.TUB, go: false, goT: 0, reload: 0.4 + k * 0.15, yaw: 0, pitch: 0.5, pulling: false, pull: 0, jumpWas: false,
-      move: 0, moveTot: 0, route: null, think: 0, err: [0, 0], high: false };
-    aimAt(S, c, B.runner.s + 2, 0, S.DECK + 1); return c;
+  B.throwers = B.players.filter((p) => p.id !== rid).map((p, k) => { // everyone starts on one of the three lowest balconies, a stone in hand
+    const bal = B.balc[k % 3], c = { id: p.id, u: bal.u, at: bal.k, out: true, carry: true, pickT: 0, reload: 0.4 + k * 0.15, yaw: 0, pitch: 0.4, pulling: false, pull: 0,
+      flying: false, misses: 0, dir: 0, from: -1, think: 0, err: [0, 0], high: false, target: bal.k, retarget: 0 };
+    const h = handAt(S, bal), rp = wrap(S, 3, 0, S.DECK + 1); aimWorld(S, c, h, rp); return c;
   });
 }
+export const throwerPos = (S, B, c) => (c.out && c.at >= 0 ? standAt(S, B.balc[c.at]) : stairPos(S, c.u));
+export const runnerWorld = (S, r, up = 0) => wrap(S, r.s, r.x, r.y + up);
 
 // ---------- the runner ----------
 const CHECKS = BLOCKS.filter((b) => b.kind === 'start' || b.kind === 'rest' || b.kind === 'top').map((b) => b.i); // checkpoints, in order
@@ -234,7 +292,7 @@ export function moveClimber(B, r, inp, dt, ev) {
     r.fall = S.SWIM; r.falls++; r.air = false; r.dive = 0; r.vy = Math.max(-3, r.vy * 0.2); r.wet = true;
     let by = -1; if (r.lastBy >= 0 && r.leaveT - r.lastHitT <= S.KO_CREDIT && r.leaveT >= r.lastHitT) { by = r.lastBy; const g = B.players[by]; g.kos++; g.score += S.PTS_KO; }
     ev.push({ type: 'splash', s: r.s, x: r.x, v: 8 }); ev.push({ type: 'fall', by, s: r.s, x: r.x });
-    for (const c of B.throwers) c.ammo = S.TUB; // the runner starts again: full buckets
+    refillPiles(B); // the runner starts again: full stone piles on every balcony
     return;
   }
   r.best = Math.max(r.best, Math.min(r.s, S.L));
@@ -245,11 +303,7 @@ export function moveClimber(B, r, inp, dt, ev) {
   }
 }
 
-// ---------- stones ----------
-export function aimAt(S, c, ts, tx, ty, high = false) { // turn and tilt toward a point (yaw always; pitch if it is in reach)
-  const h = hand(S, c), d = Math.hypot(ts - h.s, tx - h.x); c.yaw = Math.atan2(tx - h.x, ts - h.s);
-  const p = pitchTo(S, d, ty - h.y, high) ?? pitchTo(S, d, ty - h.y, !high); if (p !== null) c.pitch = p; return p;
-}
+// ---------- stones (world coordinates) ----------
 // the throw angle that reaches flat distance d and height dy (above the hand): low fast arc or high lob; null if out of reach or outside the limits
 export function pitchTo(S, d, dy, high = false) {
   const v2 = S.STONE_V * S.STONE_V, g = S.STONE_GRAV, disc = v2 * v2 - g * (g * d * d + 2 * dy * v2);
@@ -258,73 +312,123 @@ export function pitchTo(S, d, dy, high = false) {
   return a < S.PITCH_MIN - 1e-9 || a > S.PITCH_MAX + 1e-9 ? null : a;
 }
 export const stoneTime = (S, d, pitch) => d / (S.STONE_V * Math.cos(pitch));
+// yaw: the throw goes towards (sin yaw, -cos yaw) in X, Z (the same as the other courses' aim)
+export function aimWorld(S, c, h, t, high = false) {
+  const dx = t[0] - h[0], dz = t[2] - h[2], d = Math.hypot(dx, dz); c.yaw = Math.atan2(dx, -dz);
+  const p = pitchTo(S, d, t[1] - h[1], high) ?? pitchTo(S, d, t[1] - h[1], !high); if (p !== null) c.pitch = p; return p;
+}
 function throwStone(B, c) {
-  const S = B.cfg, h = hand(S, c), p = clamp(c.pitch, S.PITCH_MIN, S.PITCH_MAX), vh = S.STONE_V * Math.cos(p);
-  const st = { n: B.nextStone++, by: c.id, s: h.s, x: h.x, y: h.y, vs: Math.cos(c.yaw) * vh, vx: Math.sin(c.yaw) * vh, vy: S.STONE_V * Math.sin(p), age: 0, dead: false, spin: B.rng() };
+  const S = B.cfg, h = handAt(S, B.balc[c.at]), p = clamp(c.pitch, S.PITCH_MIN, S.PITCH_MAX), vh = S.STONE_V * Math.cos(p);
+  const st = { n: B.nextStone++, by: c.id, p: [...h], v: [Math.sin(c.yaw) * vh, S.STONE_V * Math.sin(p), -Math.cos(c.yaw) * vh], age: 0, dead: false, spin: B.rng() };
   B.stones.push(st); return st;
 }
+function stoneDies(B, st, type, ev) { // a stone that hit something other than the runner: a miss (for the Butterfingers award later)
+  st.dead = true; const c = B.throwers.find((q) => q.id === st.by); if (c) c.misses++; ev.push({ type, n: st.n, by: st.by, X: st.p[0], Y: st.p[1], Z: st.p[2] }); }
 function stepStone(B, st, dt, ev) {
-  const S = B.cfg; st.age += dt; st.vy -= S.STONE_GRAV * dt; st.s += st.vs * dt; st.x += st.vx * dt; st.y += st.vy * dt;
-  for (const b of BLOCKS) if (inRect(b, st.s, st.x, S.STONE_R * 0.5) && st.y < b.top + S.STONE_R * 0.5) { st.dead = true; ev.push({ type: 'thunk', n: st.n, s: st.s, x: st.x, y: Math.min(st.y, b.top) }); return; }
-  if (st.y < 0) { st.dead = true; ev.push({ type: 'plop', n: st.n, s: st.s, x: st.x }); return; }
+  const S = B.cfg, p = st.p, v = st.v; st.age += dt; v[1] -= S.STONE_GRAV * dt; p[0] += v[0] * dt; p[1] += v[1] * dt; p[2] += v[2] * dt;
+  if (Math.hypot(p[0], p[2]) < S.LH_R + S.STONE_R && p[1] < S.LH_TOP) { stoneDies(B, st, 'thunk', ev); return; } // the lighthouse wall: cover
+  for (const [s, x] of toCourse(S, p[0], p[2])) for (const b of BLOCKS)
+    if (inRect(b, s, x, S.STONE_R * 0.5) && p[1] < b.top + S.STONE_R * 0.5 && p[1] > b.y0 - S.STONE_R) { stoneDies(B, st, 'thunk', ev); return; }
+  if (p[1] < 0) { stoneDies(B, st, 'plop', ev); return; }
   if (st.age > S.STONE_LIFE) st.dead = true;
 }
 // the stone against the runner's capsule: null, 'body' or 'head'
 function stoneHit(S, r, st) {
-  const low = r.dive === 1 || r.dive === 2, top = low ? S.DIVE_TOP : S.R_HIGH, yy = clamp(st.y, r.y + (low ? 0.15 : S.R_LOW), r.y + top);
-  if (Math.hypot(st.s - r.s, st.x - r.x, st.y - yy) > S.STONE_R + S.R_RAD) return null;
-  return !low && st.y >= r.y + S.HEAD_Y ? 'head' : 'body';
+  const low = r.dive === 1 || r.dive === 2, top = low ? S.DIVE_TOP : S.R_HIGH, w = runnerWorld(S, r), yy = clamp(st.p[1], r.y + (low ? 0.15 : S.R_LOW), r.y + top);
+  if (Math.hypot(st.p[0] - w[0], st.p[2] - w[2], st.p[1] - yy) > S.STONE_R + S.R_RAD) return null;
+  return !low && st.p[1] >= r.y + S.HEAD_Y ? 'head' : 'body';
 }
 function hitRunner(B, r, st, where, ev) {
   const S = B.cfg; r.hits++; r.lastBy = st.by; r.lastHitT = B.t; r.immune = S.HIT_IMMUNE;
   const g = B.players[st.by]; g.hits++; g.score += S.PTS_HIT;
-  const side = Math.abs(st.vx) > 0.4 ? Math.sign(st.vx) : Math.sign(r.x - st.x) || 1;
+  const { f, n } = frameAt(S, r.s), vf = st.v[0] * f[0] + st.v[2] * f[1], vn = st.v[0] * n[0] + st.v[2] * n[1]; // the stone's push, in course directions
+  const side = Math.abs(vn) > 0.4 ? Math.sign(vn) : 1;
   let knock = false;
   if (where === 'head') { knock = r.dizzy > 0 || B.t - r.lastHeadT <= S.HEAD_GAP; r.heads++; r.lastHeadT = B.t; r.dizzy = S.DIZZY; }
-  ev.push({ type: 'hit', by: st.by, n: st.n, s: st.s, x: st.x, y: st.y, head: where === 'head', knock });
+  ev.push({ type: 'hit', by: st.by, n: st.n, X: st.p[0], Y: st.p[1], Z: st.p[2], head: where === 'head', knock });
   if (r.mode === 'hang') { if (where === 'body' || knock) { r.pullT = 0; dropOff(B, r, ev, 1.2); } return; }
-  if (r.mode === 'rope') { if (knock) letGoRope(B, r, ev); else r.om += (st.vs > 0 ? 1 : -1) * S.ROPE_SHAKE / r.l; return; }
+  if (r.mode === 'rope') { if (knock) letGoRope(B, r, ev); else r.om += (vf > 0 ? 1 : -1) * S.ROPE_SHAKE / r.l; return; }
   if (knock) { if (!r.air) toAir(B, r); r.vy = S.KNOCK_VY; r.ks = -S.KNOCK_VS; r.kx = side * S.KNOCK_VX; r.dive = 0; ev.push({ type: 'knock' }); }
   else { r.stagger = S.STAGGER; r.kx += side * S.SHOVE * 0.6; }
 }
 
-// ---------- the throwers' towers and lift ----------
-export function freeTower(B, c) { // the nearest tower after mine that nobody holds and that is still ahead of the runner
-  const S = B.cfg, r = B.runner;
-  for (let k = c.k + 1; k < SPOTS.length; k++) { const sp = spot(S, k); if (sp.s > r.s + S.MARK && !B.throwers.some((o) => o !== c && o.k === k)) return k; }
-  return -1;
-}
-export const liftTime = (S, a, b) => S.LIFT_IN + Math.min(S.LIFT_MAX, Math.hypot(b.s - a.s, b.x - a.x, b.y - a.y) / S.LIFT_V);
-function rideLift(B, c, ev) {
-  const S = B.cfg, k = freeTower(B, c);
-  if (k < 0) { if (!(c.fullAt > B.t - 1)) { c.fullAt = B.t; ev.push({ type: 'tubeFull', id: c.id }); } return false; }
-  const to = spot(S, k); c.route = [{ s: c.s, x: c.x, y: c.y }, { s: to.s, x: to.x, y: to.y }]; c.k = k; c.moveTot = c.move = liftTime(S, c.route[0], c.route[1]);
-  c.pulling = false; c.pull = 0; c.go = false; c.goT = 0; ev.push({ type: 'hop', id: c.id, k }); return true;
+// ---------- the throwers: stairs, balconies, piles ----------
+// input { move -1..1 (W/S: up/down the stairs), yaw, pitch, pull (hold to wind up, let go to throw) }
+// Standing still at a door = out on that balcony. Out there you pick up a stone from the pile (shared), wind up and throw.
+function nearestDoor(S, B, u) { let best = -1, bd = S.DOOR; for (const b of B.balc) { const d = Math.abs(u - b.u); if (d < bd) { bd = d; best = b.k; } } return best; }
+function stepThrower(B, c, inp, dt, ev) {
+  const S = B.cfg, mv = clamp(+inp.move || 0, -1, 1);
+  if (c.reload > 0) c.reload -= dt;
+  c.flying = B.stones.some((st) => st.by === c.id); // v1.71.1: one stone in the air per thrower
+  if (Math.abs(mv) > 0.2 && !c.pulling) { // on the stairs
+    const was = c.out; c.out = false; c.u = clamp(c.u + mv * S.STAIR_V * dt, 0, U_TOP(S)); c.pickT = 0; c.dir = Math.sign(mv);
+    if (was) { c.from = c.at; ev.push({ type: 'inside', id: c.id }); } // the door I just left does not catch me again on the way past
+  } else if (!c.out && c.dir && !(nearestDoor(S, B, c.u) >= 0 && nearestDoor(S, B, c.u) !== c.from)) { // let go between doors: keep walking to the next door that way (one tap of W = up to the next balcony)
+    c.u = clamp(c.u + c.dir * S.STAIR_V * dt, 0, U_TOP(S)); if (c.u <= 0 || c.u >= U_TOP(S)) c.dir = 0;
+  }
+  const door = nearestDoor(S, B, c.u); c.at = door;
+  if (door !== c.from) c.from = -1;
+  if (Math.abs(mv) <= 0.2 && door >= 0 && !c.out && !(c.dir && door === c.from)) { c.out = true; c.dir = 0; c.u = B.balc[door].u; ev.push({ type: 'balcony', id: c.id, k: door }); }
+  if (door < 0) c.out = false;
+  if (Number.isFinite(inp.yaw)) c.yaw = Math.atan2(Math.sin(inp.yaw), Math.cos(inp.yaw));
+  if (Number.isFinite(inp.pitch)) c.pitch = clamp(inp.pitch, S.PITCH_MIN, S.PITCH_MAX);
+  if (!c.out) { if (c.pulling) { c.pulling = false; c.pull = 0; } return; }
+  const bal = B.balc[c.at];
+  if (!c.carry) { // pick up a stone from the pile
+    if (bal.pile > 0) { c.pickT += dt; if (c.pickT >= S.PICK_T) { c.pickT = 0; c.carry = true; bal.pile--; ev.push({ type: 'pick', id: c.id, k: bal.k, pile: bal.pile }); } }
+    else if (!c.emptyAt || B.t - c.emptyAt > 2) { c.emptyAt = B.t; ev.push({ type: 'pileEmpty', id: c.id, k: bal.k }); }
+    return;
+  }
+  if (inp.pull && B.phase === 'play' && (c.pulling || (c.reload <= 0 && !c.flying))) {
+    if (!c.pulling) { c.pulling = true; c.pull = 0; ev.push({ type: 'wind', id: c.id }); }
+    c.pull = Math.min(1, c.pull + dt / S.PULL_TIME);
+  } else if (c.pulling) {
+    c.pulling = false;
+    if (c.pull >= 1 && B.phase === 'play') { const st = throwStone(B, c); c.carry = false; c.reload = S.RELOAD; B.players[c.id].throws++; ev.push({ type: 'throw', id: c.id, n: st.n, k: bal.k, pile: bal.pile }); }
+    else ev.push({ type: 'unwind', id: c.id });
+    c.pull = 0;
+  }
 }
 
 // ---------- bots ----------
-// Bot thrower: lead the runner (chest, or the head now and then), with an aim error that shrinks with skill; wind up and let go.
+// Bot thrower: every second or so pick the balcony that sees the runner (and has stones), preferring one at about the
+// runner's height and with fewer throwers on it; run up or down the stairs to it; there, lead the runner and throw.
+function canHit(S, b, w) { const h = handAt(S, b); return clearView(S, h, w) && pitchTo(S, Math.hypot(w[0] - h[0], w[2] - h[2]), w[1] - h[1]) !== null; }
+function pickBalcony(B, c) {
+  const S = B.cfg, r = B.runner, w = runnerWorld(S, r, 0.9), ahead = runnerWorld(S, { ...r, s: Math.min(r.s + 4, S.L) }, 0.9);
+  let best = c.target, bs = 1e9;
+  for (const b of B.balc) {
+    const stones = b.pile + (c.carry && c.at === b.k ? 1 : 0); if (stones <= 0 && !(c.carry)) continue;
+    const sees = canHit(S, b, w), soon = canHit(S, b, ahead), crowd = B.throwers.filter((o) => o !== c && o.target === b.k).length;
+    const sc = (sees ? 0 : soon ? 3 : 12) + Math.abs(b.h - (r.y + 2)) * 0.25 + crowd * 2.5 + Math.abs(b.u - c.u) * 0.04 + (stones <= 0 ? 6 : 0);
+    if (sc < bs) { bs = sc; best = b.k; }
+  }
+  return best;
+}
 function botThrower(B, c) {
-  const S = B.cfg, r = B.runner, sk = S.BOT_SKILL * B.players[c.id].skill, hold = { yaw: c.yaw, pitch: c.pitch };
-  if (c.move > 0 || r.fall > 0 || r.done || B.phase !== 'play') return hold;
-  if (c.go && !c.pulling && freeTower(B, c) >= 0) return { ...hold, jump: c.goT > 0.25 + 0.6 * (1 - sk) && !c.jumpWas };
-  if (c.ammo <= 0) return hold;
+  const S = B.cfg, r = B.runner, sk = S.BOT_SKILL * B.players[c.id].skill, hold = { yaw: c.yaw, pitch: c.pitch, move: 0 };
+  if (r.fall > 0 || r.done || B.phase !== 'play') return hold;
+  c.retarget -= 1 / 120;
+  if (c.retarget <= 0 && !c.pulling) { c.target = pickBalcony(B, c); c.retarget = 0.8 + B.rng() * (1.2 - 0.6 * sk); }
+  const tb = B.balc[c.target];
+  if (Math.abs(c.u - tb.u) > 0.25 && !c.pulling) return { ...hold, move: Math.sign(tb.u - c.u) };
+  if (!c.out || !c.carry) return hold;
   if ((c.reload > 0 || c.flying) && !c.pulling) { c.think = 0; return hold; }
   if (!c.pulling) {
-    if (c.think === 0) { c.think = 0.8 + B.rng() * (1.8 - 0.8 * sk); c.err = [(B.rng() - 0.5) * 2, (B.rng() - 0.5) * 2]; c.high = B.rng() < 0.15; c.head = B.rng() < 0.25 + 0.2 * sk; }
+    if (c.think === 0) { c.think = 1.6 + B.rng() * (2.4 - 0.8 * sk); c.err = [(B.rng() - 0.5) * 2, (B.rng() - 0.5) * 2]; c.high = B.rng() < 0.15; c.head = B.rng() < 0.25 + 0.2 * sk; }
     c.think -= 1 / 120; if (c.think > 0) return hold;
   }
-  const h = hand(S, c), draw = c.pulling ? (1 - c.pull) * S.PULL_TIME : S.PULL_TIME, ty = r.y + (c.head ? 1.15 : 0.7);
-  let ts = r.s, tx = r.x, pitch = null;
+  const h = handAt(S, tb), draw = c.pulling ? (1 - c.pull) * S.PULL_TIME : S.PULL_TIME, up = c.head ? 1.15 : 0.7;
   const vs = r.mode === 'rope' ? r.l * r.om * Math.cos(r.th) : r.vs;
+  let t = runnerWorld(S, r, up), pitch = null;
   for (let i = 0; i < 3; i++) {
-    const d = Math.hypot(ts - h.s, tx - h.x); pitch = pitchTo(S, d, ty - h.y, c.high) ?? pitchTo(S, d, ty - h.y, !c.high); if (pitch === null) break;
-    const T = stoneTime(S, d, pitch); ts = r.s + vs * (T + draw) * (0.5 + 0.5 * sk); tx = r.x + r.vx * T * 0.4 * sk;
+    const d = Math.hypot(t[0] - h[0], t[2] - h[2]); pitch = pitchTo(S, d, t[1] - h[1], c.high) ?? pitchTo(S, d, t[1] - h[1], !c.high); if (pitch === null) break;
+    const T = stoneTime(S, d, pitch); t = wrap(S, r.s + vs * (T + draw) * (0.5 + 0.5 * sk), r.x + r.vx * T * 0.4 * sk, r.y + up);
   }
-  if (pitch === null) { c.think = 0.3; return hold; }
-  const yaw = Math.atan2(tx - h.x, ts - h.s) + c.err[1] * (0.005 + 0.025 * (1 - sk)), pit = clamp(pitch + c.err[0] * (0.004 + 0.025 * (1 - sk)), S.PITCH_MIN, S.PITCH_MAX); // v1.71.1: a little sharper (the towers are further away)
+  if (pitch === null || !clearView(S, h, t)) { c.think = 0.3; c.retarget = Math.min(c.retarget, 0.3); return hold; }
+  const yaw = Math.atan2(t[0] - h[0], -(t[2] - h[2])) + c.err[1] * (0.03 + 0.05 * (1 - sk)), pit = clamp(pitch + c.err[0] * (0.025 + 0.04 * (1 - sk)), S.PITCH_MIN, S.PITCH_MAX);
   const pull = !c.pulling || c.pull < 1; if (!pull) c.think = 0;
-  return { yaw, pitch: pit, pull };
+  return { yaw, pitch: pit, pull, move: 0 };
 }
 // Bot runner: follow the blocks in order. Line up with the next block, then walk up, jump up, or jump and hold on and pull up;
 // run up and jump the gaps holding on; on the top platform run at the rope, pump it in time with the swing and let go when the
@@ -372,7 +476,7 @@ function botRunner(B, r) {
     return press(r.plan = plan);
   }
   // line up with the part of the next block's front that the current block reaches (a little inside it)
-  const lo = Math.max(nx.x0, on.x0) + 0.45, hi = Math.min(nx.x1, on.x1) - 0.45, tx = lo <= hi ? clamp(r.x, lo, hi) : (nx.x0 + nx.x1) / 2, dx = tx - r.x;
+  const ox0 = Math.max(nx.x0, on.x0), ox1 = Math.min(nx.x1, on.x1), lo = ox0 + 0.45, hi = ox1 - 0.45, tx = lo <= hi ? clamp(r.x, lo, hi) : (ox0 + ox1) / 2, dx = tx - r.x; // (a narrow beam: its middle)
   const steer = Math.abs(dx) > 0.05 ? clamp(dx * 3, -1, 1) : 0, lined = Math.abs(dx) < 0.25, rise = nx.top - on.top, gap = nx.s0 - on.s1;
   const toFace = (gap > 0.05 ? on.s1 : nx.s0 - S.R_RAD) - r.s;
   if (!lined) plan = { fwd: toFace > 1.2 ? 1 : 0, run: false, steer, jump: false };
@@ -386,7 +490,7 @@ function botRunner(B, r) {
 
 // ---------- the step ----------
 // inputs: Map id -> runner { fwd -1..1, run (sprint), steer -1..1, jump (held = hold on; double tap in the air = dive) }
-//                 or thrower { yaw, pitch, pull (hold to wind up, let go to throw), jump (ride the lift when told to move up) }
+//                 or thrower { move -1..1 (up/down the stairs), yaw, pitch, pull (hold to wind up, let go to throw) }
 export function stepClimb(B, dt, inputs = new Map()) {
   const S = B.cfg, ev = []; B.tick++;
   if (B.phase === 'done') return ev;
@@ -404,33 +508,7 @@ export function stepClimb(B, dt, inputs = new Map()) {
     }
     return ev;
   }
-  for (const c of B.throwers) {
-    if (c.move > 0) {
-      c.move -= dt; const [a, b] = c.route, u = clamp(1 - Math.max(0, c.move - 0) / (c.moveTot - S.LIFT_IN), 0, 1), e = u * u * (3 - 2 * u);
-      c.s = a.s + (b.s - a.s) * e; c.x = a.x + (b.x - a.x) * e; c.y = a.y + (b.y - a.y) * e;
-      if (c.move <= 0) { const to = spot(S, c.k); Object.assign(c, { move: 0, s: to.s, x: to.x, y: to.y, route: null, ammo: S.TUB, reload: Math.min(c.reload, 0.3) }); aimAt(S, c, r.s + 2, r.x, r.y + 1); ev.push({ type: 'arrive', id: c.id, k: c.k }); }
-      continue;
-    }
-    const passed = B.phase === 'play' && r.fall <= 0 && r.s > c.s + S.MARK, go = B.phase === 'play' && (passed || c.ammo <= 0);
-    if (go && !c.go) ev.push({ type: 'moveUp', id: c.id, why: passed ? 'passed' : 'empty' });
-    c.go = go; c.goT = go ? c.goT + dt : 0;
-    if (c.reload > 0) c.reload -= dt;
-    const inp = (B.players[c.id].isBot ? botThrower(B, c) : inputs.get(c.id)) || {};
-    const press = !!inp.jump && !c.jumpWas; c.jumpWas = !!inp.jump;
-    if (c.go && press && rideLift(B, c, ev)) continue;
-    if (Number.isFinite(inp.yaw)) c.yaw = Math.atan2(Math.sin(inp.yaw), Math.cos(inp.yaw));
-    if (Number.isFinite(inp.pitch)) c.pitch = clamp(inp.pitch, S.PITCH_MIN, S.PITCH_MAX);
-    const flying = B.stones.some((st) => st.by === c.id); c.flying = flying; // v1.71.1: one stone in the air per thrower
-    if (inp.pull && B.phase === 'play' && c.ammo > 0 && (c.pulling || (c.reload <= 0 && !flying))) {
-      if (!c.pulling) { c.pulling = true; c.pull = 0; ev.push({ type: 'wind', id: c.id }); }
-      c.pull = Math.min(1, c.pull + dt / S.PULL_TIME);
-    } else if (c.pulling) {
-      c.pulling = false;
-      if (c.pull >= 1 && B.phase === 'play') { const st = throwStone(B, c); c.ammo--; c.reload = S.RELOAD; ev.push({ type: 'throw', id: c.id, n: st.n, ammo: c.ammo }); }
-      else ev.push({ type: 'unwind', id: c.id });
-      c.pull = 0;
-    }
-  }
+  for (const c of B.throwers) stepThrower(B, c, (B.players[c.id].isBot ? botThrower(B, c) : inputs.get(c.id)) || {}, dt, ev);
   for (const st of B.stones) stepStone(B, st, dt, ev);
   if (B.phase === 'play') {
     const rin = B.players[r.id].isBot ? botRunner(B, r) : inputs.get(r.id) || {};

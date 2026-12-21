@@ -15,7 +15,7 @@ import { initBridgeLobby } from './bridge-lobby.js';
 import { createWrecking, stepWrecking } from '../shared/wrecking.js';
 import { createWreckView } from './wrecking-view.js';
 import { createLap, stepLap, lapTime } from '../shared/lap.js';
-import { createClimb, stepClimb } from '../shared/climb.js';
+import { createClimb, stepClimb, frameAt, wrap, clearView, handAt, pitchTo } from '../shared/climb.js';
 import { createClimbView } from './climb-view.js';
 import { initCrazy, crazy } from './crazy.js';
 import { buildBeach } from './beach.js';
@@ -55,7 +55,9 @@ addEventListener('resize', resize);
 
 // world mapping: sim s (along the bridge) -> -z, x -> x, y -> y
 let S_OFF = 0; // v1.55.1 lap: course 2 is built after the bridge in the same world; while it is played, its s starts here
-const W = (s, x, y) => new THREE.Vector3(x, y, -(s + S_OFF));
+const W = (s, x, y) => (B?.kind === 'climb' ? cvW(s, x, y) : new THREE.Vector3(x, y, -(s + S_OFF))); // v1.72.0: course 3's route is bent round the lighthouse
+const cvW = (s, x, y) => { const p = wrap(B.cfg, s, x, y); return new THREE.Vector3(p[0], p[1], p[2] + B.cfg.CZ); };
+const WV = (X, Y, Z) => new THREE.Vector3(X, Y, Z + (B?.cfg.CZ || 0)); // course 3: a world point (stones, throwers)
 const LAP_GAP = 4, LAP_OFF = 60 + LAP_GAP; // the corner between the bridge's finish (60 m) and the start of Wrecking Run
 
 // ---------- textures ----------
@@ -134,7 +136,7 @@ function animPerson(p, dt, st) {
 }
 
 // v1.55.1 lap: one world holding the bridge, the corner and Wrecking Run (pool as wide as the bridge's, so the slingshots stay on dry land)
-function buildWorldFor() { S_OFF = 0; buildWorld(B.lap ? { ...B.cfg, L: LAP_OFF + 40, tubeL: LAP_OFF - 4 } : B.kind === 'climb' ? { ...B.cfg, climb: true } : B.cfg); } // v1.71.0 climb: the pool and beach, no bridge
+function buildWorldFor() { S_OFF = 0; buildWorld(B.lap ? { ...B.cfg, L: LAP_OFF + 40, tubeL: LAP_OFF - 4 } : B.kind === 'climb' ? { ...B.cfg, climb: true, L: B.cfg.POOL_L } : B.cfg); } // v1.71.0 climb: the pool and beach, no bridge (v1.72: a bigger pool round the lighthouse)
 let lapPrev = null; // Wrecking Run as it waits for the runner (drawn from the bridge; only its gantries and balls)
 function lapPreview() { if (!lapPrev || lapPrev.players.length !== players.length) lapPrev = createWrecking({ players: players.map((p) => ({ isBot: p.isBot })), seed: 1 }); return lapPrev; }
 // ---------- the world ----------
@@ -345,7 +347,7 @@ function buildRound() {
   else if (B.lap) { wv.build(lapPreview(), LAP_OFF, false); wv.draw(lapPreview(), 0, 0); } // the next course, seen ahead from the bridge
   else wv.clear();
   if (isClimb()) cv.build(B); else cv.clear();
-  camInit = false; $('touch').style.display = isTouch ? 'block' : 'none'; $('touch').classList.toggle('shoot', r.id !== me && !isWreck()); $('tT').style.display = isWreck() && r.id === me ? 'block' : 'none';
+  camInit = false; $('touch').style.display = isTouch ? 'block' : 'none'; $('touch').classList.toggle('shoot', r.id !== me && !isWreck()); $('touch').classList.toggle('climbT', r.id !== me && isClimb()); $('tT').style.display = isWreck() && r.id === me ? 'block' : 'none';
 }
 const iRun = () => B && B.runner.id === me;
 
@@ -355,7 +357,7 @@ function roundIntro() {
   message(`ROUND ${B.round} / ${B.rounds}<small>${name} ${iRun() ? 'RUN' : 'RUNS'}!</small>`, B.cfg.INTRO);
   $('hHint').classList.remove('fade'); void $('hHint').offsetWidth; $('hHint').classList.add('fade'); // shown again for each new role, then fades (phones)
   $('hHint').textContent = isClimb() ? (iRun() ? (isTouch ? 'Stick walks (push far to sprint) · hold JUMP to grab edges and the rope · stick up pulls you up' : 'W walk · Shift sprint · hold Space to grab an edge · W pull up · A/D along the edge · let go of Space to drop · on the rope: W/S swing, let go to fly')
-    : (isTouch ? 'Drag to aim · hold PULL to wind up · lift to throw · LIFT to move up' : 'Mouse to aim · hold left click to wind up · let go to throw · head hits make them dizzy · E: ride the lift')) : isWreck() ? (iRun() ? (isTouch ? 'Stick to run · fake them out · 😜 taunt · any ball hit = splash' : 'W walk · Shift sprint · S back · A/D dodge · T taunt · fake them into letting go early!') : (isTouch ? 'Stick runs · drag turns the camera · GRAB / LET GO (drag curves) · mind the edges!' : 'WASD run · mouse turns · Space/click: grab, let go or jump · holding: mouse or A/D curves · mind the edges!')) :
+    : (isTouch ? 'Stick up/down: the lighthouse stairs · stop at a door to step out · drag to aim · hold PULL, let go to throw' : 'W/S: up and down the lighthouse stairs · stop at a door to step out · mouse aims · hold left click, let go to throw · one stone at a time')) : isWreck() ? (iRun() ? (isTouch ? 'Stick to run · fake them out · 😜 taunt · any ball hit = splash' : 'W walk · Shift sprint · S back · A/D dodge · T taunt · fake them into letting go early!') : (isTouch ? 'Stick runs · drag turns the camera · GRAB / LET GO (drag curves) · mind the edges!' : 'WASD run · mouse turns · Space/click: grab, let go or jump · holding: mouse or A/D curves · mind the edges!')) :
   iRun() ? (isTouch ? 'Stick to walk or run · JUMP · dodge the water balloons' : 'W walk · hold Shift to sprint · S back · A/D dodge · Space jump · dodge the water balloons') : (isTouch ? 'Drag to aim up/down/left/right · hold PULL to draw · lift to fire' : 'Mouse or WASD to aim · hold left click to draw the band · let go to fire');
 }
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -431,11 +433,17 @@ function myInput() {
     const cy = Math.cos(wcam.yaw), sy = Math.sin(wcam.yaw); // forward = (cos, sin) in (s, x); right = (-sin, cos)
     return { ms: f * cy - rt * sy, mx: f * sy + rt * cy, act: pullHeld || keys.has('Space') || touch.j, aim: myAim.yaw };
   }
+  if (isClimb()) { // v1.72 course 3 thrower: W/S (phone: the stick) up and down the lighthouse stairs, the mouse aims, hold to wind up, let go to throw
+    if (!myThrower()) return null;
+    let move = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0); if (stick.on && Math.abs(stick.y) > 0.3) move = Math.sign(stick.y);
+    return { move, yaw: myAim.yaw, pitch: myAim.pitch, pull: pullHeld || keys.has('Space') };
+  }
   const c = B.cannons.find((q) => q.id === me) || myThrower(); if (!c) return null; // a slingshot or (course 3) a stone thrower: same controls
   return { yaw: myAim.yaw, pitch: myAim.pitch, pull: pullHeld || keys.has('Space'), jump: keys.has('KeyE') || touch.j };
 }
 
 // ---------- sound for sim events ----------
+function nearW(e) { const d = camera.position.distanceTo(WV(e.X, e.Y, e.Z)); return Math.max(0, Math.min(1, 1.3 - d / 30)); } // course 3 stones (world points)
 function nearness(s, x) { const d = camera.position.distanceTo(W(s, x, B.cfg.DECK)); return Math.max(0, Math.min(1, 1.3 - d / 30)); }
 // v1.71.1 course 3: warn the runner about a stone that will pass close in the next second: a whistle once, and a "!" ring on the
 // stone (at the screen edge, pointing to it, when it is off screen). It pulses slowly (under 3 flashes a second).
@@ -443,15 +451,15 @@ const warned = new Set(); let warnEl = null;
 function stoneWarning() {
   if (!warnEl) { warnEl = document.createElement('div'); warnEl.id = 'stoneWarn'; warnEl.textContent = '!'; Object.assign(warnEl.style, { position: 'fixed', zIndex: 6, pointerEvents: 'none', width: '46px', height: '46px', margin: '-23px 0 0 -23px', borderRadius: '50%', border: '4px solid #ffe14a', color: '#ffe14a', font: '900 28px/38px Bungee, Impact, sans-serif', textAlign: 'center', textShadow: '0 2px 0 #000a', boxShadow: '0 0 0 3px #000a', display: 'none' }); document.body.appendChild(warnEl); }
   if (!B || !isClimb() || !iRun() || B.phase !== 'play' || B.runner.fall > 0 || B.runner.done) { warnEl.style.display = 'none'; return; }
-  const r = B.runner, S = B.cfg; let best = null;
-  for (const st of B.stones) {
+  const r = B.runner, S = B.cfg, w = wrap(S, r.s, r.x, r.y + 0.8); let best = null;
+  for (const st of B.stones) { // (v1.72: stones fly in world coordinates)
     let dmin = 1e9, tmin = 0;
-    for (let t = 0; t <= 1; t += 0.04) { const d = Math.hypot(st.s + st.vs * t - r.s, st.x + st.vx * t - r.x, st.y + st.vy * t - 0.5 * S.STONE_GRAV * t * t - (r.y + 0.8)); if (d < dmin) { dmin = d; tmin = t; } }
+    for (let t = 0; t <= 1; t += 0.04) { const d = Math.hypot(st.p[0] + st.v[0] * t - w[0], st.p[1] + st.v[1] * t - 0.5 * S.STONE_GRAV * t * t - w[1], st.p[2] + st.v[2] * t - w[2]); if (d < dmin) { dmin = d; tmin = t; } }
     if (dmin < 1.4 && tmin > 0 && (!best || tmin < best.t)) best = { st, t: tmin };
   }
   if (!best) { warnEl.style.display = 'none'; return; }
   if (!warned.has(best.st.n)) { warned.add(best.st.n); if (warned.size > 200) warned.clear(); audio.sfx('whistle', 0.45); }
-  const p = W(best.st.s, best.st.x, best.st.y).project(camera); let x = p.x, y = p.y;
+  const p = WV(best.st.p[0], best.st.p[1], best.st.p[2]).project(camera); let x = p.x, y = p.y;
   if (p.z > 1) { x = -x; y = -y; } // behind the camera: point the other way
   const m = Math.max(Math.abs(x), Math.abs(y)), edge = p.z > 1 || m > 0.88;
   if (edge) { const k = 0.88 / Math.max(m, 1e-3); x *= k; y *= k; }
@@ -473,19 +481,19 @@ function climbEvent(e) { // v1.71.0 course 3: the runner's climbing and the ston
     case 'wind': return true;
     case 'unwind': return true;
     case 'throw': { const c = B.throwers.find((q) => q.id === e.id); audio.sfx('whoosh', c && e.id !== me ? 0.5 : 1); cv.kickThrower(e.id, 'fire'); return true; }
-    case 'thunk': splash(W(e.s, e.x, e.y + 0.1), '#c9c3b8', 6, 2.5); audio.sfx('pop', nearness(e.s, e.x) * 0.5); return true;
-    case 'plop': splash(W(e.s, e.x, 0.1), '#ffffff', 8, 2.5, 1); audio.sfx('plop', nearness(e.s, e.x)); return true;
+    case 'thunk': splash(WV(e.X, e.Y + 0.1, e.Z), '#c9c3b8', 6, 2.5); audio.sfx('pop', nearW(e) * 0.5); return true;
+    case 'plop': splash(WV(e.X, 0.1, e.Z), '#ffffff', 8, 2.5, 1); audio.sfx('plop', nearW(e)); return true;
     case 'hit': {
-      splash(W(e.s, e.x, e.y), '#c9c3b8', 14, 3.5); audio.sfx('hit'); if (e.head) audio.sfx('boing', 0.8); kick(view.runner.rig, 'hit', Math.sign(r.kx) || 1); cv.kickThrower(e.by, 'cheer');
+      splash(WV(e.X, e.Y, e.Z), '#c9c3b8', 14, 3.5); audio.sfx('hit'); if (e.head) audio.sfx('boing', 0.8); kick(view.runner.rig, 'hit', Math.sign(r.kx) || 1); cv.kickThrower(e.by, 'cheer');
       shake = iRun() ? (e.head ? 0.6 : 0.4) : 0.12;
       if (e.by === me) message(e.knock ? 'KNOCKED OFF! +1' : e.head ? 'HEADSHOT! +1<small>dizzy!</small>' : 'HIT! +1', 0.8);
       else if (iRun()) message(e.knock ? 'OUCH!<small>second head hit: off you go</small>' : e.head ? 'DIZZY!<small>one more head hit knocks you off</small>' : `<small>${esc(players[e.by].name)} got you!</small>`, 0.9);
       return true;
     }
-    case 'moveUp': if (e.id === me) { message(e.why === 'empty' ? 'BUCKET EMPTY!<small>ride the lift</small>' : 'MOVE UP!<small>ride the lift</small>', 1.4); audio.sfx('hop', 1); } return true;
-    case 'hop': if (e.id === me) { message('UP THE LIFT!<small>to the next free tower</small>', 1.2); audio.sfx('jump'); } audio.sfx('hop', 0.6); return true;
-    case 'arrive': if (e.id === me) { const c = myThrower(); if (c) { myAim.yaw = c.yaw; myAim.pitch = c.pitch; } message('<small>full bucket: 🪨 × 6</small>', 1); } audio.sfx('pop', e.id === me ? 0.8 : 0.3); return true;
-    case 'tubeFull': if (e.id === me) message('<small>every tower ahead is taken, keep throwing</small>', 1.2); return true;
+    case 'pick': if (e.id === me) audio.sfx('click', 0.8); return true; // v1.72: picked a stone off the shared pile
+    case 'pileEmpty': if (e.id === me) message('PILE EMPTY!<small>WHO WASTED THE STONES?! Find another balcony (W / S)</small>', 1.6); return true;
+    case 'balcony': if (e.id === me) { audio.sfx('pop', 0.7); const b = B.balc[e.k], h = handAt(B.cfg, b), w = wrap(B.cfg, B.runner.s, B.runner.x, B.runner.y + 0.9); if (clearView(B.cfg, h, w)) { myAim.yaw = Math.atan2(w[0] - h[0], -(w[2] - h[2])); myAim.pitch = pitchTo(B.cfg, Math.hypot(w[0] - h[0], w[2] - h[2]), w[1] - h[1]) ?? 0.3; } else { myAim.yaw = Math.PI - b.phi; myAim.pitch = 0.3; } /* face the runner if I can see them */ message(`<small>${b.top ? 'top gallery' : `balcony ${e.k + 1}`} · ${b.pile} stones here</small>`, 1); } return true;
+    case 'inside': return true;
     case 'checkpoint': if (iRun()) message('<small>✔ rest ledge (checkpoint)</small>', 0.9); return true;
     case 'fall': audio.sfx('ooh'); if (e.by === me) message('SPLASH! +3', 1.1); else if (iRun()) message('SPLASH!<small>back to the last rest ledge</small>', 1.3); else if (e.by >= 0) message(`<small>${esc(players[e.by].name)} knocked them into the pool!</small>`, 1.1); return true;
   }
@@ -564,6 +572,7 @@ function draw(dt) {
   // runner
   const falling = r.fall > 0;
   rv.group.position.copy(W(r.s, r.x, r.y)); rv.group.rotation.x = 0;
+  if (isClimb()) { rv.group.rotation.order = 'YXZ'; rv.group.rotation.y = frameAt(cfg, r.s).th - Math.PI / 2; } // v1.72: face along the bent route
   const accel = (r.vs - (rv.lastVs ?? r.vs)) / Math.max(dt, 1e-3); rv.lastVs = r.vs;
   const hang = isClimb() && r.mode === 'hang', onRope = isClimb() && r.mode === 'rope';
   animPerson(rv, dt, { speed: falling || hang || onRope ? 0 : r.vs, air: r.air, vy: r.vy, steer: (r.vx - r.kx) / 2.4, falling, dive: r.dive, accel });
@@ -572,7 +581,7 @@ function draw(dt) {
   if (hang || onRope) { // v1.71.0 course 3: both hands up on the edge or the rope
     rv.m.arms.forEach((a, i) => { a.rotation.x = -2.95; a.rotation.z = (i ? -1 : 1) * 0.2; });
     if (hang && r.pullTot > 0 && r.pullT > 0) { const u = 1 - r.pullT / r.pullTot, e = u * u * (3 - 2 * u); rv.group.position.lerp(W(r.face + cfg.R_RAD + 0.12, r.x, r.ledge), e); rv.m.body.rotation.x = -0.5 * Math.sin(u * Math.PI); } // pulling up: up and over the edge
-    if (onRope) { const hands = W(r.s, r.x, r.y + cfg.HANG_DROP); rv.group.rotation.x = r.th; rv.group.position.copy(hands).add(new THREE.Vector3(0, -cfg.HANG_DROP * Math.cos(r.th), -cfg.HANG_DROP * Math.sin(r.th))); }
+    if (onRope) { const hands = W(r.s, r.x, r.y + cfg.HANG_DROP), f = frameAt(cfg, r.s).f; rv.group.rotation.x = r.th; rv.group.position.copy(hands).add(new THREE.Vector3(f[0] * cfg.HANG_DROP * Math.sin(r.th), -cfg.HANG_DROP * Math.cos(r.th), f[1] * cfg.HANG_DROP * Math.sin(r.th))); }
   }
   if (isClimb()) { rv.group.updateMatrixWorld(); head = rv.group.localToWorld(new THREE.Vector3(0, 1.75, 0)); }
   // slingshots: stand at their spot turned to the aim; the pouch is drawn straight away from the shot (low for a high lob), tubes stretch thin,
@@ -636,10 +645,11 @@ function draw(dt) {
   let want, look;
   if (iRun()) {
     if (falling) { // watch yourself fall into the pool, from the side
-      const at = W(r.s, r.x, r.y), side = Math.sign(r.x) || 1; want = W(r.s - 3.5, r.x + side * 5.5, Math.max(r.y + 3.5, 3.5)); look = at.clone().add(new THREE.Vector3(0, 0.4, 0)); // out to the side, so the bridge never hides you
+      const at = W(r.s, r.x, r.y), side = isClimb() ? 1 : Math.sign(r.x) || 1; want = W(r.s - 3.5, r.x + side * 5.5, Math.max(r.y + 3.5, 3.5)); look = at.clone().add(new THREE.Vector3(0, 0.4, 0)); // out to the side, so the bridge never hides you
     } else if (isClimb()) { // v1.71.0: behind and a little above, looking ahead and up at the next edge; further back on the rope
-      const base = rv.group.position.clone(), a = rcam.yaw, p = rcam.pitch, far = onRope ? 7.5 : 5.2, lookUp = hang ? 2.2 : 1.4;
-      want = base.clone().add(new THREE.Vector3(far * Math.sin(a), 2.3 + 4 * p, far * Math.cos(a))); look = base.clone().add(new THREE.Vector3(-7 * Math.sin(a), lookUp - 3 * p, -7 * Math.cos(a)));
+      const base = rv.group.position.clone(), a = rcam.yaw + (r.s < cfg.S_EXIT ? 0.55 : 0), p = rcam.pitch, far = onRope ? 7.5 : 5.6, lookUp = hang ? 2.2 : 1.4, fr = frameAt(cfg, r.s); // v1.72: along the bent route, from a little outside it so the lighthouse (and its balconies) is in view
+      const f = new THREE.Vector3(fr.f[0], 0, fr.f[1]), n = new THREE.Vector3(fr.n[0], 0, fr.n[1]), back = f.clone().multiplyScalar(-Math.cos(a)).addScaledVector(n, Math.sin(a));
+      want = base.clone().addScaledVector(back, far).addScaledVector(n, 0.8).add(new THREE.Vector3(0, 2.3 + 4 * p, 0)); look = base.clone().addScaledVector(back, -7).add(new THREE.Vector3(0, lookUp - 3 * p, 0));
       if (keys.has('KeyW') && !document.pointerLockElement) rcam.yaw *= Math.exp(-dt * 0.8);
     } else {
       const base = W(r.s, r.x * 0.5, cfg.DECK), a = rcam.yaw, p = rcam.pitch; // rcam: Wrecking Run runner looking around (0 = straight down the path)
@@ -691,11 +701,11 @@ function hud(force) {
     $('tJ').textContent = !a ? 'JUMP' : a.state === 'hold' ? 'LET GO' : nf?.here ? 'GRAB' : a.state === 'walk' ? 'JUMP' : '…';
     if (a?.state === 'swim') { $('hHint').style.opacity = 1; $('hHint').textContent = 'SPLASH! Swimming back to your last platform…'; }
     else if (nf) { $('hHint').style.opacity = 1; $('hHint').textContent = nf.d === null ? 'No free balls left on your side' : nf.here ? 'GRAB IT! (Space / click)' : `Next free ball: ${Math.abs(nf.d).toFixed(0)} m ${nf.d > 0 ? 'ahead' : 'back'} · mouse turns · WASD runs · Space jumps`; }
-  } else if (isClimb() && myC && B.phase === 'play') { // v1.71.0 course 3: stones left, and the call to move up
-    $('tJ').textContent = 'LIFT'; $('touch').classList.toggle('go', myC.go && myC.move <= 0);
-    const tip = myC.move > 0 ? 'Riding the lift to your next tower…' : myC.go ? `${myC.ammo > 0 ? 'The runner got past you!' : 'Bucket empty!'} ${isTouch ? 'Tap LIFT' : 'Press E'} to ride the lift up` : null;
-    if (tip) { $('hHint').style.opacity = 1; $('hHint').textContent = tip; }
-    $('hAmmo').textContent = myC.move > 0 ? '' : `🪨 × ${myC.ammo}`;
+  } else if (isClimb() && myC && B.phase === 'play') { // v1.72 course 3: the stone in my hand, the pile here, and where to go
+    const bal = myC.out && myC.at >= 0 ? B.balc[myC.at] : null, rw = wrap(B.cfg, B.runner.s, B.runner.x, B.runner.y + 0.9), sees = bal && clearView(B.cfg, handAt(B.cfg, bal), rw);
+    const tip = !myC.out ? `On the stairs: stop at a door to step out (${isTouch ? 'stick up / down' : 'W up · S down'})` : !myC.carry && bal.pile <= 0 ? 'This pile is empty! Find another balcony' : !sees ? `You can't see the runner from here: ${isTouch ? 'stick up / down' : 'W / S'} to another balcony` : null;
+    if (tip) { $('hHint').style.opacity = 1; $('hHint').textContent = tip; hud.tip = true; } else if (hud.tip) { $('hHint').style.opacity = 0; $('hHint').textContent = ''; hud.tip = false; }
+    $('hAmmo').textContent = !bal ? '' : `${myC.carry ? '🪨 in hand' : 'picking up…'} · pile ${bal.pile}`;
   } else if (myC && B.phase === 'play') { // v1.56: balloons left, and the call to move on
     $('tJ').textContent = 'TUBE'; $('touch').classList.toggle('go', myC.go && myC.move <= 0);
     const tip = myC.move > 0 ? 'Sliding to your next slingshot…' : myC.go ? `${myC.ammo > 0 ? 'Runner passed your marker!' : 'Tub empty!'} ${isTouch ? 'Tap TUBE' : 'Press E'} to jump in the tube slide` : null;
@@ -791,7 +801,7 @@ function frame(now) {
   if (state === 'play' && B) {
     acc += dt;
     if (myHold()) { const k = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0); myAim.yaw = Math.max(-1, Math.min(1, myAim.yaw + ((k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft')) * 1.2 + (stick.on ? stick.x * 1.5 : 0)) * dt)); } // the curve: A/D (phone: stick)
-    else if (!iRun() && myAim.set && !isWreck()) { const k = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0); nudgeAim((k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft')) * 1.2 * dt, (k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown')) * 0.8 * dt); }
+    else if (!iRun() && myAim.set && !isWreck()) { const k = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0); nudgeAim((k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft')) * 1.2 * dt, isClimb() ? 0 : (k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown')) * 0.8 * dt); } // (course 3: W/S are the stairs)
     if (online) { // the server runs the match: show its state a little behind, and tell it what I am doing
       const inp = myInput(); online.step(dt, onEvents, inp); if (state !== 'play') return; // v1.67.8: my own runner / attacker moves at once (predicted)
       const myC = B.cannons?.find((c) => c.id === me); if (myC && myAim.set) { myC.yaw = myAim.yaw; myC.pitch = myAim.pitch; } // my own aim is shown at once, not after the round trip

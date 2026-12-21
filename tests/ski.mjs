@@ -178,3 +178,22 @@ test('online: the drawn kart carries the air pitch, the flight flag and the cras
   own.draw(H, out);
   assert.equal(out.fly, 1); assert.equal(out.att, 0.31); assert.equal(out.attV, -0.2); assert.equal(out.crash, 1);
 });
+
+test('online (v1.70.6): each landing is counted once on your own kart, though every snapshot replays it', async () => {
+  const { Predictor, GO_TICK } = await import('../client/net.js');
+  const { predictKart } = await import('../shared/core.js');
+  const start = Math.round(tr.jumps[0]) - 150, k = makeKart(0, start, 0, false, 1); k.ghost = 0; k.v = 24;
+  const server = { ...k, tyT: [0, 0, 0, 0], tyW: [0, 0, 0, 0] }, own = new Predictor({ ...server, tyT: [0, 0, 0, 0], tyW: [0, 0, 0, 0] }, T, tr), so = {};
+  own.tick = GO_TICK + 10; own.ready = true; let st = own.tick;
+  const LAG = 14, inputs = new Map(), out = {}; let shown = 0, last = 0;
+  for (let t = own.tick + 1; server.s < tr.jumps[2] + 50 && t < own.tick + 120 * 60; t++) {
+    const input = { steer: 0, brake: 0, tuck: server.fly ? bal(server) : 1, assist: false }; // the same posture rule for both, from the server's kart
+    inputs.set(t, input); own.push(t, input);
+    if (t - LAG > st) { st = t - LAG; predictKart(server, tr, T, H, inputs.get(st), so); }
+    if (t % 6 === 0) own.reconcile(packKart(server), st, st);
+    own.draw(H, out); if (out.landN !== last) { shown++; last = out.landN; }
+  }
+  assert.ok(server.landN >= 2, `the server kart landed ${server.landN} times`);
+  assert.equal(shown, server.landN, `landings shown ${shown}, real landings ${server.landN}`);
+  assert.ok(out.landDist > 100, `the pop-up distance comes with it (${out.landDist?.toFixed(1)} m)`);
+});

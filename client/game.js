@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CRASH_AUTO, BOT_LEVELS, levelToSkill, skillToLevel, wrapAngle, LAND_TOL, HALF_W, FINISH_PAD, FALL_TIME, OFF_TIME, TUNE_DEFAULT, LANE_W, LAND_W, RAMP_L, RAMP_H, RAMP_AT, rampAt, RAMP_R, RAMP_WALL, wallAt, moveOn as moveOnCore, finishS, laneStarts, trackFor, sample, worldPos, createRace, stepRace, standings, dragForce, draftTarget, DRAFT, TUCK_CUT, wallTopAt, WALL_TOP } from '../shared/core.js';
+import { CRASH_AUTO, CRASH_MIS, BOT_LEVELS, levelToSkill, skillToLevel, wrapAngle, LAND_TOL, HALF_W, FINISH_PAD, FALL_TIME, OFF_TIME, TUNE_DEFAULT, LANE_W, LAND_W, RAMP_L, RAMP_H, RAMP_AT, rampAt, RAMP_R, RAMP_WALL, wallAt, moveOn as moveOnCore, finishS, laneStarts, trackFor, sample, worldPos, createRace, stepRace, standings, dragForce, draftTarget, DRAFT, TUCK_CUT, wallTopAt, WALL_TOP } from '../shared/core.js';
 import { createMusic, pickSection } from './music.js';
 import { initFullscreen } from './fullscreen.js';
 import { createSfx } from './sfx.js';
@@ -1255,9 +1255,9 @@ function airHud(p) {
   }
   if (p.landN !== shownLand) {
     if (shownLand != null && p.landN > shownLand && race.time - flyFrom > 0.45) {
-      const L = p.landLoss || 0;
-      if (tr.snow && !p.crash && (p.landDist || 0) > 15) { const best = p.landDist > myBestJump; if (best) myBestJump = p.landDist; jumpPop(p.landDist, race.time - flyFrom, best && myBestJump > 0); }
-      if (p.crash) { /* the CRASH banner says it */ }
+      const L = p.landLoss || 0, crashed = p.crash || (tr.snow && Math.abs(p.landMis || 0) > CRASH_MIS); // v1.70.6: online the crash arrives with the next snapshot, so judge it from the landing angle too
+      if (tr.snow && !crashed && (p.landDist || 0) > 15) { const best = p.landDist > myBestJump; if (best) myBestJump = p.landDist; jumpPop(p.landDist, race.time - flyFrom, best && myBestJump > 0); }
+      if (crashed) { /* the CRASH banner says it */ }
       else if (L > 0.03) { toast(`${p.landMis < 0 ? 'Nose-down' : 'Nose-up'} landing: -${Math.round(L * 100)}% speed`, true); shake = Math.max(shake, 0.2 + L); }
       else toast('Clean landing! No speed lost', false);
     }

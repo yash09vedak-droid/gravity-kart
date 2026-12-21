@@ -93,7 +93,8 @@ export const GO_TICK = (() => { let n = 0; for (let t = -COUNTDOWN_MS / 1000; t 
 const HISTORY_MAX = 180;     // 1.5 s without an answer: stop running ahead and wait
 const SMOOTH_TAU = 0.045;    // seconds; a correction is 96% gone after 150 ms
 export const SNAP_OVER = 3;  // metres; a bigger error jumps straight to the server's answer
-const DRAWN = ['v', 'steer', 'brake', 'tuck', 'assist', 'tip', 'fallen', 'fallSide', 'ghost', 'slip', 'yaw', 'sliding', 'wallHit', 'balloon', 'daze', 'boosts', 'boostT', 'oil', 'oils', 'h', 'vy', 'out', 'wall', 'rubShow', 'burst', 'tyT', 'tyW', 'att', 'attV', 'fly', 'crash']; // what gets copied onto the drawn kart (v1.70.5: + the air pitch, the flight flag and the ski crash, so tilt, the level meter and the crash show online)
+const DRAWN = ['v', 'steer', 'brake', 'tuck', 'assist', 'tip', 'fallen', 'fallSide', 'ghost', 'slip', 'yaw', 'sliding', 'wallHit', 'balloon', 'daze', 'boosts', 'boostT', 'oil', 'oils', 'h', 'vy', 'out', 'wall', 'rubShow', 'burst', 'tyT', 'tyW', 'att', 'attV', 'fly', 'crash', 'landN', 'landMis', 'landLoss', 'landDist']; // what gets copied onto the drawn kart (v1.70.5: + the air pitch, the flight flag and the ski crash, so tilt, the level meter and the crash show online; v1.70.6: + the landing, for the landing text and the jump-distance pop-up)
+const LAND_SAME = 30; // ticks (0.25 s); a landing this close to one already counted is that landing replayed, not a new one
 
 // Runs your kart from your own inputs at once. Each snapshot restarts it from the server's version
 // and replays the inputs the server has not used yet.
@@ -103,11 +104,17 @@ export class Predictor {
     this.history = []; this.tick = 0; this.ready = false;
     this.off = { s: 0, d: 0, psi: 0 };     // what is still being smoothed away
     this.last = 0; this.worst = 0; this.jumps = 0; // for the debug overlay
+    this.landTick = -1e9;                  // v1.70.6: tick of the last landing counted
   }
   step(k, input) {
     if (++this.tick < GO_TICK) return;
     if (this.tick === GO_TICK) k.v = 3.5;
+    const n = k.landN;
     predictKart(k, this.track, this.tune, H, input, this.o);
+    if (k.landN !== n) { // a landing: count it once, even though each snapshot replays it
+      if (Math.abs(this.tick - this.landTick) <= LAND_SAME) k.landN = n;
+      else this.landTick = this.tick;
+    }
   }
   // A new local input tick
   push(tick, input) {

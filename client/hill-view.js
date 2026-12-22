@@ -1,0 +1,75 @@
+// The Climb gym on screen (v1.73.0): the rocky hill (one mesh from the height map, coloured by how steep it is, so you can see
+// where to walk, where to climb and where nothing holds), the flag on top, the free runner that turns to face where it goes,
+// and an orbit camera. The rules live in shared/hill.js; client/bridge.js runs the page, the keys, the pool and the HUD.
+import * as THREE from 'three';
+import { heightAt, slopeAt, pathAt, HILL } from '../shared/hill.js';
+
+const V3 = THREE.Vector3, UP = new V3(0, 1, 0), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const C = { sand: '#ffe6a3', grass: '#7ee05a', path: '#f3d58c', slow: '#c8b56a', rock: '#d58a5c', rockHi: '#eda878', smooth: '#6f7fa8' };
+
+// ctx: { scene, makePerson, animPerson, kick, low }
+export function createHillView(ctx) {
+  let v = null; const cam = { yaw: 0, pitch: 0.38, quiet: 9, far: 5.6, pos: new V3(), look: new V3(), init: false };
+  const at = (x, y, z) => new V3(x, y, z + HILL.CZ);
+  function clear() { if (!v) return; ctx.scene.remove(v.group); v.own.forEach((o) => { o.geometry?.dispose(); o.material?.dispose(); }); v = null; }
+  function hillMesh(M) { // the same two triangles per cell as heightAt(), flat shaded
+    const n = M.n, w = n + 1, o = (n * M.cell) / 2, pos = [], col = [], c = new THREE.Color(), a = new V3(), b = new V3(), d = new V3(), nn = new V3();
+    const P = (i, j) => [i * M.cell - o, M.h[j * w + i], j * M.cell - o];
+    const onPath = (x, z) => { const r = Math.hypot(x, z), t = Math.atan2(z, x); for (let k = 0; k < 2; k++) { const u = ((((t - HILL.A0) / (Math.PI * 2)) % 1 + 1) % 1 + k) / HILL.TURNS; if (u <= 1.02 && Math.abs(pathAt(u).r - r) < HILL.PATH_W) return true; } return false; };
+    const tri = (p, q, s) => {
+      if (p[1] <= -1.9 && q[1] <= -1.9 && s[1] <= -1.9) return; // flat sea floor: not drawn
+      a.set(...p); b.set(...q); d.set(...s); nn.crossVectors(b.sub(a), d.sub(a)).normalize();
+      const deg = (Math.acos(Math.min(1, Math.abs(nn.y))) * 180) / Math.PI, mx = (p[0] + q[0] + s[0]) / 3, my = (p[1] + q[1] + s[1]) / 3, mz = (p[2] + q[2] + s[2]) / 3;
+      c.set(deg > HILL.SMOOTH ? C.smooth : deg > HILL.STEEP ? C.rock : deg > HILL.SLOW ? C.slow : my < 0.45 ? C.sand : onPath(mx, mz) ? C.path : C.grass);
+      if (deg > HILL.STEEP && deg <= HILL.SMOOTH) c.lerp(new THREE.Color(C.rockHi), clamp(my / 10, 0, 1) * 0.8); // rock gets lighter toward the top
+      c.multiplyScalar(0.94 + 0.12 * Math.abs(Math.sin(mx * 12.9 + mz * 78.2)));
+      for (const t of [p, q, s]) { pos.push(...t); col.push(c.r, c.g, c.b); }
+    };
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const A = P(i, j), B = P(i + 1, j), D = P(i, j + 1), E = P(i + 1, j + 1); tri(A, D, B); tri(B, D, E); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+    return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  }
+  function build(B) {
+    clear(); const g = new THREE.Group(), sh = !ctx.low(), hill = hillMesh(B.map); hill.position.z = HILL.CZ; hill.castShadow = hill.receiveShadow = sh; g.add(hill);
+    const y = heightAt(B.map, 0, 0), pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 3, 6), new THREE.MeshLambertMaterial({ color: '#f4f6ff' })), flag = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.8, 6, 1), new THREE.MeshLambertMaterial({ color: '#ff4fa3', side: THREE.DoubleSide }));
+    pole.position.copy(at(0, y + 1.5, 0)); flag.position.copy(at(0.68, y + 2.55, 0)); g.add(pole, flag);
+    const spot = new THREE.Mesh(new THREE.CircleGeometry(0.42, 18).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); g.add(spot); // where you will land
+    ctx.scene.add(g); v = { group: g, flag, spot, own: [hill, pole, flag, spot], at: null, tiltX: 0, off: 0, ph: 0 };
+    Object.assign(cam, { yaw: B.start.face, pitch: 0.38, quiet: 9, init: false });
+  }
+  // dyaw + = look right, dpitch + = look up
+  function look(dyaw, dpitch) { cam.yaw -= dyaw * 1.6; cam.pitch = clamp(cam.pitch - dpitch * 1.6, -0.35, 1.25); cam.quiet = 0; }
+  function draw(B, rv, dt, touch) {
+    if (!v) return; const M = B.map, r = B.runner, climbing = r.mode === 'climb' || r.mode === 'mantle', g = slopeAt(M, r.x, r.z), sp = Math.hypot(r.vx, r.vz);
+    // the buddy: eased a little, so catching the rock and small bumps look smooth
+    const p = at(r.x, r.y, r.z); v.at = v.at && v.at.distanceTo(p) < 1.5 ? v.at.lerp(p, 1 - Math.exp(-dt * (r.mode === 'air' ? 60 : 28))) : p.clone();
+    const G = rv.group; G.rotation.order = 'YXZ'; G.position.copy(v.at); G.rotation.y = r.face;
+    const deg = Math.atan(g.g), sliding = r.mode === 'slide', k = 1 - Math.exp(-dt * 12);
+    v.tiltX += ((r.mode === 'climb' ? -(Math.PI / 2 - deg) : sliding ? 0.55 : 0) - v.tiltX) * k; v.off += ((r.mode === 'climb' ? 0.24 : 0) - v.off) * k; // body along the face, clear of the rock; sliding: leaning back
+    G.rotation.x = v.tiltX; G.position.addScaledVector(new V3(Math.sin(r.face), 0, Math.cos(r.face)), v.off);
+    ctx.animPerson(rv, dt, { speed: r.mode === 'ground' && r.dive < 2 ? sp : 0, air: r.mode === 'air', vy: r.vy, steer: 0, falling: false, dive: r.dive, accel: 0 });
+    const m = rv.m;
+    if (r.mode === 'climb') { // hand over hand; arms and legs swing with how fast you move on the face
+      v.ph += dt * Math.hypot(r.up, r.side) * 6.5; const s = Math.sin(v.ph), slip = r.slip > 0.2;
+      m.arms.forEach((a, i) => { a.rotation.x = -2.55 - (i ? -1 : 1) * s * 0.5; a.rotation.z = (i ? -1 : 1) * (slip ? 0.6 : 0.35); }); m.legs.forEach((l, i) => (l.rotation.x = -0.35 + (i ? -1 : 1) * s * 0.55)); m.body.rotation.z += s * 0.08;
+    } else if (r.mode === 'mantle') { m.body.rotation.x = -0.5; m.arms.forEach((a) => (a.rotation.x = -1.2)); }
+    else if (sliding && !r.dive) { m.arms.forEach((a, i) => { a.rotation.x = -0.4; a.rotation.z = (i ? 1 : -1) * 1.7; }); m.legs.forEach((l) => (l.rotation.x = -1.1)); } // on the bottom, arms out
+    rv.blob.visible = false; G.visible = r.mode !== 'swim' && !(r.grace > 0 && Math.floor(r.grace * 10) % 4 === 3);
+    const gy = Math.max(0.02, heightAt(M, r.x, r.z)), up = new V3(-g.ux * g.g, 1, -g.uz * g.g).normalize(); v.spot.visible = r.mode !== 'swim' && r.mode !== 'climb'; v.spot.position.copy(at(r.x, gy + 0.03, r.z)); v.spot.quaternion.setFromUnitVectors(UP, gy > 0.03 ? up : UP); v.spot.scale.setScalar(clamp(1 - (r.y - gy) * 0.12, 0.4, 1));
+    v.flag.rotation.y = Math.sin(performance.now() / 700) * 0.35;
+    // orbit camera. While climbing (and on phones while running) it eases round behind you unless you are turning it yourself.
+    cam.quiet += dt; let behind = r.face - cam.yaw; behind = Math.atan2(Math.sin(behind), Math.cos(behind));
+    if (cam.quiet > 0.8 && climbing) { cam.yaw += behind * (1 - Math.exp(-dt * 2.2)); cam.pitch += (0.12 - cam.pitch) * (1 - Math.exp(-dt * 1.2)); }
+    else if (cam.quiet > 1.2 && touch && r.mode === 'ground' && sp > 0.5 && Math.abs(behind) < 2.4) cam.yaw += behind * (1 - Math.exp(-dt * 0.9));
+    const eye = at(r.x, r.y + 1.15, r.z), tall = innerHeight > innerWidth, dist = tall ? 6.6 : 5.6, dir = new V3(Math.sin(cam.yaw) * Math.cos(cam.pitch), Math.sin(cam.pitch), Math.cos(cam.yaw) * Math.cos(cam.pitch));
+    if (climbing || sliding) eye.addScaledVector(new V3(-g.ux, 0, -g.uz), 0.5); // start outside the rock
+    let clear = dist; for (let d = 0.4; d <= dist; d += 0.2) if (eye.y + dir.y * d < heightAt(M, eye.x + dir.x * d, eye.z + dir.z * d - HILL.CZ) + 0.3) { clear = Math.max(1.2, d - 0.2); break; } // the hill is in the way: come closer
+    cam.far += (clear - cam.far) * (1 - Math.exp(-dt * (clear < cam.far ? 25 : 3)));
+    if (!cam.init) { cam.look.copy(eye); cam.far = clear; cam.init = true; } else cam.look.lerp(eye, 1 - Math.exp(-dt * 14));
+    cam.pos.copy(cam.look).addScaledVector(dir, cam.far); const floor = Math.max(0.3, heightAt(M, cam.pos.x, cam.pos.z - HILL.CZ) + 0.25); if (cam.pos.y < floor) cam.pos.y = floor;
+    return cam;
+  }
+  // is there rock to climb right in front of you? (for the hint and the phone button)
+  const nearRock = (B) => { const r = B.runner, x = r.x - Math.sin(r.face) * 0.6, z = r.z - Math.cos(r.face) * 0.6; return r.mode === 'climb' || (r.mode !== 'swim' && heightAt(B.map, x, z) - heightAt(B.map, r.x, r.z) > 0.7); };
+  return { build, clear, draw, look, nearRock, cam, at };
+}

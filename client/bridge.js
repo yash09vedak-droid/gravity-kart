@@ -17,6 +17,8 @@ import { createWreckView } from './wrecking-view.js';
 import { createLap, stepLap, lapTime } from '../shared/lap.js';
 import { createClimb, stepClimb, frameAt, wrap, clearView, handAt, pitchTo } from '../shared/climb.js';
 import { createClimbView } from './climb-view.js';
+import { createHill, stepHill } from '../shared/hill.js';
+import { createHillView } from './hill-view.js';
 import { initCrazy, crazy } from './crazy.js';
 import { buildBeach } from './beach.js';
 
@@ -136,7 +138,7 @@ function animPerson(p, dt, st) {
 }
 
 // v1.55.1 lap: one world holding the bridge, the corner and Wrecking Run (pool as wide as the bridge's, so the slingshots stay on dry land)
-function buildWorldFor() { S_OFF = 0; buildWorld(B.lap ? { ...B.cfg, L: LAP_OFF + 40, tubeL: LAP_OFF - 4 } : B.kind === 'climb' ? { ...B.cfg, climb: true, L: B.cfg.POOL_L } : B.cfg); } // v1.71.0 climb: the pool and beach, no bridge (v1.72: a bigger pool round the lighthouse)
+function buildWorldFor() { S_OFF = 0; buildWorld(B.lap ? { ...B.cfg, L: LAP_OFF + 40, tubeL: LAP_OFF - 4 } : B.kind === 'climb' || B.kind === 'hill' ? { ...B.cfg, climb: true, L: B.cfg.POOL_L } : B.cfg); } // v1.71.0 climb: the pool and beach, no bridge (v1.72: a bigger pool round the lighthouse)
 let lapPrev = null; // Wrecking Run as it waits for the runner (drawn from the bridge; only its gantries and balls)
 function lapPreview() { if (!lapPrev || lapPrev.players.length !== players.length) lapPrev = createWrecking({ players: players.map((p) => ({ isBot: p.isBot })), seed: 1 }); return lapPrev; }
 // ---------- the world ----------
@@ -296,6 +298,7 @@ const keys = new Set(), touch = { j: false, t: false }, stick = { on: false, id:
 let myAim = { yaw: 0, pitch: 1, set: false }, aimTouchId = null, aimLast = null;
 const isWreck = () => B?.kind === 'wreck';
 const isClimb = () => B?.kind === 'climb'; // v1.71.0 course 3
+const isHill = () => B?.kind === 'hill'; // v1.73.0 climb gym: a free runner on a rocky hill (shared/hill.js), alone
 const myThrower = () => (isClimb() ? B.throwers.find((c) => c.id === me) : null);
 const wcam = { yaw: 0, pitch: 0.35 }; // Wrecking Run attacker: the follow camera, turned with the mouse (sim heading; 0 = toward the finish)
 const rcam = { yaw: 0, pitch: 0 }; // v1.55.1 Wrecking Run runner: look around with the mouse (running stays along the path)
@@ -303,6 +306,7 @@ const myHold = () => isWreck() && B.attackers.some((a) => a.id === me && (a.stat
 // Wrecking Run (course 2): its gantries, balls and attackers are drawn by client/wrecking-view.js; the runner, HUD and loop stay here
 const wv = createWreckView({ scene, makePerson, animPerson, nameTag, kick, low, players: () => players, me: () => me });
 const cv = createClimbView({ scene, makePerson, animPerson, nameTag, kick, low, players: () => players, me: () => me }); // v1.71.0 course 3
+const hv = createHillView({ scene, makePerson, animPerson, kick, low }); // v1.73.0 climb gym
 
 function setupPlayers() {
   const nb = Math.max(1, Math.min(5, +S.wbBots || 4)), mine = cleanChar(+S.wbHat || 0); // char = which hat or character (v1.68.0)
@@ -314,6 +318,7 @@ function setupPlayers() {
 function startMatch() {
   S = readS(); setupPlayers(); me = 0; online = null;
   const seed = (Math.random() * 1e9) | 0;
+  if (S.wbCourse === 'gym') { players = [players[0]]; B = createHill({ players }); return enterPlay(); } // v1.73.0: always the same hill, so times compare
   B = S.wbCourse === 'lap' ? createLap({ players, seed, options: { difficulty: S.wbDiff } }) // v1.55: Bridge then Wrecking Run as one timed run
     : S.wbCourse === 'wreck' ? createWrecking({ players, seed, options: { difficulty: S.wbDiff } }) : S.wbCourse === 'climb' ? createClimb({ players, seed, options: { difficulty: S.wbDiff } }) : createBridge({ players, seed, options: { length: S.wbLen, difficulty: S.wbDiff } });
   enterPlay();
@@ -347,12 +352,18 @@ function buildRound() {
   else if (B.lap) { wv.build(lapPreview(), LAP_OFF, false); wv.draw(lapPreview(), 0, 0); } // the next course, seen ahead from the bridge
   else wv.clear();
   if (isClimb()) cv.build(B); else cv.clear();
-  camInit = false; $('touch').style.display = isTouch ? 'block' : 'none'; $('touch').classList.toggle('shoot', r.id !== me && !isWreck()); $('touch').classList.toggle('climbT', r.id !== me && isClimb()); $('tT').style.display = isWreck() && r.id === me ? 'block' : 'none';
+  if (isHill()) hv.build(B); else hv.clear();
+  camInit = false; $('touch').style.display = isTouch ? 'block' : 'none'; $('touch').classList.toggle('shoot', r.id !== me && !isWreck()); $('touch').classList.toggle('climbT', r.id !== me && isClimb()); $('tT').style.display = (isWreck() && r.id === me) || isHill() ? 'block' : 'none'; $('tT').textContent = isHill() ? '↺' : '😜';
 }
 const iRun = () => B && B.runner.id === me;
 
 function message(html, secs = 1.6) { const m = $('hMsg'); m.innerHTML = html; m.style.opacity = 1; msgT = secs; }
 function roundIntro() {
+  $('hProg').style.display = $('hStrip').style.display = '';
+  if (isHill()) { // v1.73.0
+    $('hStrip').style.display = 'none'; message('CLIMB GYM<small>get to the flag, any way you like</small>', 2.4); $('hHint').classList.remove('fade'); void $('hHint').offsetWidth; $('hHint').classList.add('fade');
+    $('hHint').textContent = isTouch ? 'Stick runs · drag turns the camera · JUMP · hold JUMP against rock to climb, let go to slide' : 'WASD run · mouse turns the camera · Shift sprint · Space jump · hold Space against rock to climb, let go to slide · R restart'; return;
+  }
   const r = B.runner, name = iRun() ? 'YOU' : esc(players[r.id].name);
   message(`ROUND ${B.round} / ${B.rounds}<small>${name} ${iRun() ? 'RUN' : 'RUNS'}!</small>`, B.cfg.INTRO);
   $('hHint').classList.remove('fade'); void $('hHint').offsetWidth; $('hHint').classList.add('fade'); // shown again for each new role, then fades (phones)
@@ -379,6 +390,7 @@ addEventListener('keyup', (e) => keys.delete(e.code));
 // shooter aim: mouse movement (the pointer is captured on the first click), WASD / arrows, or a finger dragging on the screen
 const AIM_X = 0.0022, AIM_Y = 0.0018;
 function nudgeAim(dyaw, dpitch) {
+  if (isHill()) { hv.look(dyaw, dpitch); return; }
   if (B && iRun() && (isWreck() || isClimb())) { rcam.yaw = Math.max(-2.6, Math.min(2.6, rcam.yaw - dyaw * 1.6)); /* v1.59: mouse right looks right (it was reversed) */ rcam.pitch = Math.max(-0.3, Math.min(0.8, rcam.pitch - dpitch * 1.6)); return; } // runner: look around
   if (!B || iRun() || !myAim.set) return; const S = B.cfg;
   if (isWreck()) { wcam.yaw += dyaw * 1.6; wcam.pitch = Math.max(0.05, Math.min(1.1, wcam.pitch - dpitch * 1.6)); return; } // the mouse turns the camera (A/D curve a held ball)
@@ -391,7 +403,7 @@ canvas.addEventListener('pointermove', (e) => {
 canvas.addEventListener('pointerdown', (e) => { // mouse: hold to draw the band; touch: drag to aim
   audio.unlock(); if (state !== 'play') return;
   if (e.pointerType === 'mouse' && e.button === 0 && !document.pointerLockElement) { grabMouse(); return; } // v1.67.8: a click on the game hides the cursor again; that click does nothing else
-  if (iRun() && !isWreck() && !isClimb()) return;
+  if (iRun() && !isWreck() && !isClimb() && !isHill()) return;
   if (e.pointerType === 'mouse') { if (e.button !== 0) return; if (!iRun()) pullHeld = true; }
   else { aimTouchId = e.pointerId; aimLast = [e.clientX, e.clientY]; }
 });
@@ -418,6 +430,11 @@ canvas.addEventListener('pointerup', letGo); canvas.addEventListener('pointercan
   for (const ev of ['pointerup', 'pointercancel']) pad.addEventListener(ev, () => { stick.on = false; stick.id = null; stick.x = stick.y = 0; knob.style.transform = ''; });
 }
 function myInput() {
+  if (isHill()) { // v1.73.0: run where you push, seen from the camera; one button jumps and holds on
+    const k = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0); let mx = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), my = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown'), run = keys.has('ShiftLeft') || keys.has('ShiftRight');
+    if (stick.on) { const l = Math.hypot(stick.x, stick.y); mx = l > 0.2 ? stick.x : 0; my = l > 0.2 ? stick.y : 0; run = l > 0.7; }
+    return { mx, my, run, yaw: hv.cam.yaw, hold: keys.has('Space') || touch.j, reset: keys.has('KeyR') || touch.t };
+  }
   if (iRun()) {
     const L = keys.has('KeyA') || keys.has('ArrowLeft'), R = keys.has('KeyD') || keys.has('ArrowRight');
     const F = keys.has('KeyW') || keys.has('ArrowUp'), Bk = keys.has('KeyS') || keys.has('ArrowDown'), sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
@@ -499,8 +516,24 @@ function climbEvent(e) { // v1.71.0 course 3: the runner's climbing and the ston
   }
   return false;
 }
+function hillEvent(e) { // v1.73.0 climb gym
+  const rig = view.runner.rig;
+  switch (e.type) {
+    case 'jump': audio.sfx('jump'); break;
+    case 'dive': case 'letgo': audio.sfx('whoosh', 0.7); break;
+    case 'grab': audio.sfx(e.slip > 2 ? 'slide' : 'hop', 0.8); kick(rig, 'land'); break;
+    case 'up': audio.sfx('jump', 0.5); kick(rig, 'land'); break;
+    case 'slide': case 'belly': audio.sfx('slide', 0.7); break;
+    case 'thud': audio.sfx('bounce', 1); shake = 0.35; break;
+    case 'splash': { const at = hv.at(e.x, 0.1, e.z); splash(at, '#ffffff', 46, 7, 4); audio.sfx('splash'); message('SPLASH!<small>back to your last flat spot</small>', 1.2); break; }
+    case 'respawn': kick(rig, 'respawn'); break;
+    case 'reset': hv.build(B); kick(rig, 'respawn'); break;
+    case 'top': audio.sfx('horn'); audio.sfx('cheer'); kick(rig, 'cheer'); message(`TOP! ${e.t.toFixed(1)} s<small>${e.best ? 'your best so far' : `best ${B.best.toFixed(1)} s`} · ${isTouch ? '↺' : 'R'} to start again</small>`, 3.5); break;
+  }
+}
 function onEvents(ev) {
   for (const e of ev) {
+    if (isHill()) { hillEvent(e); continue; }
     if (isClimb() && climbEvent(e)) continue;
     switch (e.type) {
       case 'count': audio.sfx('beep'); setTimeout(() => state === 'play' && B.phase === 'count' && audio.sfx('beep'), 1000); setTimeout(() => state === 'play' && B.phase === 'count' && audio.sfx('beep'), 2000); message('3', 1); setTimeout(() => B?.phase === 'count' && message('2', 1), 1000); setTimeout(() => B?.phase === 'count' && message('1', 1), 2000); break;
@@ -567,7 +600,19 @@ function pickAnim(v, c, cfg, dt, pouchAt) {
   } else v.held.visible = false;
   if (u >= 1) { v.pick = null; v.held.visible = false; }
 }
+function poolTick(dt) { // the pool: water drifts, life rings bob, the finish screen's arrows scroll
+  waterTex.offset.x += dt * 0.012; waterTex.offset.y += dt * 0.02; arrowTex.offset.x -= dt * 0.8; world.beach?.tick(dt);
+  if (world.ringGroup) { const t = performance.now() / 1000; world.rings.forEach(([x, s0, i]) => { const mx = world.mx(x, 0.05 + Math.sin(t * 1.3 + i) * 0.06, -s0, t * 0.1 + i); world.ringGroup.children.forEach((im) => im.setMatrixAt(i, mx)); }); world.ringGroup.children.forEach((im) => (im.instanceMatrix.needsUpdate = true)); }
+  stepSplashes(dt);
+}
+function drawHill(dt) { // v1.73.0 climb gym: its own runner drawing and orbit camera
+  dots.forEach((d) => (d.visible = false)); poolTick(dt); const c = hv.draw(B, view.runner, dt, isTouch);
+  camera.position.copy(c.pos); if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake * 0.4; camera.position.y += (Math.random() - 0.5) * shake * 0.4; shake = Math.max(0, shake - dt * 2); }
+  camera.lookAt(c.look);
+  if (sun.castShadow) { sun.target.position.copy(c.look); sun.position.copy(c.look).add(new THREE.Vector3(-20, 30, 26)); }
+}
 function draw(dt) {
+  if (isHill()) return drawHill(dt);
   const cfg = B.cfg, r = B.runner, rv = view.runner;
   // runner
   const falling = r.fall > 0;
@@ -635,10 +680,7 @@ function draw(dt) {
     const disc = vy * vy - 2 * cfg.BALL_GRAV * yd, T = disc > 0 ? (vy + Math.sqrt(disc)) / cfg.BALL_GRAV : (2 * vy) / cfg.BALL_GRAV;
     dots.forEach((dd, i) => { const t = 0.03 * T + (i / (dots.length - 1)) * 0.3 * T; dd.position.copy(W(m.s + Math.cos(myAim.yaw) * vh * t, m.x + Math.sin(myAim.yaw) * vh * t, m.y + vy * t - 0.5 * cfg.BALL_GRAV * t * t)); dd.material.opacity = 0.85 - i * 0.07; });
   }
-  // the pool: water drifts, life rings bob, the finish screen's arrows scroll
-  waterTex.offset.x += dt * 0.012; waterTex.offset.y += dt * 0.02; arrowTex.offset.x -= dt * 0.8; world.beach?.tick(dt);
-  if (world.ringGroup) { const t = performance.now() / 1000; world.rings.forEach(([x, s0, i]) => { const mx = world.mx(x, 0.05 + Math.sin(t * 1.3 + i) * 0.06, -s0, t * 0.1 + i); world.ringGroup.children.forEach((im) => im.setMatrixAt(i, mx)); }); world.ringGroup.children.forEach((im) => (im.instanceMatrix.needsUpdate = true)); }
-  stepSplashes(dt);
+  poolTick(dt);
   if (isWreck()) wv.draw(B, dt, myAim.yaw);
   if (isClimb()) cv.draw(B, dt, myAim, head);
   // camera
@@ -686,6 +728,11 @@ function buildStrip() {
 }
 function hud(force) {
   const now = performance.now(); if (!force && now - lastHud < 100) return; lastHud = now;
+  if (isHill()) { // v1.73.0: height, time, and what the button does here
+    const near = hv.nearRock(B), r = B.runner, clear = B.t > 8; $('hRound').innerHTML = `<em>${Math.max(0, r.y).toFixed(1)}</em> / ${B.cfg.H1.toFixed(0)} m`; $('hTime').textContent = `⏱ ${(B.topped ? B.last : B.t).toFixed(1)}`; $('hTime').classList.remove('low');
+    $('hProg').firstChild.style.width = `${Math.min(100, (Math.max(0, r.y) / B.cfg.H1) * 100)}%`; $('hReload').style.display = $('hAmmo').style.display = 'none'; $('tJ').textContent = near ? 'HOLD' : 'JUMP';
+    const tip = r.smooth > 0 ? 'Too smooth to hold: go round it' : near && r.mode === 'ground' && !isTouch ? 'Hold Space to climb' : ''; if (clear || tip === 'Too smooth to hold: go round it') $('hHint').textContent = tip; $('hHint').style.opacity = $('hHint').textContent ? 1 : 0; return;
+  }
   const cfg = B.cfg, left = Math.max(0, B.phase === 'play' ? cfg.TIME - B.t : B.phase === 'end' ? cfg.TIME - Math.min(B.t, cfg.TIME) : cfg.TIME);
   $('hRound').innerHTML = `ROUND <em>${B.round}</em> / ${B.rounds}${B.lap ? ` · COURSE <em>${B.stage + 1}</em> / 2` : ''}`;
   const tl = Math.ceil(left); $('hTime').textContent = `⏱ ${String(Math.floor(tl / 60)).padStart(2, '0')}:${String(tl % 60).padStart(2, '0')}`; $('hTime').classList.toggle('low', tl <= 10 && B.phase === 'play');
@@ -735,7 +782,7 @@ function toMenu(leave = true) {
   online = null;
   if (document.pointerLockElement) document.exitPointerLock();
   if (view) { scene.remove(view.runner.group); view.cannons.forEach((c) => { scene.remove(c.group); scene.remove(c.mark); }); view = null; }
-  wv.clear(); cv.clear(); if (warnEl) warnEl.style.display = 'none';
+  wv.clear(); cv.clear(); hv.clear(); if (warnEl) warnEl.style.display = 'none';
   for (const m of ballMeshes.values()) scene.remove(m); ballMeshes.clear(); dots.forEach((d) => (d.visible = false)); pullHeld = false; audio.stretch(false);
   refreshMenuBuddy();
   state = 'menu'; $('hud').style.display = 'none'; $('res').style.display = 'none'; $('quit').style.display = 'none'; $('touch').style.display = 'none'; $('menu').style.display = 'flex';
@@ -758,7 +805,7 @@ function menu() {
   $('mName').addEventListener('input', (e) => { try { const p = JSON.parse(localStorage.getItem('gk-profile') || '{}'); p.name = e.target.value.slice(0, 12); localStorage.setItem('gk-profile', JSON.stringify(p)); } catch (err) {} });
   seg('mRider', [...HAT_NAMES.map((_, i) => String(i)), ...CHARACTERS.map((_, i) => String(CHAR_BASE + i))], 'wbHat', [...HAT_NAMES, ...CHARACTERS.map((c) => c[1])]); // v1.68.0: + the ten characters
   seg('mBots', [1, 2, 3, 4, 5], 'wbBots'); seg('mDiff', ['easy', 'normal', 'hard'], 'wbDiff', ['Easy', 'Normal', 'Hard']);
-  seg('mCourse', ['bridge', 'wreck', 'climb', 'lap'], 'wbCourse', ['Bridge', 'Wrecking', 'Climb', 'Lap']); // v1.71.0: + course 3
+  seg('mCourse', ['bridge', 'wreck', 'climb', 'gym', 'lap'], 'wbCourse', ['Bridge', 'Wrecking', 'Climb', 'Climb gym', 'Lap']); // v1.71.0: + course 3; v1.73.0: + the climb gym (movement test, no attackers)
   seg('mLen', ['short', 'long'], 'wbLen', ['Short 60 m', 'Long 100 m']); seg('mQual', ['low', 'high'], 'quality', ['Low (phones)', 'High']);
   seg('mMouse', ['off', 'on'], 'mouseInv', ['Normal', 'Invert up/down']); seg('mMSpd', ['slow', 'normal', 'fast'], 'mouseSpd', ['Slow', 'Normal', 'Fast']); // v1.59: shared with the kart games
   $('mPlay').onclick = () => { audio.unlock(); startMatch(); };
@@ -808,7 +855,7 @@ function frame(now) {
       online.sendInput(inp);
     } else while (acc >= H) {
       const inputs = new Map(), inp = myInput(); if (inp) inputs.set(me, inp);
-      onEvents((B.lap ? stepLap : isWreck() ? stepWrecking : isClimb() ? stepClimb : stepBridge)(B, H, inputs)); acc -= H; if (state !== 'play') break;
+      onEvents((B.lap ? stepLap : isWreck() ? stepWrecking : isClimb() ? stepClimb : isHill() ? stepHill : stepBridge)(B, H, inputs)); acc -= H; if (state !== 'play') break;
     }
   }
   if (B && view) { draw(dt); hud(); stoneWarning(); }

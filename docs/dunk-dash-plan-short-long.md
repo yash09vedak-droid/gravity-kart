@@ -1,7 +1,7 @@
 # Dunk Dash plan: Short and Long, six courses, paintball finale (22 Dec 2026)
 
 Replaces the course list and order in the Hexagon Gauntlet plan. Climb details: the claude.ai Project doc `claude/council-mountain-150s-slide-raft.md`.
-**Built so far:** Bridge, Wrecking Run, the Climb gym (v1.73.0) and the Short climb under fire (v1.74.0, waiting for a playtest).
+**Built so far:** Bridge, Wrecking Run, the Climb gym (v1.73.0) and the Short climb as a foam-block tier (v1.75.0, waiting for a playtest).
 
 ## Decided with Yash
 - **Two versions:** Dunk Dash Short and Dunk Dash Long. Long uses more of the same building blocks as Short.
@@ -10,8 +10,10 @@ Replaces the course list and order in the Hexagon Gauntlet plan. Climb details: 
 - The host picks and everyone sees it. The expected match time shows before starting.
 - Draw only the current course and the next one, to keep phones fast. The other courses appear as the runner gets closer.
 - The runner's free movement (gym) stays.
-- **Climb:** the summit is the Soap Slide's mouth; the slide ends in the raft pool; the raft docks at the paintball island. Short = one 10 m zone, Long = three zones (30 m, about 150 s for a normal run under attack).
-- **Rope swings:** one in the Short climb, two in the Long climb at different places.
+- **Climb:** built from foam blocks like the Bridge and Wrecking Run (not a rocky hill): each 10 m tier has jump blocks, a bounce pad, cover walls and stones, a climbing wall with heart holds, a rope swing and a striped ramp. Short = one tier, **Long = three tiers (30 m) for now** (60 m later, maybe with water-jet launchers). The top is the Soap Slide's mouth; the slide ends in the raft pool; the raft docks at the paintball island.
+- **Chaos extras:** wobbly blocks and cover that topples first; later maybe a spinning sweeper, moving platforms, soap patches.
+- **Shooters** in front and at the ends. A hit pushes you the way the balloon flew.
+- **Rope swing:** pump with forward/back in time with the swing, let go to fly across; too hard and you fly past the landing. A hit keeps you on the rope, costs a third of the swing and pushes you sideways (the wobble settles in a few swings).
 
 ## Paintball Arena
 - **Goal:** the runner crosses to the finish with as few hits as possible, by any route.
@@ -28,7 +30,6 @@ Replaces the course list and order in the Hexagon Gauntlet plan. Climb details: 
 
 ## Claude's proposals, not yet confirmed
 - A pause of about half a second between shots, so fast clicking can't become a spray.
-- Long climb: one rope swing in zone 1 and one in zone 2, none at the summit so the slide keeps its moment.
 
 ## Rough time per run (guesses, tune in playtests)
 | Course | Short | Long |
@@ -42,8 +43,8 @@ Replaces the course list and order in the Hexagon Gauntlet plan. Climb details: 
 | All six | about 4 min | about 8.5 min |
 
 ## Build order
-1. Short climb under fire: built (v1.74.0). Playtest question: is being shot at while climbing fun?
-2. If yes: its rope swing.
+1. Short climb under fire: v1.74.0 (rocky face, not fun), rebuilt as a foam-block tier with the rope swing in v1.75.0. Playtest question: is the tier fun?
+2. If yes: the Long climb (three tiers, attackers move up).
 3. Small paintball test: one little arena, runner against 3 bots; no tunnels, smoke or refills.
 4. The rest of the climb, you as attacker, then slide, raft, the full arena, the course picker, online.
 

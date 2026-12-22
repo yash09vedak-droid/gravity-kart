@@ -1,74 +1,123 @@
-// Short climb (v1.74.0, shared/mount.js): the rock face and its ways up, smooth bands, wet rock, being hit and catching the rock again,
-// the slingshot bots, and how a whole run under fire goes.
+// Short climb tier (v1.75.0, shared/mount.js): foam blocks over the pool. Block heights and sheer sides, the jump blocks, the bounce pad,
+// the wobbly block, cover that topples, the climbing wall, the rope swing (pumping, hits, over-swinging), checkpoints, being pushed the way
+// the balloon flies, and whole runs under fire on every bot skill.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MOUNT, ROUTES, createMount, stepMount, makeFace, pitchTo, landingOf } from '../shared/mount.js';
+import { MOUNT, createMount, stepMount, makeBlocks, pitchTo, landingOf } from '../shared/mount.js';
 import { heightAt } from '../shared/hill.js';
 
-const H = 1 / 120, bots = (n) => Array.from({ length: n + 1 }, (_, i) => ({ isBot: i > 0 }));
+const H = 1 / 120, R = MOUNT.ROPE, bots = (n) => Array.from({ length: n + 1 }, (_, i) => ({ isBot: i > 0 }));
 const step = (B, inp, n = 1) => { const ev = []; for (let i = 0; i < n; i++) ev.push(...stepMount(B, H, new Map([[0, typeof inp === 'function' ? inp(B.runner, i) : inp]]))); return ev; };
-const quiet = () => { const B = createMount({ players: bots(1) }); B.cannons = []; return B; };
-const put = (B, x, z) => Object.assign(B.runner, { x, z, y: heightAt(B.map, x, z), vx: 0, vy: 0, vz: 0, mode: 'ground', face: 0 });
-const throwAt = (B, dy = 0.7) => { const r = B.runner; B.balls.push({ n: ++B.ballN, by: 1, x: r.x, y: r.y + dy, z: r.z + 1, vx: 0, vy: 0, vz: -20, age: 0, col: 0 }); };
+const quiet = () => createMount({ players: bots(0) });
+const put = (B, x, z, extra = {}) => Object.assign(B.runner, { x, z, y: heightAt(B.map, x, z), vx: 0, vy: 0, vz: 0, mode: 'ground', face: -Math.PI / 2, ...extra });
+const has = (ev, t) => ev.some((e) => e.type === t);
+const toward = (r, x, z, more = {}) => ({ mx: 0, my: 1, yaw: Math.atan2(-(x - r.x), -(z - r.z)), run: true, ...more });
+const hang = (B, x) => { Object.assign(B.rope, { x, y: R.y - Math.sqrt(R.L ** 2 - (x - R.x) ** 2), z: R.z, vx: 0, vy: 0, vz: 0, held: true }); Object.assign(B.runner, { mode: 'rope', held: true, x: B.rope.x, y: B.rope.y - R.HANG, z: R.z }); };
 
-test('no drawing code in the simulation', () => assert.ok(!/three|document|window|canvas/i.test(readFileSync(new URL('../shared/mount.js', import.meta.url), 'utf8').replace(/\/\/.*$/gm, ''))));
-
-test('the face: beach, two ledges, the camp 10 m up, pool on both sides; same seed = same face', () => {
-  const M = makeFace(3); for (const [z, y] of [[7, 0.75], [2.4, 3], [-0.8, 6.8], [-5, 10.6]]) assert.ok(Math.abs(heightAt(M, -3, z) - y) < 0.3, `z ${z}: ${heightAt(M, -3, z).toFixed(2)}`);
-  assert.ok(heightAt(M, 15, 0) < 0 && heightAt(M, -15, 0) < 0); assert.deepEqual(makeFace(3).h, makeFace(3).h);
-});
-
-test('smooth bands hold nobody: only the grooves and the ramp go up', () => {
-  for (const [z0, chutes, top, low] of [[2.6, MOUNT.CHUTES2, 6.3, true], [-0.7, MOUNT.CHUTES3, 10, false]]) for (let x = -11.5; x <= 11.5; x += 0.5) {
-    if (chutes.some((c) => Math.abs(x - c) < MOUNT.CHUTE_W + 0.9) || (low && x > 4.4)) continue;
-    for (const jump of [false, true]) { const B = quiet(); put(B, x, z0); step(B, (r, i) => ({ mx: 0, my: 1, yaw: 0, run: true, hold: jump ? i % 90 > 6 : i > 4 }), 500); assert.ok(B.runner.y < top, `up a smooth wall at x ${x}`); }
-  }
-});
-
-test('a hit on the rock: you lose your grip, pressing again catches you 1-4 m lower; holding on without pressing does not', () => {
-  const climb = () => { const B = quiet(); put(B, -6, 2.4); step(B, (r, i) => ({ mx: 0, my: 1, yaw: 0, hold: i > 5 }), 300); assert.equal(B.runner.mode, 'climb'); return B; };
-  let B = climb(); const y = B.runner.y; throwAt(B); const ev = step(B, { hold: true, my: 0 }, 12); assert.ok(ev.some((e) => e.type === 'hit' && e.climbing)); assert.equal(B.runner.mode, 'slide'); assert.equal(B.hits, 1);
-  step(B, {}, 40); step(B, { hold: true }, 60); assert.equal(B.runner.mode, 'climb'); assert.ok(y - B.runner.y > 0.4 && y - B.runner.y < 4, `lost ${(y - B.runner.y).toFixed(1)} m`);
-  B = climb(); throwAt(B); step(B, { hold: true }, 240); assert.equal(B.runner.mode, 'ground'); assert.ok(B.runner.y < 3.4);
-  B = climb(); throwAt(B); step(B, { hold: true }, 12); throwAt(B); step(B, {}, 20); assert.equal(B.hits, 1, 'no second hit straight away');
-});
-
-test('wet rock slips: slower up, sliding down if you wait, dry again after a few seconds', () => {
-  const rate = (wet, my) => { const B = quiet(); put(B, -6, 2.4); step(B, (r, i) => ({ mx: 0, my: 1, yaw: 0, hold: i > 5 }), 260); const r = B.runner; if (wet) B.wets.push({ x: r.x, y: r.y, z: r.z, r: 3, t: 9, n: 1 }); const y = r.y; step(B, { mx: 0, my, yaw: 0, hold: true }, 60); return (B.runner.y - y) * 2; };
-  assert.ok(rate(false, 1) > 0.9); assert.ok(rate(true, 1) > 0.1 && rate(true, 1) < 0.6); assert.ok(rate(true, 0) < -0.4); assert.ok(Math.abs(rate(false, 0)) < 1e-6);
-  const B = quiet(); B.balls.push({ n: 1, by: 1, x: -3, y: 5, z: -4, vx: 0, vy: 0, vz: 0, age: 0, col: 0 }); B.balls[0].z = 2.4; const ev = step(B, {}, 90); assert.ok(ev.some((e) => e.type === 'pop' && e.on === 'rock')); assert.equal(B.wets.length, 1); step(B, {}, 520); assert.equal(B.wets.length, 0);
-});
-
-test('aim: the chosen angle really lands there; the shadow shows where', () => {
-  for (const [d, h] of [[9, -1], [12, 3], [15, 6], [17, 7]]) { const a = pitchTo(MOUNT, d, h); assert.ok(a >= MOUNT.PITCH_MIN && a <= MOUNT.PITCH_MAX); const t = d / (MOUNT.V_SHOT * Math.cos(a)); assert.ok(Math.abs(MOUNT.V_SHOT * Math.sin(a) * t - 0.5 * MOUNT.BALL_GRAV * t * t - h) < 1e-6); }
-  assert.equal(pitchTo(MOUNT, 30, 5), null);
-  const B = createMount({ players: bots(4), seed: 5 }); let checked = 0; const said = new Map();
-  for (let i = 0; i < 40 * 120; i++) { for (const b of B.balls) if (!said.has(b.n)) said.set(b.n, landingOf(B, b)); const live = new Map(B.balls.map((b) => [b.n, b])); const ev = step(B, { mx: i < 20 ? 1 : 0 }); if (ev.some((e) => e.type === 'hit')) said.clear(); for (const e of ev) if (e.type === 'pop' && e.on === 'rock') for (const [n, b] of live) if (b.dead && said.get(n)) { const q = said.get(n); assert.ok(Math.hypot(q.x - e.x, q.z - e.z) < 1.2); checked++; } }
-  assert.ok(checked > 3);
-});
-
-// a runner that follows a route, reacts to a hit after `react` seconds, and starts again from the ledge it fell to
-export function runBot({ diff = 'normal', route = 0, seed = 1, n = 4, run = true, react = 0.5 }) {
-  const B = createMount({ players: bots(n), seed, options: { difficulty: diff } }), R = ROUTES[route]; let k = 0, loose = 0;
-  for (let i = 0; i < 180 * 120 && !B.topped; i++) {
-    const r = B.runner; while (k < R.length - 1 && Math.hypot(R[k][0] - r.x, R[k][1] - r.z) < 0.7) k++;
-    if (i % 60 === 0 && r.mode === 'ground') { const lvl = [2, 6, 10].filter((y) => r.y > y).length; const at = R.findIndex(([x, z]) => heightAt(B.map, x, z) > [-9, 2, 6, 10][lvl]); if (k > at) { let best = at; for (let q = at; q < R.length; q++) if (heightAt(B.map, ...R[q]) < r.y + 0.7) best = q; k = Math.min(k, best + 1); } }
-    const [x, z] = R[Math.min(k, R.length - 1)], dx = x - r.x, dz = z - r.z, d = Math.hypot(dx, dz) || 1; let hold = heightAt(B.map, r.x + (dx / d) * 0.55, r.z + (dz / d) * 0.55) > r.y + 0.6 || r.mode !== 'ground';
-    if (r.loose !== undefined) { loose += H; hold = loose > react; } else loose = 0;
-    step(B, { mx: r.mode === 'climb' ? Math.max(-1, Math.min(1, dx)) : 0, my: 1, yaw: Math.atan2(-dx, -dz), run, hold });
+// a runner that plays the whole tier: hops the blocks, bounces, goes round the cover, climbs, swings, runs up the ramp
+export function autoRun({ n = 0, diff = 'normal', seed = 1, release = 2.4, maxT = 150 } = {}) {
+  const B = createMount({ players: bots(n), seed, options: { difficulty: diff } }); let jumpT = -99, loose = 0;
+  for (let tick = 0; tick < maxT * 120 && !B.topped; tick++) {
+    const r = B.runner; let inp = {};
+    if (r.mode === 'rope') { const p = B.rope; inp = p.x > R.x + release && p.vx > 0.3 && Math.abs(p.z - R.z) < 0.6 ? { hold: !r.held } : { mx: 0, my: Math.abs(p.vx) < 0.4 ? 1 : Math.sign(p.vx), yaw: -Math.PI / 2, hold: true }; }
+    else if (r.mode === 'climb' || r.mode === 'mantle') { inp = { mx: 0, my: 1, yaw: -Math.PI / 2, hold: true }; if (r.loose !== undefined) { loose += H; inp.hold = loose > 0.45 && Math.floor(loose * 8) % 2 === 0; } }
+    else {
+      loose = 0; const y = r.y;
+      const t = y < 3 ? (r.x < -12.2 ? [-11.75, -0.25] : r.x < -9.3 ? [-8.95, 0.55] : [-6.15, -0.25]) : y < 7 ? (r.x < 4.6 ? (Math.abs(r.z - 1.1) > 0.3 && r.x < -1 ? [-2, 1.1] : [4.8, 1.1]) : [6.4, 0.5]) : r.x < 12.6 && y < 9.5 && r.z > -4.9 ? [13.5, R.z] : [16.3, -7];
+      inp = toward(r, t[0], t[1]); const d = Math.hypot(t[0] - r.x, t[1] - r.z) || 1;
+      if (r.mode === 'ground' && heightAt(B.map, r.x + ((t[0] - r.x) / d) * 0.45, r.z + ((t[1] - r.z) / d) * 0.45) < r.y - 0.6 && tick - jumpT > 30) { inp.hold = true; jumpT = tick; }
+      if (y > 3 && y < 7 && r.x > 5.4) inp.hold = true;
+    }
+    stepMount(B, H, new Map([[0, inp]]));
   }
   return B;
 }
-test('a whole run under fire: every route reaches the camp, on every bot skill; a few hits, never hopeless', () => {
+
+test('no drawing code in the simulation', () => assert.ok(!/three|document|window|canvas/i.test(readFileSync(new URL('../shared/mount.js', import.meta.url), 'utf8').replace(/\/\/.*$/gm, ''))));
+
+test('the tier: beach, three jump blocks over water, terrace, climbing wall, ledge, landing, ramp, camp; 10.6 m up', () => {
+  const B = quiet(), h = (x, z) => heightAt(B.map, x, z);
+  for (const [x, z, y] of [[-16, 0, 0.6], [-11.75, -0.25, 1], [-8.95, 0.55, 1.4], [-6.15, -0.25, 1.8], [0, 0, 4.6], [8.5, 0, 7.6], [16, 3, 7.6], [16, -2, 9.1], [16, -7, 10.6]]) assert.ok(Math.abs(h(x, z) - y) < 0.01, `${x},${z}: ${h(x, z)}`);
+  for (const [x, z] of [[-13.2, 0], [-10.4, 0], [-4.7, 0], [12.4, 3], [12, -3]]) assert.ok(h(x, z) < -1, `water at ${x},${z}`);
+  assert.ok(Math.abs(h(6.5, 0) - (4.6 + 0.5 * Math.tan((70 * Math.PI) / 180))) < 0.01, 'the climbing wall is a 70 deg slope');
+  assert.equal(makeBlocks().filter((k) => k.kind === 'cover').length, 4);
+});
+
+test('block sides are sheer: no holding on to them, walking or jumping; the climbing wall holds', () => {
+  for (const [x, z, face] of [[-1.4, 3.2, 0], [0.5, -0.4, -Math.PI / 2], [6.6, 4, -Math.PI / 2], [-4.4, 0, -Math.PI / 2]]) {
+    const B = quiet(); put(B, x, z); if (x === -4.4) Object.assign(B.runner, { y: 4.2, mode: 'air', vy: 0 }); const y0 = B.runner.y;
+    step(B, (r, i) => ({ mx: 0, my: 1, yaw: face, hold: i % 60 > 5 }), 360); assert.notEqual(B.runner.mode, 'climb'); assert.ok(B.runner.y < y0 + 0.75, `up a sheer side at ${x},${z}`);
+  }
+  const B = quiet(); put(B, 5.5, 0); const ev = step(B, { mx: 0, my: 1, yaw: -Math.PI / 2, hold: true }, 400); assert.ok(has(ev, 'grab') && has(ev, 'up')); assert.ok(Math.abs(B.runner.y - 7.6) < 0.01, 'climbed onto the ledge');
+});
+
+test('jump blocks: each is one jump from the last; miss and you swim back to the beach', () => {
+  let B = quiet(); put(B, -16, -0.2); step(B, (r) => toward(r, -11.75, -0.25, { hold: r.x > -14.3 && r.x < -13.8 && r.mode === 'ground' }), 160); assert.ok(Math.abs(B.runner.y - 1) < 0.01, 'on block 1');
+  B = quiet(); put(B, -14.3, -0.2); step(B, (r) => (B.swims ? {} : toward(r, -11.75, -0.25, { run: false })), 400); assert.equal(B.runner.mode !== 'swim' ? B.swims : 1, 1, 'walked off into the water');
+  step(B, {}, 200); assert.ok(Math.abs(B.runner.x + 16.5) < 0.01 && B.runner.mode === 'ground', 'back on the beach');
+});
+
+test('bounce pad: stepping on it throws you up onto the terrace', () => {
+  const B = quiet(); put(B, -6.7, -0.25); const ev = step(B, (r) => toward(r, 0, 0), 240); assert.ok(has(ev, 'bounce')); assert.ok(Math.abs(B.runner.y - 4.6) < 0.01, `landed at ${B.runner.y}`);
+});
+
+test('the wobbly block tips under you (more toward the edge you stand on), moves you to its low side, and springs back', () => {
+  const B = quiet(), k = B.blocks.find((q) => q.wobble); put(B, -9.5, 0.55); step(B, {}, 60); assert.ok(k.wobble.tx > 0.1 && heightAt(B.map, -9.6, 0.55) < 1.3, 'stand on the -x side: that side goes down'); const x = B.runner.x; step(B, {}, 60); assert.ok(B.runner.x < x - 0.02, 'slid toward the low side');
+  put(B, -16, 0); step(B, {}, 360); assert.ok(Math.abs(k.wobble.tx) < 0.02 && Math.abs(k.wobble.tz) < 0.02, 'level again');
+});
+
+test('cover walls stop balloons; three bursts topple one, the way the balloon flew, and it lies lower', () => {
+  const B = quiet(), k = B.blocks.find((q) => q.kind === 'cover' && q.x0 === -2.5);
+  for (let n = 0; n < 3; n++) { B.balls.push({ n: 100 + n, by: 0, x: -1.4, y: 5.5, z: 6, vx: 0, vy: 0, vz: -15, age: 0, col: 0 }); const ev = step(B, {}, 60); assert.ok(has(ev, 'pop'), 'burst on the wall'); if (n < 2) assert.ok(!k.fallen); }
+  assert.ok(k.fallen && k.fallen.sign === -1 && k.fallen.axis === 'z'); assert.ok(Math.abs(heightAt(B.map, -1.4, 1.2) - (4.6 + 0.7)) < 0.01, 'lying toward -z'); assert.ok(heightAt(B.map, -1.4, 2.5) < 4.7, 'gone from where it stood');
+});
+
+test('a hit pushes you the way the balloon was flying', () => {
+  for (const [vx, vz] of [[0, -18], [18, 0], [-13, -13]]) { const B = quiet(); put(B, 2.6, -3); const r = B.runner; B.balls.push({ n: 1, by: 0, x: r.x - vx * 0.05, y: r.y + 0.7, z: r.z - vz * 0.05, vx, vy: 0, vz, age: 0, col: 0 }); const x = r.x, z = r.z; const ev = step(B, {}, 21); assert.ok(has(ev, 'hit')); const dx = r.x - x, dz = r.z - z; assert.ok((dx * vx + dz * vz) / Math.hypot(vx, vz) > 0.1 && Math.abs(dx * vz - dz * vx) / Math.hypot(vx, vz) < 0.05, `${vx},${vz}`); }
+});
+
+test('rope: jump off the ledge to catch it; W/S with the swing makes it go higher', () => {
+  let B = quiet(); put(B, 9.6, R.z); const ev = step(B, (r, i) => toward(r, 13.5, R.z, { hold: i === 20 }), 120); assert.ok(ev.some((e) => e.type === 'grab' && e.rope)); assert.equal(B.runner.mode, 'rope');
+  const swing = (pump) => { const B = quiet(); hang(B, R.x - 0.8); let most = 0; step(B, (r) => { most = Math.max(most, B.rope.x - R.x); return { mx: 0, my: pump ? (Math.abs(B.rope.vx) < 0.4 ? 1 : Math.sign(B.rope.vx)) : 0, yaw: -Math.PI / 2, hold: true }; }, 600); return most; };
+  assert.ok(swing(true) > swing(false) + 1.5);
+});
+
+test('rope hits: you keep hold, lose a third of your swing, and a side hit starts a sideways wobble that settles in a few swings', () => {
+  const B = quiet(); hang(B, R.x); B.rope.vx = 4; const r = B.runner; B.balls.push({ n: 1, by: 0, x: r.x, y: r.y + 0.6, z: r.z + 1, vx: 0, vy: 0, vz: -20, age: 0, col: 0 });
+  const ev = step(B, { hold: true }, 6); assert.ok(ev.some((e) => e.type === 'hit' && e.rope)); assert.equal(r.mode, 'rope'); assert.ok(B.rope.vx < 4 * 0.75 && B.rope.vz < -1.5);
+  let side = 0; step(B, () => { side = Math.max(side, Math.abs(B.rope.z - R.z)); return { hold: true }; }, 120); assert.ok(side > 0.4); step(B, { hold: true }, 480); assert.ok(Math.abs(B.rope.z - R.z) < 0.2, 'settled');
+});
+
+test('let go: at a good moment you land on the landing; swing too hard and you fly past it into the pool', () => {
+  const land = (pumps, at) => { const B = quiet(); hang(B, R.x - 0.6); let swung = 0, lastS = 0;
+    for (let i = 0; i < 4000 && B.runner.mode === 'rope'; i++) { const p = B.rope; if (Math.sign(p.vx) !== lastS && p.vx) { lastS = Math.sign(p.vx); swung++; } const go = swung >= pumps * 2 && p.x > R.x + at && p.vx > 0; step(B, go ? { hold: !B.runner.held } : { mx: 0, my: swung < pumps * 2 ? (Math.abs(p.vx) < 0.4 ? 1 : Math.sign(p.vx)) : 0, yaw: -Math.PI / 2, hold: true }); }
+    const ev = step(B, {}, 400); return { splash: has(ev, 'splash'), y: B.runner.y, x: B.runner.x };
+  };
+  const good = land(2, 2.2); assert.ok(!good.splash && Math.abs(good.y - 7.6) < 0.01, JSON.stringify(good));
+  const hard = land(4, 2.2); assert.ok(hard.splash, JSON.stringify(hard));
+});
+
+test('a fall sends you back to the start of the part you were on', () => {
+  const B = quiet(); put(B, 9.5, 0); step(B, {}, 30); assert.equal(B.runner.cp, 2); step(B, (r) => toward(r, 9.5, 9), 400); assert.ok(B.swims >= 1); step(B, {}, 200); assert.ok(Math.abs(B.runner.x - 8.4) < 0.01 && Math.abs(B.runner.y - 7.6) < 0.01);
+});
+
+test('aim and shadows: the chosen angle lands there; the warning shows where it bursts', () => {
+  for (const [d, h] of [[9, -1], [12, 3], [15, 6], [17, 7]]) { const a = pitchTo(MOUNT, d, h); const t = d / (MOUNT.V_SHOT * Math.cos(a)); assert.ok(Math.abs(MOUNT.V_SHOT * Math.sin(a) * t - 0.5 * MOUNT.BALL_GRAV * t * t - h) < 1e-6); }
+  const B = quiet(); B.balls.push({ n: 1, by: 0, x: 0, y: 9, z: 8, vx: 0, vy: 2, vz: -10, age: 0, col: 0 }); const q = landingOf(B, B.balls[0]); const ev = step(B, {}, 200); const pop = ev.find((e) => e.type === 'pop'); assert.ok(Math.hypot(pop.x - q.x, pop.z - q.z) < 0.4);
+});
+
+test('whole runs under fire: every bot skill, 4-5 shooters (front and ends); everyone reaches the camp, nobody is pinned down', () => {
   const rows = [];
-  for (const diff of ['easy', 'normal', 'hard']) for (const run of [true, false]) {
-    let t = 0, h = 0, c = 0; for (let route = 0; route < 3; route++) for (let seed = 1; seed <= 6; seed++) { const B = runBot({ diff, route, seed, run, react: run ? 0.4 : 0.8 }); assert.ok(B.topped, `${diff} route ${route} seed ${seed} run ${run}: ${B.runner.mode} at ${B.runner.x.toFixed(1)} ${B.runner.y.toFixed(1)} ${B.runner.z.toFixed(1)}`); t += B.last; h += B.hits; c++; }
-    rows.push(`${diff} ${run ? 'quick' : 'slow'}: ${(t / c).toFixed(0)} s, ${(h / c).toFixed(1)} hits`); assert.ok(h / c < 6);
+  for (const [diff, n] of [['easy', 4], ['normal', 4], ['hard', 4], ['hard', 5]]) {
+    let t = 0, h = 0, most = 0; for (let seed = 1; seed <= 6; seed++) { const B = autoRun({ diff, n, seed }); assert.ok(B.topped, `${diff} ${n} seed ${seed}: ${B.runner.mode} ${B.runner.x.toFixed(1)} ${B.runner.y.toFixed(1)} ${B.runner.z.toFixed(1)}`); t += B.last; h += B.hits; most = Math.max(most, B.hits); }
+    rows.push(`${diff} x${n}: ${(t / 6).toFixed(0)} s, ${(h / 6).toFixed(1)} hits (most ${most})`); assert.ok(most < 12);
   }
   console.log(rows.join(' | '));
 });
-test('same seed and input = same run; restart clears the hits, balloons and wet rock', () => {
-  const go = () => JSON.stringify({ ...runBot({ seed: 9 }), map: 0, rng: 0 }); assert.equal(go(), go());
-  const B = createMount({ players: bots(5) }); step(B, { my: 1, yaw: 0, hold: true }, 1500); assert.ok(B.ballN > 0); step(B, { reset: true }); assert.equal(B.hits + B.balls.length + B.wets.length, 0); assert.equal(B.t, 0);
+
+test('same seed and input = same run; restart puts everything back', () => {
+  const go = () => { const B = autoRun({ n: 4, seed: 9 }); return JSON.stringify([B.runner, B.rope, B.hits, B.blocks]); }; assert.equal(go(), go());
+  const B = createMount({ players: bots(5) }); step(B, { my: 1, yaw: -Math.PI / 2, run: true }, 1500); B.blocks.find((q) => q.kind === 'cover').fallen = {}; step(B, { reset: true });
+  assert.equal(B.hits + B.balls.length + B.wets.length + B.blocks.filter((q) => q.fallen).length, 0); assert.equal(B.t, 0);
 });

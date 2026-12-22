@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { heightAt, slopeAt, pathAt, HILL } from '../shared/hill.js';
 import { landingOf } from '../shared/mount.js';
+import { buildTier } from './tier-view.js';
 
 const V3 = THREE.Vector3, UP = new V3(0, 1, 0), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const C = { sand: '#ffe6a3', grass: '#7ee05a', path: '#f3d58c', slow: '#c8b56a', rock: '#d58a5c', rockHi: '#eda878', smooth: '#6f7fa8' };
@@ -11,7 +12,7 @@ const C = { sand: '#ffe6a3', grass: '#7ee05a', path: '#f3d58c', slow: '#c8b56a',
 // ctx: { scene, makePerson, animPerson, kick, low }
 export function createHillView(ctx) {
   let v = null; const cam = { yaw: 0, pitch: 0.38, quiet: 9, far: 5.6, pos: new V3(), look: new V3(), init: false };
-  const at = (x, y, z) => new V3(x, y, z + HILL.CZ);
+  let CZ = HILL.CZ; const at = (x, y, z) => new V3(x, y, z + CZ); // v1.75.0: the Short climb sits further along the pool (its own CZ)
   function clear() { if (!v) return; ctx.scene.remove(v.group); v.own.forEach((o) => { o.geometry?.dispose(); o.material?.dispose(); }); v = null; }
   function hillMesh(M, gym) { // the same two triangles per cell as heightAt(), flat shaded
     const n = M.n, w = n + 1, o = (n * M.cell) / 2, pos = [], col = [], c = new THREE.Color(), a = new V3(), b = new V3(), d = new V3(), nn = new V3();
@@ -31,7 +32,7 @@ export function createHillView(ctx) {
     return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
   }
   function build(B) {
-    clear(); const g = new THREE.Group(), sh = !ctx.low(), hill = hillMesh(B.map, !B.mount), F = B.flag || { x: 0, z: 0 }; hill.position.z = HILL.CZ; hill.castShadow = hill.receiveShadow = sh; g.add(hill);
+    clear(); CZ = B.cfg.CZ ?? HILL.CZ; const g = new THREE.Group(), sh = !ctx.low(), tier = B.blocks ? buildTier(B, at, sh) : null, hill = tier ? tier.group : hillMesh(B.map, !B.mount), F = B.flag || { x: 0, z: 0 }; if (!tier) { hill.position.z = CZ; hill.castShadow = hill.receiveShadow = sh; } g.add(hill);
     const y = heightAt(B.map, F.x, F.z), pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 3, 6), new THREE.MeshLambertMaterial({ color: '#f4f6ff' })), flag = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.8, 6, 1), new THREE.MeshLambertMaterial({ color: '#ff4fa3', side: THREE.DoubleSide }));
     pole.position.copy(at(F.x, y + 1.5, F.z)); flag.position.copy(at(F.x + 0.68, y + 2.55, F.z)); g.add(pole, flag);
     const spot = new THREE.Mesh(new THREE.CircleGeometry(0.42, 18).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); g.add(spot); // where you will land
@@ -39,7 +40,7 @@ export function createHillView(ctx) {
     for (const c of B.mount ? B.cannons : []) { // rock stacks in the pool for the slingshots
       const a = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 2.2, c.y + 2, 9), stack), b = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 1.8, 0.16, 9), deck); a.position.copy(at(c.x, c.y / 2 - 1.1, c.z)); b.position.copy(at(c.x, c.y - 0.08, c.z)); a.castShadow = b.receiveShadow = sh; g.add(a, b); extra.push(a, b);
     }
-    ctx.scene.add(g); v = { group: g, flag, spot, own: [hill, pole, flag, spot], wets: new Map(), shadows: [], at: null, tiltX: 0, off: 0, ph: 0 };
+    ctx.scene.add(g); v = { group: g, flag, spot, own: tier ? [...tier.own, pole, flag, spot] : [hill, pole, flag, spot], tier, bounced: false, wets: new Map(), shadows: [], at: null, tiltX: 0, off: 0, ph: 0 };
     v.own.push(...extra, { geometry: null, material: stack }, { geometry: null, material: deck });
     Object.assign(cam, { yaw: B.start.face, pitch: 0.38, quiet: 9, init: false });
   }
@@ -60,6 +61,12 @@ export function createHillView(ctx) {
       m.arms.forEach((a, i) => { a.rotation.x = -2.55 - (i ? -1 : 1) * s * 0.5; a.rotation.z = (i ? -1 : 1) * (slip ? 0.6 : 0.35); }); m.legs.forEach((l, i) => (l.rotation.x = -0.35 + (i ? -1 : 1) * s * 0.55)); m.body.rotation.z += s * 0.08;
     } else if (r.mode === 'mantle') { m.body.rotation.x = -0.5; m.arms.forEach((a) => (a.rotation.x = -1.2)); }
     else if (sliding && !r.dive) { m.arms.forEach((a, i) => { a.rotation.x = -0.4; a.rotation.z = (i ? 1 : -1) * 1.7; }); m.legs.forEach((l) => (l.rotation.x = -1.1)); } // on the bottom, arms out
+    if (r.mode === 'rope') { // hanging under the rope, arms up, legs swinging with it
+      const R = B.cfg.ROPE, d = new V3(R.x - B.rope.x, R.y - B.rope.y, R.z - B.rope.z).normalize(); G.quaternion.setFromUnitVectors(UP, d).multiply(new THREE.Quaternion().setFromAxisAngle(UP, r.face));
+      G.position.copy(at(B.rope.x, B.rope.y, B.rope.z)).addScaledVector(d, -R.HANG); v.at.copy(G.position); v.tiltX = 0; v.off = 0;
+      m.arms.forEach((a, i) => { a.rotation.x = -3.0; a.rotation.z = (i ? -1 : 1) * 0.15; }); m.legs.forEach((l, i) => (l.rotation.x = -0.3 - (B.rope.vx > 0 ? 0.5 : -0.2) * (r.swing ? 1 : 0.4) + (i ? 0.1 : -0.1)));
+    }
+    v.tier?.tick(dt, v.bounced); v.bounced = false;
     rv.blob.visible = false; G.visible = r.mode !== 'swim' && !(r.grace > 0 && Math.floor(r.grace * 10) % 4 === 3);
     const gy = Math.max(0.02, heightAt(M, r.x, r.z)), up = new V3(-g.ux * g.g, 1, -g.uz * g.g).normalize(); v.spot.visible = r.mode !== 'swim' && r.mode !== 'climb'; v.spot.position.copy(at(r.x, gy + 0.03, r.z)); v.spot.quaternion.setFromUnitVectors(UP, gy > 0.03 ? up : UP); v.spot.scale.setScalar(clamp(1 - (r.y - gy) * 0.12, 0.4, 1));
     v.flag.rotation.y = Math.sin(performance.now() / 700) * 0.35;
@@ -69,10 +76,10 @@ export function createHillView(ctx) {
     else if (cam.quiet > 1.2 && touch && r.mode === 'ground' && sp > 0.5 && Math.abs(behind) < 2.4) cam.yaw += behind * (1 - Math.exp(-dt * 0.9));
     const eye = at(r.x, r.y + 1.15, r.z), tall = innerHeight > innerWidth, dist = tall ? 6.6 : 5.6, dir = new V3(Math.sin(cam.yaw) * Math.cos(cam.pitch), Math.sin(cam.pitch), Math.cos(cam.yaw) * Math.cos(cam.pitch));
     if (climbing || sliding) eye.addScaledVector(new V3(-g.ux, 0, -g.uz), 0.5); // start outside the rock
-    let clear = dist; for (let d = 0.4; d <= dist; d += 0.2) if (eye.y + dir.y * d < heightAt(M, eye.x + dir.x * d, eye.z + dir.z * d - HILL.CZ) + 0.3) { clear = Math.max(1.2, d - 0.2); break; } // the hill is in the way: come closer
+    let clear = dist; for (let d = 0.4; d <= dist; d += 0.2) if (eye.y + dir.y * d < heightAt(M, eye.x + dir.x * d, eye.z + dir.z * d - CZ) + 0.3) { clear = Math.max(1.2, d - 0.2); break; } // the hill is in the way: come closer
     cam.far += (clear - cam.far) * (1 - Math.exp(-dt * (clear < cam.far ? 25 : 3)));
     if (!cam.init) { cam.look.copy(eye); cam.far = clear; cam.init = true; } else cam.look.lerp(eye, 1 - Math.exp(-dt * 14));
-    cam.pos.copy(cam.look).addScaledVector(dir, cam.far); const floor = Math.max(0.3, heightAt(M, cam.pos.x, cam.pos.z - HILL.CZ) + 0.25); if (cam.pos.y < floor) cam.pos.y = floor;
+    cam.pos.copy(cam.look).addScaledVector(dir, cam.far); const floor = Math.max(0.3, heightAt(M, cam.pos.x, cam.pos.z - CZ) + 0.25); if (cam.pos.y < floor) cam.pos.y = floor;
     return cam;
   }
   // v1.74.0 Short climb: wet patches on the rock, and a shadow on the rock where a balloon coming near me will burst
@@ -90,5 +97,5 @@ export function createHillView(ctx) {
   }
   // is there rock to climb right in front of you? (for the hint and the phone button)
   const nearRock = (B) => { const r = B.runner, x = r.x - Math.sin(r.face) * 0.6, z = r.z - Math.cos(r.face) * 0.6; return r.mode === 'climb' || (r.mode !== 'swim' && heightAt(B.map, x, z) - heightAt(B.map, r.x, r.z) > 0.7); };
-  return { build, clear, draw, drawFire, look, nearRock, cam, at };
+  return { build, clear, draw, drawFire, look, nearRock, cam, at, bounce: () => { if (v) v.bounced = true; } };
 }

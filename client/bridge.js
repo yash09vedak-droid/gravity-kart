@@ -363,9 +363,9 @@ function message(html, secs = 1.6) { const m = $('hMsg'); m.innerHTML = html; m.
 function roundIntro() {
   $('hProg').style.display = $('hStrip').style.display = '';
   if (isHill()) { // v1.73.0
-    $('hStrip').style.display = 'none'; message(B.mount ? 'SHORT CLIMB<small>reach the camp flag · watch the shadows!</small>' : 'CLIMB GYM<small>get to the flag, any way you like</small>', 2.4); $('hHint').classList.remove('fade'); void $('hHint').offsetWidth; $('hHint').classList.add('fade');
+    $('hStrip').style.display = 'none'; message(B.mount ? 'SHORT CLIMB<small>jump, hide, climb, swing · reach the flag!</small>' : 'CLIMB GYM<small>get to the flag, any way you like</small>', 2.4); $('hHint').classList.remove('fade'); void $('hHint').offsetWidth; $('hHint').classList.add('fade');
     $('hHint').textContent = isTouch ? 'Stick runs · drag turns the camera · JUMP · hold JUMP against rock to climb, let go to slide' : 'WASD run · mouse turns the camera · Shift sprint · Space jump · hold Space against rock to climb, let go to slide · R restart';
-    if (B.mount) $('hHint').textContent = isTouch ? 'Orange rock: hold JUMP to climb · blue: too smooth · hit? tap JUMP again and hold' : 'Orange rock: hold Space to climb · blue: too smooth, go round · hit? press Space again to catch · R restart'; return;
+    if (B.mount) $('hHint').textContent = isTouch ? 'Jump the blocks · the orange pad bounces you · hide behind purple walls · hold JUMP on the coral wall · grab the rope' : 'Jump the blocks · the orange pad bounces you up · hide behind purple walls · hold Space on the coral wall · grab the rope: W/S swing, Space let go · R restart'; return;
   }
   const r = B.runner, name = iRun() ? 'YOU' : esc(players[r.id].name);
   message(`ROUND ${B.round} / ${B.rounds}<small>${name} ${iRun() ? 'RUN' : 'RUNS'}!</small>`, B.cfg.INTRO);
@@ -525,7 +525,9 @@ function hillEvent(e) { // v1.73.0 climb gym
     case 'jump': audio.sfx('jump'); break;
     case 'pop': { const at = hv.at(e.x, e.y + 0.1, e.z), near = Math.max(0, Math.min(1, 1.2 - camera.position.distanceTo(at) / 26)), w = e.on === 'water'; splash(at, BALLOON_PAL[e.col], w ? 10 : 18, w ? 3 : 4.5, w ? 1.6 : 0); audio.sfx(w ? 'plop' : 'pop', near); break; }
     case 'fire': { const q = view.cannons.get(e.id); audio.sfx('twang', 0.35); if (q) { q.releasing = true; q.dv = 0; q.wv = (Math.random() - 0.5) * 3; q.shudv = 2.5; kick(q.who.rig, 'fire'); const slot = q.slots[5]; slot.m.material = balloonMat(BALLOON_PAL[e.next]); q.pick = { slot, col: e.next }; q.held.material = slot.m.material; } break; }
-    case 'hit': splash(hv.at(e.x, e.y, e.z), BALLOON_PAL[e.col], 30, 5); audio.sfx('pop', 1); audio.sfx('hit'); shake = 0.45; kick(rig, 'hit', e.side); if (view.cannons.get(e.by)) kick(view.cannons.get(e.by).who.rig, 'cheer'); message(e.climbing ? `SPLAT!<small>${isTouch ? 'tap JUMP again and hold' : 'press Space again'} to catch the rock</small>` : `SPLAT!<small>${esc(players[e.by].name)} got you</small>`, 0.9); break;
+    case 'hit': splash(hv.at(e.x, e.y, e.z), BALLOON_PAL[e.col], 30, 5); audio.sfx('pop', 1); audio.sfx('hit'); shake = 0.45; kick(rig, 'hit', e.side); if (view.cannons.get(e.by)) kick(view.cannons.get(e.by).who.rig, 'cheer'); message(e.rope ? `SPLAT!<small>hold on, swing again</small>` : e.climbing ? `SPLAT!<small>${isTouch ? 'tap JUMP again and hold' : 'press Space again'} to catch the wall</small>` : `SPLAT!<small>${esc(players[e.by].name)} got you</small>`, 0.9); break;
+    case 'bounce': audio.sfx('jump', 1); audio.sfx('bounce', 0.8); hv.bounce(); kick(rig, 'land'); break; // v1.75.0
+    case 'topple': audio.sfx('bounce', 0.7); shake = Math.max(shake, 0.12); break;
     case 'dive': case 'letgo': audio.sfx('whoosh', 0.7); break;
     case 'grab': audio.sfx(e.slip > 2 ? 'slide' : 'hop', 0.8); kick(rig, 'land'); break;
     case 'up': audio.sfx('jump', 0.5); kick(rig, 'land'); break;
@@ -646,7 +648,7 @@ function drawHill(dt) { // v1.73.0 climb gym: its own runner drawing and orbit c
   dots.forEach((d) => (d.visible = false)); poolTick(dt); const c = hv.draw(B, view.runner, dt, isTouch);
   if (B.mount) { // v1.74.0 the Short climb: the slingshots on their stacks, the balloons, wet rock, and a whistle for a balloon coming my way
     for (const q of B.cannons) { const v = view.cannons.get(q.id); v.mark.visible = false; v.group.position.copy(hv.at(q.x, q.y, q.z)); poseSling(v, q, B.cfg, dt); }
-    drawBalls(dt, (b) => hv.at(b.x, b.y, b.z)); const soon = hv.drawFire(B); if (soon && !warned.has(soon.n)) { warned.add(soon.n); if (warned.size > 200) warned.clear(); audio.sfx('whistle', 0.4); }
+    drawBalls(dt, (b) => hv.at(b.x, b.y, b.z)); for (const m of ballMeshes.values()) m.visible = m.position.distanceTo(c.pos) > 2.6; const soon = hv.drawFire(B); if (soon && !warned.has(soon.n)) { warned.add(soon.n); if (warned.size > 200) warned.clear(); audio.sfx('whistle', 0.4); }
   }
   camera.position.copy(c.pos); if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake * 0.4; camera.position.y += (Math.random() - 0.5) * shake * 0.4; shake = Math.max(0, shake - dt * 2); }
   camera.lookAt(c.look);
@@ -747,7 +749,8 @@ function hud(force) {
   if (isHill()) { // v1.73.0: height, time, and what the button does here
     const near = hv.nearRock(B), r = B.runner, clear = B.t > 8 || B.tipped; $('hRound').innerHTML = `<em>${Math.max(0, r.y).toFixed(1)}</em> / 10 m${B.mount ? ` · 💦 <em>${B.hits}</em>` : ''}`; $('hTime').textContent = `⏱ ${(B.topped ? B.last : B.t).toFixed(1)}`; $('hTime').classList.remove('low');
     $('hProg').firstChild.style.width = `${Math.min(100, (Math.max(0, r.y) / B.cfg.H1) * 100)}%`; $('hReload').style.display = $('hAmmo').style.display = 'none'; $('tJ').textContent = near ? 'HOLD' : 'JUMP';
-    const always = r.smooth > 0 || (r.wet && r.mode === 'climb'), tip = r.smooth > 0 ? 'Too smooth to hold: go round it' : r.wet && r.mode === 'climb' ? 'Wet rock! Move sideways' : near && r.mode === 'ground' && !isTouch ? 'Hold Space to climb' : ''; if (always) B.tipped = true; if (clear || always) $('hHint').textContent = tip; $('hHint').style.opacity = $('hHint').textContent ? 1 : 0; return;
+    if (r.mode === 'rope') $('tJ').textContent = 'LET GO'; // v1.75.0 the rope swing
+    const always = r.smooth > 0 || (r.wet && r.mode === 'climb') || r.mode === 'rope', tip = r.mode === 'rope' ? (isTouch ? 'Stick up / down to swing higher · JUMP to let go' : 'W / S to swing higher (with the swing) · Space to let go') : r.smooth > 0 ? 'Too smooth to hold: go round it' : r.wet && r.mode === 'climb' ? 'Wet! Slippery: move sideways' : near && r.mode === 'ground' && !isTouch ? 'Hold Space to climb' : ''; if (always) B.tipped = true; if (clear || always) $('hHint').textContent = tip; $('hHint').style.opacity = $('hHint').textContent ? 1 : 0; return;
   }
   const cfg = B.cfg, left = Math.max(0, B.phase === 'play' ? cfg.TIME - B.t : B.phase === 'end' ? cfg.TIME - Math.min(B.t, cfg.TIME) : cfg.TIME);
   $('hRound').innerHTML = `ROUND <em>${B.round}</em> / ${B.rounds}${B.lap ? ` · COURSE <em>${B.stage + 1}</em> / 2` : ''}`;

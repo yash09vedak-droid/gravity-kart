@@ -39,13 +39,14 @@ export function mapFrom(fn, n = HILL.N, cell = HILL.CELL) {
   return { n, cell, h };
 }
 export function heightAt(M, x, z) {
+  if (M.fn) return M.fn(x, z); // v1.75.0: a block world gives exact heights (sharp edges, sides you can't stand on)
   const o = M.n / 2, u = clamp(x / M.cell + o, 0, M.n - 1e-6), v = clamp(z / M.cell + o, 0, M.n - 1e-6), i = Math.floor(u), j = Math.floor(v), fx = u - i, fz = v - j, w = M.n + 1, k = j * w + i;
   const b = M.h[k + 1], c = M.h[k + w];
   if (fx + fz <= 1) { const a = M.h[k]; return a + fx * (b - a) + fz * (c - a); }
   const d = M.h[k + w + 1]; return d + (1 - fx) * (c - d) + (1 - fz) * (b - d);
 }
 // uphill direction and steepness (rise per metre), measured across 2e metres so single small bumps don't count
-export function slopeAt(M, x, z, e = 0.3) {
+export function slopeAt(M, x, z, e = M.e || 0.3) { // (v1.75.0: block maps measure over a shorter distance, M.e)
   const gx = (heightAt(M, x + e, z) - heightAt(M, x - e, z)) / (2 * e), gz = (heightAt(M, x, z + e) - heightAt(M, x, z - e)) / (2 * e), g = Math.hypot(gx, gz);
   return { g, ux: g > 1e-6 ? gx / g : 0, uz: g > 1e-6 ? gz / g : 0 };
 }
@@ -118,7 +119,7 @@ export function moveFree(M, r, inp, dt, ev, S = HILL) {
     if (r.dive === 2) { r.diveT -= dt; if (r.diveT <= 0) { r.dive = 3; r.diveT = S.GETUP; } } else if (r.dive === 3) { r.diveT -= dt; if (r.diveT <= 0) r.dive = 0; }
     if (r.buffer > 0 && r.stun <= 0 && !r.dive) return jump(r, S, ev);
     // hold and push against steep rock: start climbing
-    if (hold && push && !r.dive && riseTo(M, r.x, r.z, dx, dz, 0.55) > T_STEEP) { const g = slopeAt(M, r.x + dx * 0.35, r.z + dz * 0.35); if (g.ux * dx + g.uz * dz > 0.5 && g.g > T_STEEP) return grab(r, 0, ev); }
+    if (hold && push && !r.dive && riseTo(M, r.x, r.z, dx, dz, 0.55) > T_STEEP && !sheer(M, r.x, r.z, dx, dz)) { const g = slopeAt(M, r.x + dx * 0.35, r.z + dz * 0.35); if (g.ux * dx + g.uz * dz > 0.5 && g.g > T_STEEP) { for (let d = 0; d <= 0.5; d += 0.02) if (slopeAt(M, r.x + dx * d, r.z + dz * d).g > T_STEEP) { r.x += dx * (d + 0.02); r.z += dz * (d + 0.02); r.y = heightAt(M, r.x, r.z); break; } return grab(r, 0, ev); } } // (v1.75.0: step onto the face)
     // walk or run; slower up a slope
     const up = push ? Math.max(0, riseTo(M, r.x, r.z, dx, dz, 0.35)) : 0, k = up <= T_SLOW ? 1 : lerp(1, S.SLOWEST, clamp((Math.atan(up) - Math.atan(T_SLOW)) / (Math.atan(T_STEEP) - Math.atan(T_SLOW)), 0, 1));
     const tx = dx * V * k, tz = dz * V * k, ex = tx - r.vx, ez = tz - r.vz, el = Math.hypot(ex, ez), acc = (r.dive === 2 ? S.SLIDE_FRICTION : push ? S.ACC : S.STOP) * (r.wet ? 0.22 : 1) * dt, f = el > acc ? acc / el : 1;
@@ -129,7 +130,7 @@ export function moveFree(M, r, inp, dt, ev, S = HILL) {
     r.vy = dt > 0 ? (h - r.y) / dt : 0; r.x = nx; r.z = nz; r.y = h;
     if (h < -0.5) return splash(r, S, ev);
     const g = slopeAt(M, r.x, r.z);
-    if (drop(M, r, g, 0.1) > T_STEEP) { r.mode = 'slide'; r.vy = Math.min(0, r.vy); r.dive = r.dive === 2 ? 2 : 0; ev.push({ type: 'slide' }); return; }
+    if (drop(M, r, g, M.fn ? 0.04 : 0.1) > T_STEEP && !(M.fn && g.g > T_SMOOTH)) { /* v1.75.0: at a block's sheer edge you just stand */ r.mode = 'slide'; r.vy = Math.min(0, r.vy); r.dive = r.dive === 2 ? 2 : 0; ev.push({ type: 'slide' }); return; }
     // a flat spot you stand on for a moment is where you come back to after a swim
     if (g.g < tan(S.REST_SLOPE) && r.y > 0.25 && !r.dive) { r.flatT += dt; if (r.flatT > S.REST_T) { r.rest = { x: r.x, z: r.z, face: r.face }; r.flatT = 0; } } else r.flatT = 0;
     return;
@@ -137,6 +138,7 @@ export function moveFree(M, r, inp, dt, ev, S = HILL) {
   if (r.mode === 'slide') {
     if (r.buffer > 0 && r.coyote > 0 && r.stun <= 0 && !r.dive) return jump(r, S, ev); // just over the edge: still a jump
     const g = slopeAt(M, r.x, r.z);
+    if (M.fn && g.g > T_SMOOTH) { r.mode = 'air'; r.airT = 0; return; } // v1.75.0: off the edge of a block: fall, don't slide down its side
     if (hold && g.g < T_SMOOTH) return grab(r, Math.hypot(r.vx, r.vy, r.vz), ev);
     if (drop(M, r, g) < T_EASY) { r.mode = 'ground'; r.flatT = 0; if (r.dive === 2) r.diveT = 0.1; return; }
     const c2 = 1 / (1 + g.g * g.g), a = S.GRAV * Math.max(0, g.g * c2 - S.SLIDE_MU * c2); // gravity along the face minus friction, as horizontal acceleration
@@ -186,12 +188,13 @@ export function moveFree(M, r, inp, dt, ev, S = HILL) {
     const g = slopeAt(M, px, pz); if (g.g > T_STEEP && g.g < T_SMOOTH && g.ux * fx + g.uz * fz > 0.3) { const sp = Math.max(0, -r.vy); r.x = px; r.z = pz; r.y = heightAt(M, px, pz); return grab(r, sp * 0.7, ev); } break;
   }
   r.vy -= S.GRAV * dt; wall(M, r, 0.3, 1.9);
-  const lim = (M.n * M.cell) / 2 - 0.1; r.x = clamp(r.x + r.vx * dt, -lim, lim); r.z = clamp(r.z + r.vz * dt, -lim, lim); r.y += r.vy * dt;
-  const h = heightAt(M, r.x, r.z);
+  const lim = (M.n * M.cell) / 2 - 0.1, px = r.x, pz = r.z, py = r.y; r.x = clamp(r.x + r.vx * dt, -lim, lim); r.z = clamp(r.z + r.vz * dt, -lim, lim); r.y += r.vy * dt;
+  let h = heightAt(M, r.x, r.z);
+  if (h > py + 0.35) { r.x = px; r.z = pz; r.vx = r.vz = 0; h = heightAt(M, r.x, r.z); } // v1.75.0: flew into the side of a block: stop there, don't pop up on top
   if (r.y <= -0.35 && h < -0.5) return splash(r, S, ev);
   if (r.y > h) return;
   const g = slopeAt(M, r.x, r.z);
-  if (drop(M, r, g) > T_STEEP) { // came down on steep rock: catch it if holding, else slide
+  if (drop(M, r, g) > T_STEEP && !(M.fn && g.g > T_SMOOTH)) { // came down on steep rock: catch it if holding, else slide
     r.y = h; if (hold && !r.dive && g.g < T_SMOOTH) return grab(r, Math.max(0, -r.vy) * 0.7, ev);
     const m = Math.hypot(1, g.g), nx = (-g.ux * g.g) / m, ny = 1 / m, nz = (-g.uz * g.g) / m, vn = r.vx * nx + r.vy * ny + r.vz * nz; if (vn < 0) { r.vx -= nx * vn; r.vy -= ny * vn; r.vz -= nz * vn; } // keep only the speed along the face
     r.mode = 'slide'; r.dive = r.dive ? 2 : 0; r.diveT = S.SLIDE_TIME; ev.push({ type: 'slide' }); return;
@@ -202,6 +205,7 @@ export function moveFree(M, r, inp, dt, ev, S = HILL) {
 // v1.74.0: a balloon knocks your grip loose (r.loose seconds): pressing again (also a little early) catches the rock once that is over
 function grip(r, hold, press, dt) {
   if (r.loose === undefined) return hold;
+  if (r.mode === 'ground' && r.loose <= 0) { r.loose = undefined; return hold; } // back on your feet: no need to press again
   if (press) r.again = true; r.loose -= dt; if (r.loose > 0 || !r.again) return false;
   r.loose = undefined; return hold;
 }
@@ -209,8 +213,10 @@ export function knock(r, kx, kz, S = HILL) {
   if (r.mode === 'climb' || r.mode === 'mantle') { r.mode = 'slide'; r.vx = kx * 0.3; r.vz = kz * 0.3; r.vy = 0; r.slip = 0; } else { r.vx += kx; r.vz += kz; if (r.mode === 'ground') r.stun = S.STUN; }
   r.loose = S.LOOSE; r.again = false; r.coyote = r.buffer = 0;
 }
+// v1.75.0: is the rock just ahead a sheer face (a block's side, steeper than SMOOTH)? Nothing holds there.
+function sheer(M, x, z, dx, dz) { for (let d = 0.05; d < 0.6; d += 0.05) if ((heightAt(M, x + dx * (d + 0.08), z + dz * (d + 0.08)) - heightAt(M, x + dx * d, z + dz * d)) / 0.08 > T_SMOOTH) return true; return false; }
 // how steeply the rock falls away just below you (0 at the foot of a cliff: you stand there, you don't slide)
-const drop = (M, r, g, d = 0.22) => (g.g < 0.3 ? 0 : -riseTo(M, r.x, r.z, -g.ux, -g.uz, d));
+const drop = (M, r, g, d = M.fn ? 0.04 : 0.22) => (g.g < 0.3 ? 0 : -riseTo(M, r.x, r.z, -g.ux, -g.uz, d));
 // moving into rock steeper than t: take away the part of the speed that goes up it
 function wall(M, r, d, t) {
   for (let n = 0; n < 2; n++) {

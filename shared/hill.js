@@ -111,7 +111,7 @@ export function moveFree(M, r, inp, dt, ev, S = HILL) {
   let mx = +inp.mx || 0, my = +inp.my || 0; const ml = Math.hypot(mx, my); if (ml > 1) { mx /= ml; my /= ml; }
   if (r.stun > 0 || r.dive >= 2) mx = my = 0;
   const yaw = +inp.yaw || 0, sy = Math.sin(yaw), cy = Math.cos(yaw), push = Math.min(1, ml) > 0.05 && (mx || my), wx = -sy * my + cy * mx, wz = -cy * my - sy * mx, wl = Math.hypot(wx, wz) || 1, dx = push ? wx / wl : 0, dz = push ? wz / wl : 0;
-  const V = push ? (inp.run ? S.RUN_V : S.WALK_V) : 0;
+  const V = push ? (inp.run ? S.RUN_V : S.WALK_V) * (r.slowT > 0 ? S.HIT_SLOW || 1 : 1) : 0; // (v1.76.0: slower for a moment after a hit)
   const turn = (a, rate) => { r.face = wrapPi(r.face + clamp(wrapPi(a - r.face), -rate * dt, rate * dt)); };
   const fx = -Math.sin(r.face), fz = -Math.cos(r.face);
   r.coyote = r.mode === 'ground' ? S.COYOTE : Math.max(0, r.coyote - dt);
@@ -130,7 +130,7 @@ export function moveFree(M, r, inp, dt, ev, S = HILL) {
     r.vy = dt > 0 ? (h - r.y) / dt : 0; r.x = nx; r.z = nz; r.y = h;
     if (h < -0.5) return splash(r, S, ev);
     const g = slopeAt(M, r.x, r.z);
-    if (drop(M, r, g, M.fn ? 0.04 : 0.1) > T_STEEP && !(M.fn && g.g > T_SMOOTH)) { /* v1.75.0: at a block's sheer edge you just stand */ r.mode = 'slide'; r.vy = Math.min(0, r.vy); r.dive = r.dive === 2 ? 2 : 0; ev.push({ type: 'slide' }); return; }
+    if (drop(M, r, g, M.fn ? 0.3 : 0.1) > T_STEEP && !(M.fn && g.g > T_SMOOTH)) { /* v1.75.0: at a block's sheer edge you just stand */ r.mode = 'slide'; r.vy = Math.min(0, r.vy); r.dive = r.dive === 2 ? 2 : 0; ev.push({ type: 'slide' }); return; }
     // a flat spot you stand on for a moment is where you come back to after a swim
     if (g.g < tan(S.REST_SLOPE) && r.y > 0.25 && !r.dive) { r.flatT += dt; if (r.flatT > S.REST_T) { r.rest = { x: r.x, z: r.z, face: r.face }; r.flatT = 0; } } else r.flatT = 0;
     return;
@@ -216,7 +216,7 @@ export function knock(r, kx, kz, S = HILL) {
 // v1.75.0: is the rock just ahead a sheer face (a block's side, steeper than SMOOTH)? Nothing holds there.
 function sheer(M, x, z, dx, dz) { for (let d = 0.05; d < 0.6; d += 0.05) if ((heightAt(M, x + dx * (d + 0.08), z + dz * (d + 0.08)) - heightAt(M, x + dx * d, z + dz * d)) / 0.08 > T_SMOOTH) return true; return false; }
 // how steeply the rock falls away just below you (0 at the foot of a cliff: you stand there, you don't slide)
-const drop = (M, r, g, d = M.fn ? 0.04 : 0.22) => (g.g < 0.3 ? 0 : -riseTo(M, r.x, r.z, -g.ux, -g.uz, d));
+const drop = (M, r, g, d = M.fn ? 0.3 : 0.22) => (g.g < 0.3 ? 0 : -riseTo(M, r.x, r.z, -g.ux, -g.uz, d));
 // moving into rock steeper than t: take away the part of the speed that goes up it
 function wall(M, r, d, t) {
   for (let n = 0; n < 2; n++) {

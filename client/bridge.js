@@ -363,9 +363,9 @@ function message(html, secs = 1.6) { const m = $('hMsg'); m.innerHTML = html; m.
 function roundIntro() {
   $('hProg').style.display = $('hStrip').style.display = '';
   if (isHill()) { // v1.73.0
-    $('hStrip').style.display = 'none'; message(B.mount ? 'SHORT CLIMB<small>jump, hide, climb, swing · reach the flag!</small>' : 'CLIMB GYM<small>get to the flag, any way you like</small>', 2.4); $('hHint').classList.remove('fade'); void $('hHint').offsetWidth; $('hHint').classList.add('fade');
+    $('hStrip').style.display = 'none'; message(B.mount ? 'SHORT CLIMB<small>round the pool and up · reach the flag!</small>' : 'CLIMB GYM<small>get to the flag, any way you like</small>', 2.4); $('hHint').classList.remove('fade'); void $('hHint').offsetWidth; $('hHint').classList.add('fade');
     $('hHint').textContent = isTouch ? 'Stick runs · drag turns the camera · JUMP · hold JUMP against rock to climb, let go to slide' : 'WASD run · mouse turns the camera · Shift sprint · Space jump · hold Space against rock to climb, let go to slide · R restart';
-    if (B.mount) $('hHint').textContent = isTouch ? 'Jump the blocks · the orange pad bounces you · hide behind purple walls · hold JUMP on the coral wall · grab the rope' : 'Jump the blocks · the orange pad bounces you up · hide behind purple walls · hold Space on the coral wall · grab the rope: W/S swing, Space let go · R restart'; return;
+    if (B.mount) $('hHint').textContent = isTouch ? 'Skip the boxes · the pads bounce you · soapy track: hug the purple walls · hold JUMP on the coral wall · grab the rope · run up the belt' : 'Skip the boxes · the pads bounce you up · soapy track: hug the purple walls · hold Space on the coral wall · rope: W/S swing, Space let go · run (Shift) up the belt · R restart'; return;
   }
   const r = B.runner, name = iRun() ? 'YOU' : esc(players[r.id].name);
   message(`ROUND ${B.round} / ${B.rounds}<small>${name} ${iRun() ? 'RUN' : 'RUNS'}!</small>`, B.cfg.INTRO);
@@ -526,14 +526,16 @@ function hillEvent(e) { // v1.73.0 climb gym
     case 'pop': { const at = hv.at(e.x, e.y + 0.1, e.z), near = Math.max(0, Math.min(1, 1.2 - camera.position.distanceTo(at) / 26)), w = e.on === 'water'; splash(at, BALLOON_PAL[e.col], w ? 10 : 18, w ? 3 : 4.5, w ? 1.6 : 0); audio.sfx(w ? 'plop' : 'pop', near); break; }
     case 'fire': { const q = view.cannons.get(e.id); audio.sfx('twang', 0.35); if (q) { q.releasing = true; q.dv = 0; q.wv = (Math.random() - 0.5) * 3; q.shudv = 2.5; kick(q.who.rig, 'fire'); const slot = q.slots[5]; slot.m.material = balloonMat(BALLOON_PAL[e.next]); q.pick = { slot, col: e.next }; q.held.material = slot.m.material; } break; }
     case 'hit': splash(hv.at(e.x, e.y, e.z), BALLOON_PAL[e.col], 30, 5); audio.sfx('pop', 1); audio.sfx('hit'); shake = 0.45; kick(rig, 'hit', e.side); if (view.cannons.get(e.by)) kick(view.cannons.get(e.by).who.rig, 'cheer'); message(e.rope ? `SPLAT!<small>hold on, swing again</small>` : e.climbing ? `SPLAT!<small>${isTouch ? 'tap JUMP again and hold' : 'press Space again'} to catch the wall</small>` : `SPLAT!<small>${esc(players[e.by].name)} got you</small>`, 0.9); break;
-    case 'bounce': audio.sfx('jump', 1); audio.sfx('bounce', 0.8); hv.bounce(); kick(rig, 'land'); break; // v1.75.0
-    case 'topple': audio.sfx('bounce', 0.7); shake = Math.max(shake, 0.12); break;
+    case 'bounce': audio.sfx('jump', 1); audio.sfx('bounce', 0.8); hv.bounce(e.k); kick(rig, 'land'); break; // v1.75.0
+    case 'topple': audio.sfx('bounce', 0.9); audio.sfx('splash', 0.4); shake = Math.max(shake, 0.15); message('WALL DOWN!', 0.8); break;
+    case 'tilt': audio.sfx('bounce', 0.4); break; // v1.76.0: one balloon tilts a wall; two within a second knock it flat
+    case 'checkpoint': audio.sfx('horn', 0.5); message('CHECKPOINT<small>the attackers\' lift goes up</small>', 1.1); break;
     case 'dive': case 'letgo': audio.sfx('whoosh', 0.7); break;
     case 'grab': audio.sfx(e.slip > 2 ? 'slide' : 'hop', 0.8); kick(rig, 'land'); break;
     case 'up': audio.sfx('jump', 0.5); kick(rig, 'land'); break;
     case 'slide': case 'belly': audio.sfx('slide', 0.7); break;
     case 'thud': audio.sfx('bounce', 1); shake = 0.35; break;
-    case 'splash': { const at = hv.at(e.x, 0.1, e.z); splash(at, '#ffffff', 46, 7, 4); audio.sfx('splash'); message('SPLASH!<small>back to your last flat spot</small>', 1.2); break; }
+    case 'splash': { const at = hv.at(e.x, 0.1, e.z); splash(at, '#ffffff', 46, 7, 4); audio.sfx('splash'); message(B.ring ? 'DUNKED!<small>back to the start of this part</small>' : 'SPLASH!<small>back to your last flat spot</small>', 1.2); break; }
     case 'respawn': kick(rig, 'respawn'); break;
     case 'reset': hv.build(B); warned.clear(); for (const m of ballMeshes.values()) scene.remove(m); ballMeshes.clear(); kick(rig, 'respawn'); break;
     case 'top': audio.sfx('horn'); audio.sfx('cheer'); kick(rig, 'cheer'); message(`${B.mount ? 'CAMP!' : 'TOP!'} ${e.t.toFixed(1)} s${e.hits !== undefined ? ` · ${e.hits} hit${e.hits === 1 ? '' : 's'}` : ''}<small>${e.best ? 'your best so far' : `best ${B.best.toFixed(1)} s`} · ${isTouch ? '↺' : 'R'} to start again</small>`, 3.5); break;

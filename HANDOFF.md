@@ -1,4 +1,4 @@
-# Chaos Club: full handoff (v1.75.0, 22 Dec 2026)
+# Chaos Club: full handoff (v1.76.0, 22 Dec 2026)
 
 **Paste this whole file into a new Claude chat (or a new Claude Project's instructions) to continue.** It is written to stand on its own: the new account has none of the old Project docs or memory. Everything needed is either here or in the repo (`docs/`, `changelog-v*.md`).
 
@@ -44,15 +44,15 @@
 ```
 cd "C:\YASH VEDAK\Game development\GKO\Claude downloads\gravity-kart-v1.7\gravity-kart"
 git pull origin main
-Expand-Archive "C:\Users\Yash Vedak\Downloads\chaos-v1.75.1.zip" -DestinationPath . -Force
+Expand-Archive "C:\Users\Yash Vedak\Downloads\chaos-v1.76.1.zip" -DestinationPath . -Force
 git status
 git add -A
-git commit -m "v1.75.1: <one line of what changed>"
+git commit -m "v1.76.1: <one line of what changed>"
 git push origin main
 ```
   List the files `git status` should show. If stray `.blend`/`.blend1` files appear, use `git add <file list>` instead of `-A`. "LF will be replaced by CRLF" warnings are harmless.
 - **Every build:** bump `package.json` version, write `changelog-vX.Y.Z.md` at the repo root, and update this `HANDOFF.md` (section 9 "Current state").
-- **Version numbers:** next is **v1.75.1** for small fixes, **v1.76.0** for the next feature build.
+- **Version numbers:** next is **v1.76.1** for small fixes, **v1.77.0** for the next feature build.
 
 ## 4. Hosting (status 22 Dec)
 
@@ -105,15 +105,21 @@ Yash: drop the hill look; build it like the Bridge and Wrecking Run: sprint-and-
 Look agreed from a ChatGPT picture (candy foam blocks, puffy purple cover, heart handholds, striped ramp, rope swing).
 Decided: one tier is 10 m; **Short = 1 tier, Long = 3 tiers (30 m) for now**; rope swing in every tier (hit = keep hold, lose a third of the swing, pushed the way the balloon flew); chaos extras first: wobbly block, topple-able cover; shooters in front and at the ends.
 
-### Short climb as built (v1.75.0, waiting for Yash's playtest)
-- Course > **Short climb** (key `climb`). Solo, runner only, 1-5 bot shooters: front stacks at z +14, end stacks at x +-22.
-- `shared/mount.js`: `MOUNT` (all numbers), `makeBlocks()` (the tier as boxes: beach, 3 jump blocks, terrace, 4 cover walls, 3 stones, climbing wall (70 deg slope), ledge, landing, ramp, camp), `createMount` / `stepMount`, rope (`stepRopeEnd`, `ride`, `tryRope`), `topple`, wobble, checkpoints, bot shooters `stepGun`.
-- The map is `{ fn }`: `heightAt` asks the blocks directly (exact sheer sides). `shared/hill.js` changes for block maps (`M.fn`): no holding sheer faces (`sheer`), standing at an edge is fine, flying into a block's side stops you, sliding off an edge is a fall; a grab steps you onto the face; a knocked runner can grip again once standing.
-- Shooters wait longer after repeated hits (`STREAK_T`, `STREAK_CALM`): nobody gets pinned.
-- `client/tier-view.js` draws the blocks (RoundedBoxGeometry), heart holds, rope frame, striped ramp; `hill-view.js` uses it when `B.blocks`, and has the rope pose; balloons near the camera are hidden.
-- `tests/mount.mjs` (15). Scripted runner with 4-5 shooters: 18-20 s, 0.5-1.2 hits; Hard at most 2-4 hits. People will be slower.
-- **Tuning knobs** (`MOUNT`): `BOUNCE_H`, `WOBBLE_*`, `TOPPLE_HITS`, `ROPE.PUMP`, `ROPE.KICK`, `ROPE.HIT_KEEP`, `ROPE.SIDE_DAMP/SIDE_K`, `WAIT`, `BREATHE`, `STREAK_CALM`; block positions in `makeBlocks`.
-- **Next if fun:** the Long climb (3 tiers, 30 m, attackers move up), then the paintball test. Plan: `docs/dunk-dash-plan-short-long.md`.
+### v1.75.0 playtest (22 Dec): "not getting the hit of fun"
+Yash: don't show where balloons will land (no warning shadows), make it more challenging. New layout: **a ring course round the pool** that rises as you go, attackers on a **lift in the middle** that rises like a hydraulic lift at every checkpoint.
+Agreed stages: 6 skipping foam boxes (some wobbly), bounce pads, soapy wall track (4 walls, gaps between), climbing wall with heart holds, rope swing, backward conveyor ramp, then the top (Soap Slide start).
+Wall rule: one balloon tilts a wall and it springs back; a second hit **within 1 s** knocks it flat and it **stays down**. Soap: one hit pushes you out, a quick second hit dunks you; any hit slows you for a moment.
+
+### Short climb as built (v1.76.0 ring, waiting for Yash's playtest)
+- Course > **Short climb** (key `climb`). Solo, runner only, 1-5 bot shooters standing on the lift.
+- `shared/mount.js`: ring R 15 m round the pool from 100 deg; `makeBlocks()` returns oriented boxes `{kind, cx, cz, a, hu, hw, top, slope, wobble, disc, cp, soap, belt}` (local u along the ring, +w inward). Stages: start, 6 boxes (1 and 4 wobble), platform, 3 pads (discs), soap track 20 m with 4 walls, climbing wall 70 deg, ledge, rope gap 4.4 m, landing, belt 8 m (runs down at `BELT` 1.7 m/s: walking loses, running wins), top at 10.6 m.
+- Checkpoints 0-5 (`cp`): a fall puts you back at the start of that part; each new checkpoint raises the lift (`LIFT_Y`, `LIFT_V`).
+- Walls: `wallHit` tilt / topple (`WALL_GAP_T` 1 s), falls the way the balloon flew. Soap: `SOAP_IMMUNE` 0.3 s so a quick second hit counts; hits slow you (`HIT_SLOW`, `HIT_SLOW_T`, used in `hill.js`). Rope anchor is `B.ra` (any direction now).
+- Shooters walk round the lift to face you (`GUN_OFF` spread); if a wall hides you they shoot the wall. No landing shadows on the ring (only the whistle); PC camera follows behind you round the ring like on phone.
+- `client/tier-view.js` rewritten for the ring (turned boxes, pad targets that squash, tilting/falling walls, heart holds, scrolling belt chevrons, rope frame, lift column and deck).
+- `tests/mount.mjs` (14). Scripted run 26 s clean; under fire (6 seeds): Easy x4 26 s / 0.3 hits, Normal x4 40 s / 3.7 hits, Hard x4 46 s / 4.5 hits, Hard x5 59 s / 6.8 hits (worst 12); all reach the top; 1.7-2.3 walls knocked down.
+- **Tuning knobs** (`MOUNT`): `LIFT_Y`, `GUN_OFF`, `WAIT`, `SOAP`, `HIT_SLOW`, `WALL_GAP_T`, `BELT`, `BOUNCE_H`, `WOBBLE_*`, `ROPE.*`, `STREAK_CALM`; layout in `makeBlocks`.
+- **Next if fun:** the Long climb (30 m, 2 rope swings), then the paintball test. Plan: `docs/dunk-dash-plan-short-long.md`.
 
 ## 6. Course 3 code as it is (v1.72.0), in case parts are reused
 - `shared/climb.js` (535 lines): config `CLIMB` (extends BRIDGE). Course coordinates s along / x across / y up (pool water y = 0) are bent round the lighthouse by `wrap(S,s,x,y)` (R_PATH 12.5, straight after S_EXIT 51); `toCourse` is the inverse; `frameAt(S,s)` gives the heading. `BLOCKS` = 20 slabs (start, blocks, beams, rest ledges = checkpoints, top, landing pad). Runner: `moveClimber` (ledge grab GRAB_DELAY 0.12, mantle under 1.0 m, hang/pull-up PULL_T 0.55/shimmy, rope pendulum PUMP 1.3, dive). Throwers: stairs (`stairU`, `stairPos`), balconies, piles (`refillPiles`), `aimWorld`, `stoneTime`, line of sight `clearView`. Hits: HEAD_Y 0.9, DIZZY 1.0, two head hits within HEAD_GAP 4 s = knocked off, HIT_IMMUNE 1.2. Misses are counted per thrower (for a future "Butterfingers" award). `stepClimb` runs a round.
@@ -138,16 +144,16 @@ client/  game.js (Gravity Karts world, HUD, cameras, settings), net.js (online P
          lobby.js, bridge.js (Dunk Dash page, all courses), wrecking-view.js, climb-view.js, hill-view.js, tier-view.js, models.js, scenery.js,
          misty.js, emotes.js, intro.js (lessons), tilt.js, phone.js, music.js, sfx.js
 art/     Blender scripts (pip install bpy works headless): chaos_mascot.py, chaos_characters.py, gk_karts.py, ski_kart.py, bumpy_kart.py
-tests/   65 files, 407 tests
+tests/   65 files, 406 tests
 docs/    plans and council notes (this handoff's companions); HANDOFF-history.md = the long per-version history up to v1.72.0
 ```
-- **Tests:** full suite `npm test` (about 8-10 minutes; last full run 407/407 at v1.75.0). One file: `node --test tests/<file>.mjs`. `others.mjs` alone takes over 2 minutes.
+- **Tests:** full suite `npm test` (about 8-10 minutes; last full run 406/406 at v1.76.0). One file: `node --test tests/<file>.mjs`. `others.mjs` alone takes over 2 minutes.
 - **Browser checks:** `npx vite build`, `PORT=8787 node server/index.js`, then headless Chrome via Playwright with `--use-gl=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist`; screenshot and look; check for page errors. `bridge.html?peek` exposes `globalThis.__bbbPeek()`; Gravity Karts `?peek` exposes `__gkPeek`. A Google Fonts 404 in a sandbox is harmless.
 - **Online prediction note:** fields shown on the drawn kart must be in `DRAWN` (client/net.js). v1.70.5 and v1.70.6 were both bugs of missing fields; replayed events need de-duping (`LAND_SAME`).
 
 ## 9. Current state
 
-- **v1.75.0 (22 Dec): Short climb rebuilt as a foam-block tier** (section 5), delivered as a zip; check `git log origin/main`. Before it, `main` was at v1.74.0 (1698184).
+- **v1.76.0 (22 Dec): Short climb rebuilt as a ring round the pool** with the attackers' lift in the middle (section 5), delivered as a zip; check `git log origin/main`. Before it, `main` was at v1.75.0 (184670c).
 - **Recent builds:** v1.70.6 online landing text + ski jump pop-up in friends' rooms; v1.71.0 course 3 first version + walk by default / Shift sprint in all Dunk Dash courses; v1.71.1 stun fix; v1.71.2 Oracle hosting scripts; v1.72.0 Lighthouse Siege. Details in `changelog-v1.7*.md`.
 
 ## 10. Open items (lower priority, ask before doing)

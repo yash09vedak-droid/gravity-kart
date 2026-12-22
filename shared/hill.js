@@ -17,6 +17,7 @@ export const HILL = {
   SLOW: 35, STEEP: 50, SMOOTH: 80, SLOWEST: 0.4, // degrees; walking speed left at STEEP
   CLIMB_V: 1.2, SIDE_V: 1.0, DOWN_V: 1.5,   // climbing along the face (m/s)
   GRAB_DELAY: 0.12, REACH: 0.5, SLIP_STOP: 14, // hold this long in the air before you catch the rock; how close; how fast a slip is caught
+  WET_SLIP: 0.75, LOOSE: 0.3,               // v1.74.0 wet rock carries you down this fast while you climb on it; after a hit no grip for this long, and you must press again
   MANTLE_T: 0.28, MANTLE_V: 1.9,            // over the top edge
   SLIDE_MU: 0.25, SLIDE_MAX: 7, SLIDE_STEER: 5, // sliding: friction, top speed, a little steering
   HARD_LAND: 9, STUN: 0.4, SWIM: 1.4, GRACE: 0.8, REST_T: 0.6, REST_SLOPE: 25, // pool: back to the last flat spot you stood on for REST_T
@@ -102,7 +103,7 @@ export function stepHill(B, dt, inputs = new Map()) {
   return ev;
 }
 export function moveFree(M, r, inp, dt, ev, S = HILL) {
-  const press = !!inp.hold && !r.held; r.held = !!inp.hold; r.tapT += dt; r.grace = Math.max(0, r.grace - dt); r.stun = Math.max(0, r.stun - dt);
+  const press = !!inp.hold && !r.held; r.held = !!inp.hold; const hold = grip(r, !!inp.hold, press, dt); r.tapT += dt; r.grace = Math.max(0, r.grace - dt); r.stun = Math.max(0, r.stun - dt);
   r.buffer = press ? S.BUFFER : Math.max(0, r.buffer - dt); r.up = r.side = 0;
   if (r.mode === 'swim') { r.swim -= dt; if (r.swim <= 0) { const q = r.rest; Object.assign(r, { x: q.x, z: q.z, y: heightAt(M, q.x, q.z), face: q.face, vx: 0, vy: 0, vz: 0, mode: 'ground', grace: S.GRACE, fall: 0, dive: 0, stun: 0, slip: 0, flatT: 0 }); ev.push({ type: 'respawn' }); } return; }
   // what the player wants, turned from camera directions into the world
@@ -117,10 +118,10 @@ export function moveFree(M, r, inp, dt, ev, S = HILL) {
     if (r.dive === 2) { r.diveT -= dt; if (r.diveT <= 0) { r.dive = 3; r.diveT = S.GETUP; } } else if (r.dive === 3) { r.diveT -= dt; if (r.diveT <= 0) r.dive = 0; }
     if (r.buffer > 0 && r.stun <= 0 && !r.dive) return jump(r, S, ev);
     // hold and push against steep rock: start climbing
-    if (inp.hold && push && !r.dive && riseTo(M, r.x, r.z, dx, dz, 0.55) > T_STEEP) { const g = slopeAt(M, r.x + dx * 0.35, r.z + dz * 0.35); if (g.ux * dx + g.uz * dz > 0.5 && g.g > T_STEEP) return grab(r, 0, ev); }
+    if (hold && push && !r.dive && riseTo(M, r.x, r.z, dx, dz, 0.55) > T_STEEP) { const g = slopeAt(M, r.x + dx * 0.35, r.z + dz * 0.35); if (g.ux * dx + g.uz * dz > 0.5 && g.g > T_STEEP) return grab(r, 0, ev); }
     // walk or run; slower up a slope
     const up = push ? Math.max(0, riseTo(M, r.x, r.z, dx, dz, 0.35)) : 0, k = up <= T_SLOW ? 1 : lerp(1, S.SLOWEST, clamp((Math.atan(up) - Math.atan(T_SLOW)) / (Math.atan(T_STEEP) - Math.atan(T_SLOW)), 0, 1));
-    const tx = dx * V * k, tz = dz * V * k, ex = tx - r.vx, ez = tz - r.vz, el = Math.hypot(ex, ez), acc = (r.dive === 2 ? S.SLIDE_FRICTION : push ? S.ACC : S.STOP) * dt, f = el > acc ? acc / el : 1;
+    const tx = dx * V * k, tz = dz * V * k, ex = tx - r.vx, ez = tz - r.vz, el = Math.hypot(ex, ez), acc = (r.dive === 2 ? S.SLIDE_FRICTION : push ? S.ACC : S.STOP) * (r.wet ? 0.22 : 1) * dt, f = el > acc ? acc / el : 1;
     r.vx += ex * f; r.vz += ez * f; if (push) turn(Math.atan2(-dx, -dz), S.TURN);
     wall(M, r, 0.55, T_STEEP); // too steep to walk up: slide along the foot of it
     const nx = r.x + r.vx * dt, nz = r.z + r.vz * dt, h = heightAt(M, nx, nz), hop = Math.hypot(nx - r.x, nz - r.z);
@@ -136,7 +137,7 @@ export function moveFree(M, r, inp, dt, ev, S = HILL) {
   if (r.mode === 'slide') {
     if (r.buffer > 0 && r.coyote > 0 && r.stun <= 0 && !r.dive) return jump(r, S, ev); // just over the edge: still a jump
     const g = slopeAt(M, r.x, r.z);
-    if (inp.hold && g.g < T_SMOOTH) return grab(r, Math.hypot(r.vx, r.vy, r.vz), ev);
+    if (hold && g.g < T_SMOOTH) return grab(r, Math.hypot(r.vx, r.vy, r.vz), ev);
     if (drop(M, r, g) < T_EASY) { r.mode = 'ground'; r.flatT = 0; if (r.dive === 2) r.diveT = 0.1; return; }
     const c2 = 1 / (1 + g.g * g.g), a = S.GRAV * Math.max(0, g.g * c2 - S.SLIDE_MU * c2); // gravity along the face minus friction, as horizontal acceleration
     r.vx += (-g.ux * a + dx * S.SLIDE_STEER * (push ? 1 : 0)) * dt; r.vz += (-g.uz * a + dz * S.SLIDE_STEER * (push ? 1 : 0)) * dt;
@@ -150,13 +151,14 @@ export function moveFree(M, r, inp, dt, ev, S = HILL) {
   }
   if (r.mode === 'climb') {
     const g = slopeAt(M, r.x, r.z); turn(Math.atan2(-g.ux, -g.uz), 10); r.airT = 0;
-    if (!inp.hold) { r.mode = 'slide'; r.vx = r.vz = r.vy = 0; ev.push({ type: 'letgo' }); return; }
+    if (!hold) { r.mode = 'slide'; r.vx = r.vz = r.vy = 0; ev.push({ type: 'letgo' }); return; }
     // on the face: forward = up it, sideways = along it
     if (r.slip > 0) { r.slip = Math.max(0, r.slip - S.SLIP_STOP * dt); my = Math.min(0, my); }
-    const vu = my > 0 ? my * S.CLIMB_V : my * S.DOWN_V - r.slip, vs = mx * S.SIDE_V, v = Math.hypot(vu, vs), y0 = r.y;
+    const vu = (my > 0 ? my * S.CLIMB_V : my * S.DOWN_V - r.slip) - (r.wet ? S.WET_SLIP : 0), vs = mx * S.SIDE_V, v = Math.hypot(vu, vs), y0 = r.y;
     if (v > 1e-4) {
       const ax = (g.ux * vu - g.uz * vs) / v, az = (g.uz * vu + g.ux * vs) / v, ahead = riseTo(M, r.x, r.z, ax, az, 0.35);
-      if (ahead > T_SMOOTH) { r.vx = r.vy = r.vz = 0; r.smooth = 0.4; } else { const s = riseTo(M, r.x, r.z, ax, az, 0.08), d = (v * dt) / Math.hypot(1, s); r.x += ax * d; r.z += az * d; r.y = heightAt(M, r.x, r.z); r.up = vu; r.side = vs; }
+      const nxt = slopeAt(M, r.x + ax * 0.12, r.z + az * 0.12); // (v1.74.0: nor sideways or up onto smooth rock)
+      if (ahead > T_SMOOTH || (vu > -0.01 && nxt.g > T_SMOOTH && nxt.g > g.g)) { r.vx = r.vy = r.vz = 0; r.smooth = 0.4; } else { const s = riseTo(M, r.x, r.z, ax, az, 0.08), d = (v * dt) / Math.hypot(1, s); r.x += ax * d; r.z += az * d; r.y = heightAt(M, r.x, r.z); r.up = vu; r.side = vs; }
     }
     r.smooth = Math.max(0, (r.smooth || 0) - dt); r.vy = (r.y - y0) / dt; r.climbed += Math.max(0, r.y - y0);
     if (r.y < -0.5) return splash(r, S, ev);
@@ -179,7 +181,7 @@ export function moveFree(M, r, inp, dt, ev, S = HILL) {
   }
   if (push && !r.dive) { const ex = dx * V - r.vx, ez = dz * V - r.vz, el = Math.hypot(ex, ez), a = S.AIR_ACC * dt, f = el > a ? a / el : 1; r.vx += ex * f; r.vz += ez * f; turn(Math.atan2(-dx, -dz), S.TURN_AIR); }
   // hold in the air, facing the rock: catch it
-  if (inp.hold && !r.dive && r.airT > S.GRAB_DELAY) for (let d = 0; d <= S.REACH; d += 0.05) {
+  if (hold && !r.dive && r.airT > S.GRAB_DELAY) for (let d = 0; d <= S.REACH; d += 0.05) {
     const px = r.x + fx * d, pz = r.z + fz * d; if (heightAt(M, px, pz) < r.y) continue;
     const g = slopeAt(M, px, pz); if (g.g > T_STEEP && g.g < T_SMOOTH && g.ux * fx + g.uz * fz > 0.3) { const sp = Math.max(0, -r.vy); r.x = px; r.z = pz; r.y = heightAt(M, px, pz); return grab(r, sp * 0.7, ev); } break;
   }
@@ -190,12 +192,22 @@ export function moveFree(M, r, inp, dt, ev, S = HILL) {
   if (r.y > h) return;
   const g = slopeAt(M, r.x, r.z);
   if (drop(M, r, g) > T_STEEP) { // came down on steep rock: catch it if holding, else slide
-    r.y = h; if (inp.hold && !r.dive && g.g < T_SMOOTH) return grab(r, Math.max(0, -r.vy) * 0.7, ev);
+    r.y = h; if (hold && !r.dive && g.g < T_SMOOTH) return grab(r, Math.max(0, -r.vy) * 0.7, ev);
     const m = Math.hypot(1, g.g), nx = (-g.ux * g.g) / m, ny = 1 / m, nz = (-g.uz * g.g) / m, vn = r.vx * nx + r.vy * ny + r.vz * nz; if (vn < 0) { r.vx -= nx * vn; r.vy -= ny * vn; r.vz -= nz * vn; } // keep only the speed along the face
     r.mode = 'slide'; r.dive = r.dive ? 2 : 0; r.diveT = S.SLIDE_TIME; ev.push({ type: 'slide' }); return;
   }
   const hit = -r.vy; r.y = h; r.vy = 0; r.mode = 'ground'; r.flatT = 0;
   if (r.dive === 1) { r.dive = 2; r.diveT = S.SLIDE_TIME; ev.push({ type: 'belly' }); } else if (hit > S.HARD_LAND) { r.stun = S.STUN; r.vx *= 0.3; r.vz *= 0.3; ev.push({ type: 'thud' }); } else ev.push({ type: 'land', v: hit });
+}
+// v1.74.0: a balloon knocks your grip loose (r.loose seconds): pressing again (also a little early) catches the rock once that is over
+function grip(r, hold, press, dt) {
+  if (r.loose === undefined) return hold;
+  if (press) r.again = true; r.loose -= dt; if (r.loose > 0 || !r.again) return false;
+  r.loose = undefined; return hold;
+}
+export function knock(r, kx, kz, S = HILL) {
+  if (r.mode === 'climb' || r.mode === 'mantle') { r.mode = 'slide'; r.vx = kx * 0.3; r.vz = kz * 0.3; r.vy = 0; r.slip = 0; } else { r.vx += kx; r.vz += kz; if (r.mode === 'ground') r.stun = S.STUN; }
+  r.loose = S.LOOSE; r.again = false; r.coyote = r.buffer = 0;
 }
 // how steeply the rock falls away just below you (0 at the foot of a cliff: you stand there, you don't slide)
 const drop = (M, r, g, d = 0.22) => (g.g < 0.3 ? 0 : -riseTo(M, r.x, r.z, -g.ux, -g.uz, d));

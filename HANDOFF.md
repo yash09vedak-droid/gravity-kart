@@ -1,4 +1,4 @@
-# Chaos Club: full handoff (v1.73.0, 22 Dec 2026)
+# Chaos Club: full handoff (v1.74.0, 22 Dec 2026)
 
 **Paste this whole file into a new Claude chat (or a new Claude Project's instructions) to continue.** It is written to stand on its own: the new account has none of the old Project docs or memory. Everything needed is either here or in the repo (`docs/`, `changelog-v*.md`).
 
@@ -44,15 +44,15 @@
 ```
 cd "C:\YASH VEDAK\Game development\GKO\Claude downloads\gravity-kart-v1.7\gravity-kart"
 git pull origin main
-Expand-Archive "C:\Users\Yash Vedak\Downloads\chaos-v1.73.1.zip" -DestinationPath . -Force
+Expand-Archive "C:\Users\Yash Vedak\Downloads\chaos-v1.74.1.zip" -DestinationPath . -Force
 git status
 git add -A
-git commit -m "v1.73.1: <one line of what changed>"
+git commit -m "v1.74.1: <one line of what changed>"
 git push origin main
 ```
   List the files `git status` should show. If stray `.blend`/`.blend1` files appear, use `git add <file list>` instead of `-A`. "LF will be replaced by CRLF" warnings are harmless.
 - **Every build:** bump `package.json` version, write `changelog-vX.Y.Z.md` at the repo root, and update this `HANDOFF.md` (section 9 "Current state").
-- **Version numbers:** next is **v1.73.1** for small fixes (e.g. the gym's one tuning round), **v1.74.0** for the next feature build.
+- **Version numbers:** next is **v1.74.1** for small fixes, **v1.75.0** for the next feature build.
 
 ## 4. Hosting (status 22 Dec)
 
@@ -94,7 +94,19 @@ Root cause: **the runner is still the bridge runner on a rail.** Fix the runner 
 - `client/hill-view.js`: hill mesh coloured by steepness (grass / sand = walk, orange = climb, blue-grey over 80 deg = too smooth), orbit camera, poses. Hooks in `client/bridge.js` are marked v1.73.0 (`isHill`).
 - `tests/hill.mjs` (13). A scripted runner sprinting straight up takes about 10 s; round the path about 18 s.
 - **Tuning knobs for the one tuning round** (`HILL`): `CLIMB_V` 1.2, `STEEP` 50, `RUN_V` / `WALK_V` (bridge speeds), `JUMP_V`, `SLIDE_MAX` 7, `SLIDE_MU`, `SLIP_STOP`, `AIR_ACC`; camera distance and easing in `hill-view.js`.
-- **If it is fun, next (step 2):** the mountain course with slingshots, walkways, tubes, wet rock and the rope swing (plan first).
+- **Yash's verdict (22 Dec): he liked the freedom of movement.** So the free runner stays.
+
+### The plan now (22 Dec): read `docs/dunk-dash-plan-short-long.md`
+Dunk Dash Short and Long; six courses in order: Bridge, Wrecking Run, Climb, Soap Slide, Raft, Paintball Arena (Trapdoor Sprint dropped); play one course or a chain of neighbours. The climb's top is the slide's mouth.
+
+### Short climb as built (v1.74.0, waiting for Yash's playtest: is being shot at while climbing fun?)
+- Course > **Short climb** (settings key `climb`; the Lighthouse Siege is no longer in the menu, its code and tests are still there). Solo, runner only, bots shoot (menu: Bots, Bot skill).
+- `shared/mount.js`: `MOUNT` config, `makeFace(seed)` (beach, ledge 1, smooth band with 2 grooves and a ramp, ledge 2, smooth band with 2 grooves, camp at 10.6 m), `ROUTES` (3 ways up as points), `createMount` / `stepMount` (balloons, wet patches, hits, bot shooters `stepGun`), `landingOf`. It is a `kind: 'hill'` match with `mount: true`.
+- `shared/hill.js` gained: `r.wet` (slippery), `knock` + `r.loose` (a hit: no grip for 0.3 s, then press again), no climbing sideways onto smooth rock.
+- `client/hill-view.js` `drawFire`: wet patches, warning shadows. `client/bridge.js`: `poseSling` and `drawBalls` are now shared by the bridge and the climb.
+- `tests/mount.mjs` (8). Scripted runs with 4 bots, sprinting / walking: easy 16 / 22 s and 0.9 / 1.0 hits, normal 16 / 24 s and 1.2 / 2.1, hard 16 / 25 s and 1.3 / 3.1. People will be slower; the target for a normal run is about 50 s, to check in the playtest.
+- **Tuning knobs** (`MOUNT`): `WAIT`, `BREATHE`, `HIT_IMMUNE`, `WET_R`, `WET_T`; (`HILL`): `WET_SLIP`, `LOOSE`, `CLIMB_V`.
+- **Next if fun:** its rope swing, then the small paintball test. If not fun: tune or rethink before building more.
 
 ## 6. Course 3 code as it is (v1.72.0), in case parts are reused
 - `shared/climb.js` (535 lines): config `CLIMB` (extends BRIDGE). Course coordinates s along / x across / y up (pool water y = 0) are bent round the lighthouse by `wrap(S,s,x,y)` (R_PATH 12.5, straight after S_EXIT 51); `toCourse` is the inverse; `frameAt(S,s)` gives the heading. `BLOCKS` = 20 slabs (start, blocks, beams, rest ledges = checkpoints, top, landing pad). Runner: `moveClimber` (ledge grab GRAB_DELAY 0.12, mantle under 1.0 m, hang/pull-up PULL_T 0.55/shimmy, rope pendulum PUMP 1.3, dive). Throwers: stairs (`stairU`, `stairPos`), balconies, piles (`refillPiles`), `aimWorld`, `stoneTime`, line of sight `clearView`. Hits: HEAD_Y 0.9, DIZZY 1.0, two head hits within HEAD_GAP 4 s = knocked off, HIT_IMMUNE 1.2. Misses are counted per thrower (for a future "Butterfingers" award). `stepClimb` runs a round.
@@ -113,26 +125,26 @@ Six courses round a hexagon over one pool; one runner, everyone else attacks; wh
 ```
 shared/  core.js (kart sim at 120 Hz, track coords s,d,psi,v,h,vy; buildTrack, trackFor, stepRace, botControl, LEGACY flags),
          tracks.js (TRACKS[17]), trackstats.js, missions.js, progress.js, garage.js, awards.js, protocol.js,
-         balloons.js, oil.js, powers.js, rivals.js, arena.js (Bumpy), bridge.js, wrecking.js, climb.js, hill.js (climb gym), lap.js
+         balloons.js, oil.js, powers.js, rivals.js, arena.js (Bumpy), bridge.js, wrecking.js, climb.js, hill.js (free runner, climb gym), mount.js (Short climb), lap.js
 server/  index.js, app.js, room.js, race.js, sumo.js, pads.js, lag.js
 client/  game.js (Gravity Karts world, HUD, cameras, settings), net.js (online Predictor; DRAWN = fields copied to the drawn kart),
          lobby.js, bridge.js (Dunk Dash page, all courses), wrecking-view.js, climb-view.js, hill-view.js, models.js, scenery.js,
          misty.js, emotes.js, intro.js (lessons), tilt.js, phone.js, music.js, sfx.js
 art/     Blender scripts (pip install bpy works headless): chaos_mascot.py, chaos_characters.py, gk_karts.py, ski_kart.py, bumpy_kart.py
-tests/   63 files, 392 tests
+tests/   64 files, 400 tests
 docs/    plans and council notes (this handoff's companions); HANDOFF-history.md = the long per-version history up to v1.72.0
 ```
-- **Tests:** full suite `npm test` (about 8-10 minutes; last full run 392/392 at v1.73.0). One file: `node --test tests/<file>.mjs`. `others.mjs` alone takes over 2 minutes.
+- **Tests:** full suite `npm test` (about 8-10 minutes; last full run 400/400 at v1.74.0). One file: `node --test tests/<file>.mjs`. `others.mjs` alone takes over 2 minutes.
 - **Browser checks:** `npx vite build`, `PORT=8787 node server/index.js`, then headless Chrome via Playwright with `--use-gl=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist`; screenshot and look; check for page errors. `bridge.html?peek` exposes `globalThis.__bbbPeek()`; Gravity Karts `?peek` exposes `__gkPeek`. A Google Fonts 404 in a sandbox is harmless.
 - **Online prediction note:** fields shown on the drawn kart must be in `DRAWN` (client/net.js). v1.70.5 and v1.70.6 were both bugs of missing fields; replayed events need de-duping (`LAND_SAME`).
 
 ## 9. Current state
 
-- **v1.73.0 (22 Dec): the Climb gym** (section 5), delivered as a zip; check `git log origin/main` to see if Yash has pushed it. Before it, `main` was at v1.72.0 (fbe7905). The zip also holds the handoff docs (`docs/*.md`), which were not on `main` yet.
+- **v1.74.0 (22 Dec): Short climb** (section 5), delivered as a zip; check `git log origin/main` to see if Yash has pushed it. Before it, `main` was at v1.73.0 (b967ee2, Climb gym).
 - **Recent builds:** v1.70.6 online landing text + ski jump pop-up in friends' rooms; v1.71.0 course 3 first version + walk by default / Shift sprint in all Dunk Dash courses; v1.71.1 stun fix; v1.71.2 Oracle hosting scripts; v1.72.0 Lighthouse Siege. Details in `changelog-v1.7*.md`.
 
 ## 10. Open items (lower priority, ask before doing)
-1. The Climb gym playtest (section 5): **first**.
+1. The Short climb playtest (section 5): **first**.
 2. Gravity Karts lighting build: bright in-game lighting and colours for all games (sky fill, warm sun, saturation), bloom/glow on High only.
 3. "WHO WASTED IT?!" quick chat + Butterfingers award (misses already counted): only if course 3 keeps shared ammo.
 4. Keep-awake ping for Render (section 4); Oracle only if Yash gets a card.

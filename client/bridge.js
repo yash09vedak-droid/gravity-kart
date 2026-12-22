@@ -15,9 +15,10 @@ import { initBridgeLobby } from './bridge-lobby.js';
 import { createWrecking, stepWrecking } from '../shared/wrecking.js';
 import { createWreckView } from './wrecking-view.js';
 import { createLap, stepLap, lapTime } from '../shared/lap.js';
-import { createClimb, stepClimb, frameAt, wrap, clearView, handAt, pitchTo } from '../shared/climb.js';
+import { stepClimb, frameAt, wrap, clearView, handAt, pitchTo } from '../shared/climb.js';
 import { createClimbView } from './climb-view.js';
 import { createHill, stepHill } from '../shared/hill.js';
+import { createMount, stepMount } from '../shared/mount.js';
 import { createHillView } from './hill-view.js';
 import { initCrazy, crazy } from './crazy.js';
 import { buildBeach } from './beach.js';
@@ -319,8 +320,9 @@ function startMatch() {
   S = readS(); setupPlayers(); me = 0; online = null;
   const seed = (Math.random() * 1e9) | 0;
   if (S.wbCourse === 'gym') { players = [players[0]]; B = createHill({ players }); return enterPlay(); } // v1.73.0: always the same hill, so times compare
+  if (S.wbCourse === 'climb') { B = createMount({ players, seed, options: { difficulty: S.wbDiff } }); return enterPlay(); } // v1.74.0: the Short climb (the Lighthouse, createClimb, is no longer in the menu)
   B = S.wbCourse === 'lap' ? createLap({ players, seed, options: { difficulty: S.wbDiff } }) // v1.55: Bridge then Wrecking Run as one timed run
-    : S.wbCourse === 'wreck' ? createWrecking({ players, seed, options: { difficulty: S.wbDiff } }) : S.wbCourse === 'climb' ? createClimb({ players, seed, options: { difficulty: S.wbDiff } }) : createBridge({ players, seed, options: { length: S.wbLen, difficulty: S.wbDiff } });
+    : S.wbCourse === 'wreck' ? createWrecking({ players, seed, options: { difficulty: S.wbDiff } }) : createBridge({ players, seed, options: { length: S.wbLen, difficulty: S.wbDiff } });
   enterPlay();
 }
 // an online match: the server runs it, B is the mirror of its state (client/bridge-net.js)
@@ -361,8 +363,9 @@ function message(html, secs = 1.6) { const m = $('hMsg'); m.innerHTML = html; m.
 function roundIntro() {
   $('hProg').style.display = $('hStrip').style.display = '';
   if (isHill()) { // v1.73.0
-    $('hStrip').style.display = 'none'; message('CLIMB GYM<small>get to the flag, any way you like</small>', 2.4); $('hHint').classList.remove('fade'); void $('hHint').offsetWidth; $('hHint').classList.add('fade');
-    $('hHint').textContent = isTouch ? 'Stick runs · drag turns the camera · JUMP · hold JUMP against rock to climb, let go to slide' : 'WASD run · mouse turns the camera · Shift sprint · Space jump · hold Space against rock to climb, let go to slide · R restart'; return;
+    $('hStrip').style.display = 'none'; message(B.mount ? 'SHORT CLIMB<small>reach the camp flag · watch the shadows!</small>' : 'CLIMB GYM<small>get to the flag, any way you like</small>', 2.4); $('hHint').classList.remove('fade'); void $('hHint').offsetWidth; $('hHint').classList.add('fade');
+    $('hHint').textContent = isTouch ? 'Stick runs · drag turns the camera · JUMP · hold JUMP against rock to climb, let go to slide' : 'WASD run · mouse turns the camera · Shift sprint · Space jump · hold Space against rock to climb, let go to slide · R restart';
+    if (B.mount) $('hHint').textContent = isTouch ? 'Orange rock: hold JUMP to climb · blue: too smooth · hit? tap JUMP again and hold' : 'Orange rock: hold Space to climb · blue: too smooth, go round · hit? press Space again to catch · R restart'; return;
   }
   const r = B.runner, name = iRun() ? 'YOU' : esc(players[r.id].name);
   message(`ROUND ${B.round} / ${B.rounds}<small>${name} ${iRun() ? 'RUN' : 'RUNS'}!</small>`, B.cfg.INTRO);
@@ -520,6 +523,9 @@ function hillEvent(e) { // v1.73.0 climb gym
   const rig = view.runner.rig;
   switch (e.type) {
     case 'jump': audio.sfx('jump'); break;
+    case 'pop': { const at = hv.at(e.x, e.y + 0.1, e.z), near = Math.max(0, Math.min(1, 1.2 - camera.position.distanceTo(at) / 26)), w = e.on === 'water'; splash(at, BALLOON_PAL[e.col], w ? 10 : 18, w ? 3 : 4.5, w ? 1.6 : 0); audio.sfx(w ? 'plop' : 'pop', near); break; }
+    case 'fire': { const q = view.cannons.get(e.id); audio.sfx('twang', 0.35); if (q) { q.releasing = true; q.dv = 0; q.wv = (Math.random() - 0.5) * 3; q.shudv = 2.5; kick(q.who.rig, 'fire'); const slot = q.slots[5]; slot.m.material = balloonMat(BALLOON_PAL[e.next]); q.pick = { slot, col: e.next }; q.held.material = slot.m.material; } break; }
+    case 'hit': splash(hv.at(e.x, e.y, e.z), BALLOON_PAL[e.col], 30, 5); audio.sfx('pop', 1); audio.sfx('hit'); shake = 0.45; kick(rig, 'hit', e.side); if (view.cannons.get(e.by)) kick(view.cannons.get(e.by).who.rig, 'cheer'); message(e.climbing ? `SPLAT!<small>${isTouch ? 'tap JUMP again and hold' : 'press Space again'} to catch the rock</small>` : `SPLAT!<small>${esc(players[e.by].name)} got you</small>`, 0.9); break;
     case 'dive': case 'letgo': audio.sfx('whoosh', 0.7); break;
     case 'grab': audio.sfx(e.slip > 2 ? 'slide' : 'hop', 0.8); kick(rig, 'land'); break;
     case 'up': audio.sfx('jump', 0.5); kick(rig, 'land'); break;
@@ -527,8 +533,8 @@ function hillEvent(e) { // v1.73.0 climb gym
     case 'thud': audio.sfx('bounce', 1); shake = 0.35; break;
     case 'splash': { const at = hv.at(e.x, 0.1, e.z); splash(at, '#ffffff', 46, 7, 4); audio.sfx('splash'); message('SPLASH!<small>back to your last flat spot</small>', 1.2); break; }
     case 'respawn': kick(rig, 'respawn'); break;
-    case 'reset': hv.build(B); kick(rig, 'respawn'); break;
-    case 'top': audio.sfx('horn'); audio.sfx('cheer'); kick(rig, 'cheer'); message(`TOP! ${e.t.toFixed(1)} s<small>${e.best ? 'your best so far' : `best ${B.best.toFixed(1)} s`} · ${isTouch ? '↺' : 'R'} to start again</small>`, 3.5); break;
+    case 'reset': hv.build(B); warned.clear(); for (const m of ballMeshes.values()) scene.remove(m); ballMeshes.clear(); kick(rig, 'respawn'); break;
+    case 'top': audio.sfx('horn'); audio.sfx('cheer'); kick(rig, 'cheer'); message(`${B.mount ? 'CAMP!' : 'TOP!'} ${e.t.toFixed(1)} s${e.hits !== undefined ? ` · ${e.hits} hit${e.hits === 1 ? '' : 's'}` : ''}<small>${e.best ? 'your best so far' : `best ${B.best.toFixed(1)} s`} · ${isTouch ? '↺' : 'R'} to start again</small>`, 3.5); break;
   }
 }
 function onEvents(ev) {
@@ -600,6 +606,37 @@ function pickAnim(v, c, cfg, dt, pouchAt) {
   } else v.held.visible = false;
   if (u >= 1) { v.pick = null; v.held.visible = false; }
 }
+function poseSling(v, c, cfg, dt) { // the slingshot turned to the aim, the pouch, the tubes and its shooter (bridge and Short climb)
+  let dy = -c.yaw - v.yaw.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); v.yaw.rotation.y += dy * Math.min(1, dt * 12);
+  pouchPhysics(v, c, dt);
+  const dir = new THREE.Vector3(0, Math.sin(c.pitch), -Math.cos(c.pitch)); // the shot, in the slingshot's own space
+  const side = new THREE.Vector3(1, 0, 0), pp = REST.clone().addScaledVector(dir, -v.d).addScaledVector(side, v.w);
+  v.frame.rotation.x = -v.shud * 0.08;
+  v.pouch.position.copy(pp); v.pouch.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir);
+  v.tips.forEach((t, i) => { const tip = t.clone(); tip.z -= v.shud * 0.08 * tip.y; stretchBand(v.bands[i], tip, pp.clone().addScaledVector(side, (i ? 1 : -1) * 0.12)); });
+  const lm = balloonMat(BALLOON_PAL[c.load ?? 0]); if (v.loaded.material !== lm) v.loaded.material = lm;
+  v.loaded.visible = c.move <= 0 && (c.ammo ?? 1) > 0 && (c.pulling || c.reload <= 0) && !v.releasing; v.loaded.position.copy(pp).addScaledVector(dir, 0.13);
+  // the shooter stands behind the pouch; while drawing, both hands hold it and the body leans back
+  const pz = pp.z, standZ = c.pulling ? Math.max(0.6, pz + 0.42) : 0.8;
+  v.who.group.position.z += (standZ - v.who.group.position.z) * Math.min(1, dt * 12);
+  animPerson(v.who, dt, { speed: c.move > 0 ? 1.5 : 0, air: false, vy: 0, steer: 0, falling: false });
+  const mm = v.who.m;
+  if (c.pulling) {
+    const sh = 0.66, f = Math.max(0.05, v.who.group.position.z - pz), reach = Math.atan2(f, -(pp.y - sh));
+    mm.arms.forEach((a, i) => { a.rotation.x = -reach; a.rotation.z = (i ? -1 : 1) * 0.35; }); mm.body.rotation.x = 0.1 + 0.25 * c.pull;
+  }
+  pickAnim(v, c, cfg, dt, REST.clone().addScaledVector(dir, 0.13));
+}
+function drawBalls(dt, where) {
+  // water balloons: wobble in flight (no landing rings: the runner has to judge them)
+  const live = new Set();
+  for (const b of B.balls) {
+    live.add(b.n); let m = ballMeshes.get(b.n);
+    if (!m) { m = new THREE.Mesh(low() ? G.balloonLow : G.balloon, balloonMat(BALLOON_PAL[b.col ?? 0])); m.add(new THREE.Mesh(G.knot, m.material)); m.castShadow = !low(); scene.add(m); ballMeshes.set(b.n, m); }
+    m.position.copy(where(b)); const j = Math.sin(b.age * 26) * 0.07; m.scale.set(1 + j, 1 - j, 1 + j); m.rotation.z += dt * 2; m.rotation.x += dt * 1.3;
+  }
+  for (const [n, m] of ballMeshes) if (!live.has(n)) { scene.remove(m); ballMeshes.delete(n); }
+}
 function poolTick(dt) { // the pool: water drifts, life rings bob, the finish screen's arrows scroll
   waterTex.offset.x += dt * 0.012; waterTex.offset.y += dt * 0.02; arrowTex.offset.x -= dt * 0.8; world.beach?.tick(dt);
   if (world.ringGroup) { const t = performance.now() / 1000; world.rings.forEach(([x, s0, i]) => { const mx = world.mx(x, 0.05 + Math.sin(t * 1.3 + i) * 0.06, -s0, t * 0.1 + i); world.ringGroup.children.forEach((im) => im.setMatrixAt(i, mx)); }); world.ringGroup.children.forEach((im) => (im.instanceMatrix.needsUpdate = true)); }
@@ -607,6 +644,10 @@ function poolTick(dt) { // the pool: water drifts, life rings bob, the finish sc
 }
 function drawHill(dt) { // v1.73.0 climb gym: its own runner drawing and orbit camera
   dots.forEach((d) => (d.visible = false)); poolTick(dt); const c = hv.draw(B, view.runner, dt, isTouch);
+  if (B.mount) { // v1.74.0 the Short climb: the slingshots on their stacks, the balloons, wet rock, and a whistle for a balloon coming my way
+    for (const q of B.cannons) { const v = view.cannons.get(q.id); v.mark.visible = false; v.group.position.copy(hv.at(q.x, q.y, q.z)); poseSling(v, q, B.cfg, dt); }
+    drawBalls(dt, (b) => hv.at(b.x, b.y, b.z)); const soon = hv.drawFire(B); if (soon && !warned.has(soon.n)) { warned.add(soon.n); if (warned.size > 200) warned.clear(); audio.sfx('whistle', 0.4); }
+  }
   camera.position.copy(c.pos); if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake * 0.4; camera.position.y += (Math.random() - 0.5) * shake * 0.4; shake = Math.max(0, shake - dt * 2); }
   camera.lookAt(c.look);
   if (sun.castShadow) { sun.target.position.copy(c.look); sun.position.copy(c.look).add(new THREE.Vector3(-20, 30, 26)); }
@@ -644,34 +685,9 @@ function draw(dt) {
       continue;
     }
     const m = muzzle(cfg, c); v.group.position.set(m.x, cfg.WALK_Y, -m.s);
-    let dy = -c.yaw - v.yaw.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); v.yaw.rotation.y += dy * Math.min(1, dt * 12);
-    pouchPhysics(v, c, dt);
-    const dir = new THREE.Vector3(0, Math.sin(c.pitch), -Math.cos(c.pitch)); // the shot, in the slingshot's own space
-    const side = new THREE.Vector3(1, 0, 0), pp = REST.clone().addScaledVector(dir, -v.d).addScaledVector(side, v.w);
-    v.frame.rotation.x = -v.shud * 0.08;
-    v.pouch.position.copy(pp); v.pouch.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir);
-    v.tips.forEach((t, i) => { const tip = t.clone(); tip.z -= v.shud * 0.08 * tip.y; stretchBand(v.bands[i], tip, pp.clone().addScaledVector(side, (i ? 1 : -1) * 0.12)); });
-    const lm = balloonMat(BALLOON_PAL[c.load ?? 0]); if (v.loaded.material !== lm) v.loaded.material = lm;
-    v.loaded.visible = c.move <= 0 && (c.ammo ?? 1) > 0 && (c.pulling || c.reload <= 0) && !v.releasing; v.loaded.position.copy(pp).addScaledVector(dir, 0.13);
-    // the shooter stands behind the pouch; while drawing, both hands hold it and the body leans back
-    const pz = pp.z, standZ = c.pulling ? Math.max(0.6, pz + 0.42) : 0.8;
-    v.who.group.position.z += (standZ - v.who.group.position.z) * Math.min(1, dt * 12);
-    animPerson(v.who, dt, { speed: c.move > 0 ? 1.5 : 0, air: false, vy: 0, steer: 0, falling: false });
-    const mm = v.who.m;
-    if (c.pulling) {
-      const sh = 0.66, f = Math.max(0.05, v.who.group.position.z - pz), reach = Math.atan2(f, -(pp.y - sh));
-      mm.arms.forEach((a, i) => { a.rotation.x = -reach; a.rotation.z = (i ? -1 : 1) * 0.35; }); mm.body.rotation.x = 0.1 + 0.25 * c.pull;
-    }
-    pickAnim(v, c, cfg, dt, REST.clone().addScaledVector(dir, 0.13));
+    poseSling(v, c, cfg, dt);
   }
-  // water balloons: wobble in flight (no landing rings: the runner has to judge them)
-  const live = new Set();
-  for (const b of B.balls) {
-    live.add(b.n); let m = ballMeshes.get(b.n);
-    if (!m) { m = new THREE.Mesh(low() ? G.balloonLow : G.balloon, balloonMat(BALLOON_PAL[b.col ?? 0])); m.add(new THREE.Mesh(G.knot, m.material)); m.castShadow = !low(); scene.add(m); ballMeshes.set(b.n, m); }
-    m.position.copy(W(b.s, b.x, b.y)); const j = Math.sin(b.age * 26) * 0.07; m.scale.set(1 + j, 1 - j, 1 + j); m.rotation.z += dt * 2; m.rotation.x += dt * 1.3;
-  }
-  for (const [n, m] of ballMeshes) if (!live.has(n)) { scene.remove(m); ballMeshes.delete(n); }
+  drawBalls(dt, (b) => W(b.s, b.x, b.y));
   // my aim: the first part of the arc only (where it lands stays hidden)
   const myC = B.cannons.find((c) => c.id === me), showArc = !!myC && myC.move <= 0 && B.phase === 'play';
   dots.forEach((d) => (d.visible = showArc));
@@ -729,9 +745,9 @@ function buildStrip() {
 function hud(force) {
   const now = performance.now(); if (!force && now - lastHud < 100) return; lastHud = now;
   if (isHill()) { // v1.73.0: height, time, and what the button does here
-    const near = hv.nearRock(B), r = B.runner, clear = B.t > 8; $('hRound').innerHTML = `<em>${Math.max(0, r.y).toFixed(1)}</em> / ${B.cfg.H1.toFixed(0)} m`; $('hTime').textContent = `⏱ ${(B.topped ? B.last : B.t).toFixed(1)}`; $('hTime').classList.remove('low');
+    const near = hv.nearRock(B), r = B.runner, clear = B.t > 8 || B.tipped; $('hRound').innerHTML = `<em>${Math.max(0, r.y).toFixed(1)}</em> / 10 m${B.mount ? ` · 💦 <em>${B.hits}</em>` : ''}`; $('hTime').textContent = `⏱ ${(B.topped ? B.last : B.t).toFixed(1)}`; $('hTime').classList.remove('low');
     $('hProg').firstChild.style.width = `${Math.min(100, (Math.max(0, r.y) / B.cfg.H1) * 100)}%`; $('hReload').style.display = $('hAmmo').style.display = 'none'; $('tJ').textContent = near ? 'HOLD' : 'JUMP';
-    const tip = r.smooth > 0 ? 'Too smooth to hold: go round it' : near && r.mode === 'ground' && !isTouch ? 'Hold Space to climb' : ''; if (clear || tip === 'Too smooth to hold: go round it') $('hHint').textContent = tip; $('hHint').style.opacity = $('hHint').textContent ? 1 : 0; return;
+    const always = r.smooth > 0 || (r.wet && r.mode === 'climb'), tip = r.smooth > 0 ? 'Too smooth to hold: go round it' : r.wet && r.mode === 'climb' ? 'Wet rock! Move sideways' : near && r.mode === 'ground' && !isTouch ? 'Hold Space to climb' : ''; if (always) B.tipped = true; if (clear || always) $('hHint').textContent = tip; $('hHint').style.opacity = $('hHint').textContent ? 1 : 0; return;
   }
   const cfg = B.cfg, left = Math.max(0, B.phase === 'play' ? cfg.TIME - B.t : B.phase === 'end' ? cfg.TIME - Math.min(B.t, cfg.TIME) : cfg.TIME);
   $('hRound').innerHTML = `ROUND <em>${B.round}</em> / ${B.rounds}${B.lap ? ` · COURSE <em>${B.stage + 1}</em> / 2` : ''}`;
@@ -805,7 +821,7 @@ function menu() {
   $('mName').addEventListener('input', (e) => { try { const p = JSON.parse(localStorage.getItem('gk-profile') || '{}'); p.name = e.target.value.slice(0, 12); localStorage.setItem('gk-profile', JSON.stringify(p)); } catch (err) {} });
   seg('mRider', [...HAT_NAMES.map((_, i) => String(i)), ...CHARACTERS.map((_, i) => String(CHAR_BASE + i))], 'wbHat', [...HAT_NAMES, ...CHARACTERS.map((c) => c[1])]); // v1.68.0: + the ten characters
   seg('mBots', [1, 2, 3, 4, 5], 'wbBots'); seg('mDiff', ['easy', 'normal', 'hard'], 'wbDiff', ['Easy', 'Normal', 'Hard']);
-  seg('mCourse', ['bridge', 'wreck', 'climb', 'gym', 'lap'], 'wbCourse', ['Bridge', 'Wrecking', 'Climb', 'Climb gym', 'Lap']); // v1.71.0: + course 3; v1.73.0: + the climb gym (movement test, no attackers)
+  seg('mCourse', ['bridge', 'wreck', 'climb', 'gym', 'lap'], 'wbCourse', ['Bridge', 'Wrecking', 'Short climb', 'Climb gym', 'Lap']); // v1.71.0: + course 3; v1.73.0: + the climb gym (movement test, no attackers)
   seg('mLen', ['short', 'long'], 'wbLen', ['Short 60 m', 'Long 100 m']); seg('mQual', ['low', 'high'], 'quality', ['Low (phones)', 'High']);
   seg('mMouse', ['off', 'on'], 'mouseInv', ['Normal', 'Invert up/down']); seg('mMSpd', ['slow', 'normal', 'fast'], 'mouseSpd', ['Slow', 'Normal', 'Fast']); // v1.59: shared with the kart games
   $('mPlay').onclick = () => { audio.unlock(); startMatch(); };
@@ -855,7 +871,7 @@ function frame(now) {
       online.sendInput(inp);
     } else while (acc >= H) {
       const inputs = new Map(), inp = myInput(); if (inp) inputs.set(me, inp);
-      onEvents((B.lap ? stepLap : isWreck() ? stepWrecking : isClimb() ? stepClimb : isHill() ? stepHill : stepBridge)(B, H, inputs)); acc -= H; if (state !== 'play') break;
+      onEvents((B.lap ? stepLap : isWreck() ? stepWrecking : isClimb() ? stepClimb : isHill() ? (B.mount ? stepMount : stepHill) : stepBridge)(B, H, inputs)); acc -= H; if (state !== 'play') break;
     }
   }
   if (B && view) { draw(dt); hud(); stoneWarning(); }

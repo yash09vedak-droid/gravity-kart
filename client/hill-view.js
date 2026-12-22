@@ -3,6 +3,7 @@
 // and an orbit camera. The rules live in shared/hill.js; client/bridge.js runs the page, the keys, the pool and the HUD.
 import * as THREE from 'three';
 import { heightAt, slopeAt, pathAt, HILL } from '../shared/hill.js';
+import { landingOf } from '../shared/mount.js';
 
 const V3 = THREE.Vector3, UP = new V3(0, 1, 0), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const C = { sand: '#ffe6a3', grass: '#7ee05a', path: '#f3d58c', slow: '#c8b56a', rock: '#d58a5c', rockHi: '#eda878', smooth: '#6f7fa8' };
@@ -12,10 +13,10 @@ export function createHillView(ctx) {
   let v = null; const cam = { yaw: 0, pitch: 0.38, quiet: 9, far: 5.6, pos: new V3(), look: new V3(), init: false };
   const at = (x, y, z) => new V3(x, y, z + HILL.CZ);
   function clear() { if (!v) return; ctx.scene.remove(v.group); v.own.forEach((o) => { o.geometry?.dispose(); o.material?.dispose(); }); v = null; }
-  function hillMesh(M) { // the same two triangles per cell as heightAt(), flat shaded
+  function hillMesh(M, gym) { // the same two triangles per cell as heightAt(), flat shaded
     const n = M.n, w = n + 1, o = (n * M.cell) / 2, pos = [], col = [], c = new THREE.Color(), a = new V3(), b = new V3(), d = new V3(), nn = new V3();
     const P = (i, j) => [i * M.cell - o, M.h[j * w + i], j * M.cell - o];
-    const onPath = (x, z) => { const r = Math.hypot(x, z), t = Math.atan2(z, x); for (let k = 0; k < 2; k++) { const u = ((((t - HILL.A0) / (Math.PI * 2)) % 1 + 1) % 1 + k) / HILL.TURNS; if (u <= 1.02 && Math.abs(pathAt(u).r - r) < HILL.PATH_W) return true; } return false; };
+    const onPath = (x, z) => { if (!gym) return false; const r = Math.hypot(x, z), t = Math.atan2(z, x); for (let k = 0; k < 2; k++) { const u = ((((t - HILL.A0) / (Math.PI * 2)) % 1 + 1) % 1 + k) / HILL.TURNS; if (u <= 1.02 && Math.abs(pathAt(u).r - r) < HILL.PATH_W) return true; } return false; };
     const tri = (p, q, s) => {
       if (p[1] <= -1.9 && q[1] <= -1.9 && s[1] <= -1.9) return; // flat sea floor: not drawn
       a.set(...p); b.set(...q); d.set(...s); nn.crossVectors(b.sub(a), d.sub(a)).normalize();
@@ -30,11 +31,16 @@ export function createHillView(ctx) {
     return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
   }
   function build(B) {
-    clear(); const g = new THREE.Group(), sh = !ctx.low(), hill = hillMesh(B.map); hill.position.z = HILL.CZ; hill.castShadow = hill.receiveShadow = sh; g.add(hill);
-    const y = heightAt(B.map, 0, 0), pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 3, 6), new THREE.MeshLambertMaterial({ color: '#f4f6ff' })), flag = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.8, 6, 1), new THREE.MeshLambertMaterial({ color: '#ff4fa3', side: THREE.DoubleSide }));
-    pole.position.copy(at(0, y + 1.5, 0)); flag.position.copy(at(0.68, y + 2.55, 0)); g.add(pole, flag);
+    clear(); const g = new THREE.Group(), sh = !ctx.low(), hill = hillMesh(B.map, !B.mount), F = B.flag || { x: 0, z: 0 }; hill.position.z = HILL.CZ; hill.castShadow = hill.receiveShadow = sh; g.add(hill);
+    const y = heightAt(B.map, F.x, F.z), pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 3, 6), new THREE.MeshLambertMaterial({ color: '#f4f6ff' })), flag = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.8, 6, 1), new THREE.MeshLambertMaterial({ color: '#ff4fa3', side: THREE.DoubleSide }));
+    pole.position.copy(at(F.x, y + 1.5, F.z)); flag.position.copy(at(F.x + 0.68, y + 2.55, F.z)); g.add(pole, flag);
     const spot = new THREE.Mesh(new THREE.CircleGeometry(0.42, 18).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); g.add(spot); // where you will land
-    ctx.scene.add(g); v = { group: g, flag, spot, own: [hill, pole, flag, spot], at: null, tiltX: 0, off: 0, ph: 0 };
+    const stack = new THREE.MeshLambertMaterial({ color: '#c98a62', flatShading: true }), deck = new THREE.MeshLambertMaterial({ color: '#7ee05a' }), extra = [];
+    for (const c of B.mount ? B.cannons : []) { // rock stacks in the pool for the slingshots
+      const a = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 2.2, c.y + 2, 9), stack), b = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 1.8, 0.16, 9), deck); a.position.copy(at(c.x, c.y / 2 - 1.1, c.z)); b.position.copy(at(c.x, c.y - 0.08, c.z)); a.castShadow = b.receiveShadow = sh; g.add(a, b); extra.push(a, b);
+    }
+    ctx.scene.add(g); v = { group: g, flag, spot, own: [hill, pole, flag, spot], wets: new Map(), shadows: [], at: null, tiltX: 0, off: 0, ph: 0 };
+    v.own.push(...extra, { geometry: null, material: stack }, { geometry: null, material: deck });
     Object.assign(cam, { yaw: B.start.face, pitch: 0.38, quiet: 9, init: false });
   }
   // dyaw + = look right, dpitch + = look up
@@ -69,7 +75,20 @@ export function createHillView(ctx) {
     cam.pos.copy(cam.look).addScaledVector(dir, cam.far); const floor = Math.max(0.3, heightAt(M, cam.pos.x, cam.pos.z - HILL.CZ) + 0.25); if (cam.pos.y < floor) cam.pos.y = floor;
     return cam;
   }
+  // v1.74.0 Short climb: wet patches on the rock, and a shadow on the rock where a balloon coming near me will burst
+  const wetGeo = new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2), wetMat = new THREE.MeshBasicMaterial({ color: '#2f8fe0', transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  const ringGeo = new THREE.RingGeometry(0.62, 0.8, 24).rotateX(-Math.PI / 2), shGeo = new THREE.CircleGeometry(0.62, 20).rotateX(-Math.PI / 2), shMat = new THREE.MeshBasicMaterial({ color: '#10162b', transparent: true, opacity: 0.45, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), ringMat = new THREE.MeshBasicMaterial({ color: '#ffe14a', transparent: true, opacity: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
+  function lay(m, M, x, y, z, size, off) { const g = slopeAt(M, x, z), n = new V3(-g.ux * g.g, 1, -g.uz * g.g).normalize(); m.position.copy(at(x, y, z)).addScaledVector(n, off); m.quaternion.setFromUnitVectors(UP, n); m.scale.setScalar(size); }
+  function drawFire(B) { // returns the soonest balloon that will burst near me: { n, t } or null
+    if (!v || !B.mount) return null; const live = new Set(), r = B.runner; let soon = null, k = 0;
+    for (const w of B.wets) { live.add(w.n); let m = v.wets.get(w.n); if (!m) { m = new THREE.Mesh(wetGeo, wetMat.clone()); lay(m, B.map, w.x, Math.min(w.y, heightAt(B.map, w.x, w.z)), w.z, w.r, 0.07); v.group.add(m); v.wets.set(w.n, m); } m.material.opacity = 0.5 * Math.min(1, w.t / 1.2); }
+    for (const [n, m] of v.wets) if (!live.has(n)) { v.group.remove(m); m.material.dispose(); v.wets.delete(n); }
+    for (const b of B.balls) { const q = landingOf(B, b, 1.6); if (!q || q.y <= 0 || Math.hypot(q.x - r.x, q.y - r.y - 0.6, q.z - r.z) > 2.6) continue;
+      if (!v.shadows[k]) { const g = new THREE.Group(); g.add(new THREE.Mesh(shGeo, shMat), new THREE.Mesh(ringGeo, ringMat)); g.renderOrder = 5; v.shadows[k] = g; v.group.add(g); } const m = v.shadows[k++]; m.visible = true; lay(m, B.map, q.x, q.y, q.z, 0.55 + Math.max(0, q.t) * 0.7, 0.12); // the ring closes in as it comes
+      if (!soon || q.t < soon.t) soon = { n: b.n, t: q.t }; }
+    for (; k < v.shadows.length; k++) v.shadows[k].visible = false; return soon;
+  }
   // is there rock to climb right in front of you? (for the hint and the phone button)
   const nearRock = (B) => { const r = B.runner, x = r.x - Math.sin(r.face) * 0.6, z = r.z - Math.cos(r.face) * 0.6; return r.mode === 'climb' || (r.mode !== 'swim' && heightAt(B.map, x, z) - heightAt(B.map, r.x, r.z) > 0.7); };
-  return { build, clear, draw, look, nearRock, cam, at };
+  return { build, clear, draw, drawFire, look, nearRock, cam, at };
 }

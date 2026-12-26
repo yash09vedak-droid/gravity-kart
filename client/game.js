@@ -761,7 +761,7 @@ function showRace(mode) {
   showNet();
   const solo = mode === 'race';
   for (const id of ['bRestart', 'bTune', 'hot']) $(id).style.display = solo ? '' : 'none'; // live overtakes come with chunk 5
-  $('again').textContent = solo ? 'Race again' : 'Rematch';
+  $('again').textContent = solo ? 'Race again' : 'Rematch'; $('resPals').hidden = !solo || GAME !== 'gravity';
   $('toasts').replaceChildren();
   $('res').style.display = 'none'; $('menu').style.display = 'none'; $('tune').style.display = 'none';
   $('hud').style.display = 'block'; $('tools').style.display = 'flex';
@@ -1071,6 +1071,7 @@ const adPause = (on) => { AU.adMute = on; AU.levels(); };
 const afterAd = (fn) => !ADS ? fn : async () => { await crazy.midgame(adPause); fn(); };
 $('again').addEventListener('click', afterAd(() => { noteAgain(); if (state === 'online') lobby.rematch(); else newRace(); }));
 $('toMenu').addEventListener('click', afterAd(leaveRace));
+$('resPals').addEventListener('click', () => { leaveRace(); lobby.instant(); }); // v1.81.0: after a solo race: a friends' room on the same map
 $('bMenu').addEventListener('click', leaveRace);
 $('bRestart').addEventListener('click', newRace);
 $('bView').addEventListener('click', toggleView);
@@ -2131,7 +2132,7 @@ function bubbleTex(name, text, col) {
   const L = lines.slice(0, 3), h = 46 + L.length * 30;
   g.fillStyle = 'rgba(255,255,255,.95)'; g.beginPath(); if (g.roundRect) g.roundRect(16, 4, 480, h, 18); else g.rect(16, 4, 480, h); g.fill();
   g.beginPath(); g.moveTo(240, h + 4); g.lineTo(272, h + 4); g.lineTo(256, Math.min(156, h + 26)); g.fill();
-  g.fillStyle = col; g.font = '800 22px Barlow, sans-serif'; g.fillText(name, 34, 32);
+  g.fillStyle = col; g.font = '800 22px Barlow, sans-serif'; g.fillText(name, 34, 32, 212);
   g.fillStyle = '#16191c'; g.font = '600 26px Barlow, sans-serif'; L.forEach((l, i) => g.fillText(l, 34, 64 + i * 30));
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
@@ -2583,6 +2584,7 @@ const row = $('cardRow');
 function cardPage() { const pages = Math.max(1, Math.round(row.scrollWidth / row.clientWidth + 0.45) ); const pg = Math.min(pages, Math.round(row.scrollLeft / row.clientWidth) + 1); $('cPage').textContent = `${pg} / ${pages}`; document.querySelector('.cnav').style.visibility = row.scrollWidth > row.clientWidth + 4 ? 'visible' : 'hidden'; }
 $('cPrev').addEventListener('click', () => row.scrollBy({ left: -row.clientWidth, behavior: 'smooth' })); $('cNext').addEventListener('click', () => row.scrollBy({ left: row.clientWidth, behavior: 'smooth' }));
 row.addEventListener('scroll', cardPage, { passive: true }); addEventListener('resize', cardPage);
+if (CG) crazy.onUser(() => { if (crazy.userName) { $('mName').value = crazy.userName; whoChip(); } }); // v1.81.0
 whoChip(); cardPage();
 // v1.53: one game per page (Gravity Karts on /, Bumpy Karts on /bumpy, or baked into a CrazyGames build): no Chaos Club home page
 showSection(GAME === 'bumpy' ? 'bump' : 'menu'); document.title = CG ? 'Gravity Karts: No Engine' : `Chaos Club presents ${GAME_NAME}`; if (CG) applyCG($);
@@ -2594,15 +2596,17 @@ for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => AU.init(
 
 syncSeg(); buildTune(); applyQuality();
 // v1.80.0: a new player starts in a race, not in the menu (a room link still goes to the room). Wait a little for the kart and rider first.
-if (GAME === 'gravity' && isNewPlayer(getProgress().totals.races) && (CG || (location.hash.length < 2 && !crazy.inviteRoom && !crazy.instantMultiplayer))) {
-  await Promise.race([modelsIn, new Promise((r) => setTimeout(r, 6000))]); firstRace();
+const invited = (!CG && location.hash.length > 1) || crazy.inviteRoom || crazy.instantMultiplayer;
+if (GAME === 'gravity' && isNewPlayer(getProgress().totals.races)) {
+  if (invited) { S.assist = 'on'; syncSeg(); } // a friend's first race: straight to the room, with steering assist
+  else { await Promise.race([modelsIn, new Promise((r) => setTimeout(r, 6000))]); firstRace(); }
 }
 $('load').style.display = 'none'; crazy.loadingStop();
 if (!CG) lobby.openFromLink();
 // CrazyGames: a friend's invite link joins that room; "play with friends" from their site makes a room straight away
-if (CG) { for (const ev of ['touchend', 'click']) addEventListener(ev, () => { if (AU.ctx && AU.ctx.state !== 'running' && !introOpen()) AU.ctx.resume().catch(() => {}); }); } // friend rooms come later; and an iPhone call or app switch stops the sound until a tap starts it again
-else if (crazy.inviteRoom) lobby.joinCode(crazy.inviteRoom); else if (crazy.instantMultiplayer) lobby.instant();
-if (!CG) crazy.onJoinRoom((code) => lobby.joinCode(code));
+if (CG) for (const ev of ['touchend', 'click']) addEventListener(ev, () => { if (AU.ctx && AU.ctx.state !== 'running' && !introOpen()) AU.ctx.resume().catch(() => {}); }); // an iPhone call or app switch stops the sound until a tap starts it again
+if (crazy.inviteRoom) lobby.joinCode(crazy.inviteRoom); else if (crazy.instantMultiplayer) lobby.instant();
+crazy.onJoinRoom((code) => lobby.joinCode(code));
 requestAnimationFrame(frame);
 new MutationObserver(() => document.body.classList.toggle('resOpen', $('res').style.display === 'flex')).observe($('res'), { attributes: true, attributeFilter: ['style'] }); // v1.76.1: hide the race buttons while the results card is open
 globalThis.__gkInfo = () => ({ mem: [renderer.info.memory.geometries, renderer.info.memory.textures], sceneKids: scene.children.length, groundOk: !groundInfo || groundInfo.meshes.every((m) => m.material === groundInfo.mat && !m.userData.col && !m.userData.pos && m.frustumCulled), view: [scene.fog.near, scene.fog.far, camera.near, camera.far, renderer.toneMappingExposure, skyGroup.visible, scene.background === SKY, scene.fog.color === SKY].join(' '), drone: drone && { t: +((performance.now() - drone.t0) / 1000).toFixed(2), scen: SC.stats(), calls: renderer.info.render.calls, tris: renderer.info.render.triangles }, worldOk: builtTr === tr && builtKind === SCN(), track: tr.id, scene: SCN(), state, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, fps: Math.round(1000 / ftEma), quality: S.quality, mouse: [+mouseCam.yaw.toFixed(2), +mouseCam.pitch.toFixed(2)], ...SC.stats() }); // for the browser checks

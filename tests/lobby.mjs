@@ -39,7 +39,7 @@ test('two clients see each other; a wrong code gets an error', () => withServer(
   assert.deepEqual(names(a), ['Yash', 'Viraj']);
   assert.deepEqual(b.lobby, a.lobby);
   await c.send('join', { code: code === 'ZZZZ' ? 'YYYY' : 'ZZZZ' });
-  assert.match(c.err(), /No room/);
+  assert.match(c.err(), /has closed, or the code is wrong/);
   assert.equal(c.lobby, undefined);
 }));
 
@@ -65,7 +65,7 @@ test('name and colour can change in the lobby, but not to a taken colour', () =>
   const a = await client(srv, 'A', { color: 1 }), b = await client(srv, 'B', { color: 2 });
   await a.send('create'); await b.send('join', { code: a.lobby.code });
   await b.send('hello', { name: '  A very long nickname  ', color: 5 });
-  assert.equal(a.lobby.players[1].name, 'A very long');
+  assert.equal(a.lobby.players[1].name, 'A very long nickname');
   assert.equal(a.lobby.players[1].color, 5);
   await b.send('hello', { name: 'B', color: 1 });
   assert.match(b.err(), /colour/);

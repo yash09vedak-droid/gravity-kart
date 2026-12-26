@@ -19,11 +19,12 @@ export async function listFiles(dir, base = dir) {
   for (const e of await readdir(dir, { withFileTypes: true })) { const p = path.join(dir, e.name); if (e.isDirectory()) out.push(...await listFiles(p, base)); else out.push(path.relative(base, p)); }
   return out;
 }
-export async function checkBuild(dir, { ads = false } = {}) {
+export async function checkBuild(dir, { ads = false, server = '' } = {}) {
   const bad = [], files = await listFiles(dir); let bytes = 0;
   for (const f of files) {
     bytes += (await stat(path.join(dir, f))).size; if (!/\.(js|html|css|json)$/.test(f)) continue;
-    const s = await readFile(path.join(dir, f), 'utf8');
+    let s = await readFile(path.join(dir, f), 'utf8');
+    if (server) { if (s.includes(server + '/')) bad.push(`${f}: a link to a page on our own website`); s = s.split(server).join(''); } // v1.81.0: the address of the friends' rooms is allowed, pages there are not
     for (const [re, why] of ads ? BANNED : [...BANNED, ADS]) if (re.test(s)) bad.push(`${f}: ${why}`);
     if (f === 'index.html') {
       if (!/sdk\.crazygames\.com\/crazygames-sdk-v3\.js/.test(s)) bad.push('index.html: the CrazyGames SDK is missing');

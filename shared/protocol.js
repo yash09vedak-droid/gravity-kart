@@ -1,6 +1,6 @@
 // Messages shared by the server and the client. All are JSON objects with a type field `t`.
 export const MAX_PLAYERS = 8;
-export const NAME_MAX = 12;
+export const NAME_MAX = 20; // v1.81.0: CrazyGames usernames have up to 20 letters (was 12; the name boxes still stop at 12)
 export const COLORS = ['#2bb3c0', '#e8384f', '#ffb000', '#4a7bd8', '#8a5cf0', '#3fbf5a', '#f25fae', '#ff6a1a'];
 export const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no I or O: too easy to misread
 export const DEVICE_RULES = ['mixed', 'phones', 'pc'];

@@ -25,7 +25,7 @@ async function sizeOf(dir) { let bytes = 0, files = 0; for (const e of await rea
 const games = process.argv.slice(2).length ? process.argv.slice(2) : ['gravity', 'bumpy', 'dunk'];
 for (const g of games) {
   if (!DROP[g]) throw new Error(`unknown game ${g} (use gravity, bumpy or dunk)`);
-  process.env.PACK = g; process.env.VITE_GAME = g === 'dunk' ? '' : g; process.env.VITE_SERVER = g === 'gravity' ? '' : SERVER; // v1.79.0: Gravity Karts is solo on CrazyGames for now, so it talks to no server
+  process.env.PACK = g; process.env.VITE_GAME = g === 'dunk' ? '' : g; process.env.VITE_SERVER = SERVER; // the friends' rooms run on our server
   await build({ configFile: path.join(ROOT, 'vite.config.js'), logLevel: 'warn' });
   const out = path.join(ROOT, 'dist-cg', g);
   if (g === 'dunk') await rename(path.join(out, 'bridge.html'), path.join(out, 'index.html'));
@@ -40,7 +40,7 @@ for (const g of games) {
   }
   for (const f of DROP[g]) await rm(path.join(out, f), { recursive: true, force: true });
   if (g === 'gravity') { // stop here if anything CrazyGames forbids is in the build
-    const bad = await checkBuild(out, { ads: process.env.CG_ADS === '1' });
+    const bad = await checkBuild(out, { ads: process.env.CG_ADS === '1', server: SERVER });
     if (bad.length) { console.error('\nSTOP: this build breaks CrazyGames rules, do not upload it:\n' + bad.map((b) => '  - ' + b).join('\n')); process.exit(1); }
     console.log('CrazyGames rules check: passed');
   }

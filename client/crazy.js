@@ -3,9 +3,12 @@
 // Rules we follow (docs.crazygames.com): loading and gameplay events; midgame ads only between rounds; mute and pause during
 // an ad; a rewarded ad only when the player asks, and no reward if it fails; obey the muteAudio and disableChat settings;
 // instant multiplayer and invite links for the friends rooms.
+import { CG } from './which-game.js';
 let SDK = null;
 const state = { playing: false, loading: false, adBusy: false };
-const settingsCbs = new Set(), joinCbs = new Set();
+const settingsCbs = new Set(), joinCbs = new Set(), userCbs = new Set();
+let user = null, userReady = Promise.resolve();
+const gotUser = (u) => { user = u?.username ? u : null; for (const cb of userCbs) cb(); };
 
 export async function initCrazy() {
   const sdk = globalThis.CrazyGames?.SDK; if (!sdk) return false;
@@ -15,6 +18,10 @@ export async function initCrazy() {
     SDK = sdk;
     sdk.game.addSettingsChangeListener?.((s) => { for (const cb of settingsCbs) cb(s); });
     sdk.game.addJoinRoomListener?.((p) => { const code = roomOf(p); if (code) for (const cb of joinCbs) cb(code); });
+    if (safe(() => sdk.user.isUserAccountAvailable)) { // v1.81.0: their username is the name friends see in a room
+      safe(() => sdk.user.addAuthListener(gotUser));
+      userReady = Promise.race([Promise.resolve(safe(() => sdk.user.getUser())).then(gotUser).catch(() => {}), new Promise((r) => { setTimeout(r, 2500); })]);
+    }
     return true;
   } catch (e) { SDK = null; return false; }
 }
@@ -42,8 +49,15 @@ export const crazy = {
   midgame(pause) { return crazy.ad('midgame', pause); },
   rewarded(pause) { return crazy.ad('rewarded', pause); },
   get muteAudio() { return !!(SDK && SDK.game.settings?.muteAudio); },
-  get disableChat() { return !!(SDK && SDK.game.settings?.disableChat); },
+  get disableChat() { return CG || !!( // no typed chat at all in the CrazyGames build of Gravity Karts, only the six emotes
+    SDK && SDK.game.settings?.disableChat); },
   onSettings(cb) { settingsCbs.add(cb); },
+  // the signed-in player (CrazyGames), '' for a guest
+  get userName() { return user?.username || ''; },
+  get userReady() { return userReady; },
+  get canSignIn() { return !!SDK && !user && !!safe(() => SDK.user.isUserAccountAvailable); },
+  async signIn() { try { gotUser(await SDK.user.showAuthPrompt()); } catch { /* closed the window */ } },
+  onUser(cb) { userCbs.add(cb); },
   // multiplayer
   get instantMultiplayer() { return !!(SDK && SDK.game.isInstantMultiplayer); },
   get inviteRoom() { return SDK ? roomOf(SDK.game.inviteParams) : ''; },

@@ -82,7 +82,7 @@ export function startServer({ port = 8787, emptyRoomMs = 60000, heartbeatMs = 10
     }
     if (m.t === C2S.JOIN) {
       const code = cleanCode(m.code), room = rooms.get(code);
-      return room ? enter(c, room) : `No room with code ${code || '????'}.`;
+      return room ? enter(c, room) : `Room ${code || '????'} has closed, or the code is wrong. You can create a new one.`;
     }
     if (m.t === C2S.LEAVE) return leave(c);
     if (!c.room) return 'You are not in a room.';

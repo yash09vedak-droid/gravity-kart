@@ -660,6 +660,9 @@ body.touch .kbd{display:none}
 #menu.room .kmain>.kset:not(#lobby){display:none}
 #menu #lobby{position:static;left:auto;right:auto;top:auto;bottom:auto;transform:none;width:auto;max-height:100%;overflow-y:auto;z-index:auto;backdrop-filter:none;padding:14px 14px 16px;gap:8px;align-self:start}
 #menu #lobby #lStart,#menu #lobby #lReady{position:sticky;bottom:0;z-index:2} /* always in reach, the panel scrolls under it */
+/* v1.81.0: first things first. No room yet: name, Create, Join. In a room: code, invite and players, then the rest; Start or Ready always in view */
+#menu #lobby>*{order:5}#menu #lobby>.lhead{order:0}#menu #lobby>#lMsg{order:1}#menu #lobby>.lnm{order:2}#menu #lobby>#lEntry,#menu #lobby>#lRoomInfo{order:3}
+#menu #lobby.inroom>.lnm{order:4}#menu #lobby.inroom>#lRoom:not([hidden]){display:contents}#menu #lobby.inroom>#lRoom>*{order:6}#menu #lobby.inroom>#lRoom>.kgo{order:8}#menu #lobby.inroom>#lRoom>#lLeave{order:7}
 #menu #lobby .ltrack{display:none} /* the map cards on the left pick the room's map */
 #menu #lobby .kerb,#menu #lobby #lGame{display:none}
 #menu #lobby .note,#menu #lobby #lMsg{color:#d4f5df;margin:2px 4px}
@@ -1236,7 +1239,7 @@ body.drone #mapGroups .kmode:not(:hover):not(:focus-visible),body.drone #mapPick
 <div id="lobby" class="panel"><!-- v1.60.2: the friends' room panel. On the Gravity Karts page it sits inside the main menu in place of Race Setup, in the same row style -->
   <h2 class="lhead"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6zm15.5 0c0-2-.8-3.8-2.2-5.1 3.6-.6 6.7 1.6 6.7 5.1z"/></svg><span id="lTitle">Race with friends</span></h2>
   <div class="kerb"></div>
-  <div class="krow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.4 0-8 2.7-8 6v2h16v-2c0-3.3-3.6-6-8-6z"/></svg><label class="klbl" for="lName">Your name</label><input type="text" id="lName" maxlength="12" placeholder="Racer" autocomplete="off"></div>
+  <div class="krow lnm"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.4 0-8 2.7-8 6v2h16v-2c0-3.3-3.6-6-8-6z"/></svg><label class="klbl" for="lName">Your name</label><input type="text" id="lName" maxlength="12" placeholder="Racer" autocomplete="off"></div>
   <div class="krow kwide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A5.6 5.6 0 0 0 22 9.8C22 5.5 17.5 2 12 2zM6.5 12a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></svg><span class="klbl">Kart colour</span><div id="lColors"></div></div>
   <div class="krow kwide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a7 7 0 0 0-7 7v3H3v3h18v-3h-2v-3a7 7 0 0 0-7-7zm-1-2h2v3h-2z"/></svg><span class="klbl">Your look</span><div class="seg" id="lChars"></div></div><!-- v1.57: the mascot in your kart colour, wearing the head item you pick -->
   <p id="lMsg" role="status"></p>
@@ -1406,7 +1409,7 @@ body.drone #mapGroups .kmode:not(:hover):not(:focus-visible),body.drone #mapPick
   <table id="league"></table>
   <button class="btn" id="resWatch" hidden>👀 Watch racers still going</button>
   <button class="btn" id="rpOpen" hidden>🎬 Watch the replay</button>
-  <div class="seg"><button class="btn go" id="again" style="flex:1">Race again</button><button class="btn" id="toMenu">Menu</button></div>
+  <div class="seg"><button class="btn go" id="again" style="flex:1">Race again</button><button class="btn" id="resPals" type="button" hidden>With friends</button><button class="btn" id="toMenu">Menu</button></div>
 </div>
 
 <script type="module" src="./game.js"></script>

@@ -1,26 +1,28 @@
 // v1.79.0: what only the CrazyGames build of Gravity Karts shows differently (called from game.js when CG is true, never on our own site).
-// Solo racing first: friend rooms, chat, the phone controller, our fullscreen button and the tuning tools are off; texts say so.
+// Typed chat, the phone controller, our fullscreen button and the tuning tools are off; texts say so. v1.81.0: friend rooms are on.
 import { CHARACTERS, CHAR_BASE } from '../shared/protocol.js';
 
-const OFF = ['mOnline', 'mPad', 'bTune', 'bPhys', 'bFull', 'bChat', 'lobby']; // hidden, not removed: other code still refers to them
+const OFF = ['mPad', 'bTune', 'bPhys', 'bFull', 'bChat']; // hidden, not removed: other code still refers to them
 
 export function applyCG($) {
   document.body.classList.add('cg');
   const st = document.createElement('style'); st.textContent = CSS; document.head.append(st);
   for (const id of OFF) $(id)?.classList.add('cg-off'); // phone.js may have removed one already
   const q = (s) => document.querySelector(s), text = (s, html) => { const e = q(s); if (e) e.innerHTML = html; };
-  for (const s of ['#howBox .hfr', '#howBox .hbk', '#howBox .hwc']) { const h = q(s); h?.nextElementSibling?.remove(); h?.remove(); } // friends, Bumpy Karts, Dunk Dash
+  for (const s of ['#howBox .hbk', '#howBox .hwc']) { const h = q(s); h?.nextElementSibling?.remove(); h?.remove(); } // Bumpy Karts, Dunk Dash
+  { const h = q('#howBox .hfr')?.nextElementSibling; if (h) h.innerHTML = '<b>Race with friends</b> makes a room. Press <b>Copy invite link</b> and send it to your friends: it opens your room on a phone or PC. The host picks the map. Bots fill the empty seats.'; }
+  $('lCopy').lastChild.textContent = 'Copy invite link';
   for (const k of ['mouseInv', 'mouseSpd']) q(`#setBox .seg[data-k="${k}"]`)?.closest('.row').remove(); // for the other two games
-  document.querySelectorAll('#menu .keys li').forEach((li) => { if (/Online modes/.test(li.textContent)) li.remove(); else if (/tuning/.test(li.textContent)) li.innerHTML = '<b>C</b> camera &middot; <b>R</b> restart &middot; <b>V</b> mirror &middot; <b>M</b> sound'; });
+  document.querySelectorAll('#menu .keys li').forEach((li) => { if (/Online modes/.test(li.textContent)) li.innerHTML = 'With friends: <b>Q</b> power-ups, <b>E</b> balloon or oil, <b>X</b> boost'; else if (/tuning/.test(li.textContent)) li.innerHTML = '<b>C</b> camera &middot; <b>R</b> restart &middot; <b>V</b> mirror &middot; <b>M</b> sound'; });
   text('#menu .kmore .note', 'Tuck in close behind another kart to slipstream. Bump them on the hairpins.');
-  text('#menu .kpl p', '<b>1 &ndash; 8 Racers</b>You against up to 7 bots');
+  text('#menu .kpl p', '<b>1 &ndash; 8 Racers</b>You, your friends and bots');
   text('#menu .ktag', 'No engine.<br>Just gravity.');
   text('#misBox > .note', 'Coins come from racing. Finish all five in a tier to earn its title. Nothing is random and nothing costs real money.');
   text('label[for="mName"] small', 'Shown in your races'); text('#setBox .row[data-tab="you"] span.lbl small', 'Who drives your kart');
   // the ten characters are picked in the friends' room panel on our site; here they join the rider list in Settings
   const riders = q('#setBox .seg[data-k="char"]'); CHARACTERS.forEach(([, name], i) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.v = CHAR_BASE + i; b.textContent = name; riders.append(b); });
   const p = document.createElement('div'); p.className = 'row'; p.dataset.tab = 'you'; p.hidden = true; p.id = 'cgPriv'; // the You tab
-  p.innerHTML = '<span class="lbl">Privacy<small>Your name, settings, coins and progress stay in this browser. This game does not send them to us. CrazyGames has its own privacy policy.</small></span>';
+  p.innerHTML = '<span class="lbl">Privacy<small>Your settings, coins and progress stay in this browser. While you are in a friends\' room, your player name, kart and driving go through our server to the others in the room; nothing is kept after the room closes. CrazyGames has its own privacy policy.</small></span>';
   riders.closest('.row').after(p);
 }
 
@@ -32,7 +34,7 @@ const CSS = `
 #setBox.pB #cgPriv[hidden]{display:none}
 #setBox.pB #cgPriv .lbl{display:block;width:auto;max-width:none}
 #setBox.pB #cgPriv small{display:block;font-size:13px;margin-top:3px}
-#menu.hz .hzplay{justify-content:center}
+.lwho{display:flex;gap:6px;align-items:center;flex:1;min-width:0}#lobby .lwho #lName{flex:1 1 auto;width:auto;min-width:0}#lobby .lwho .btn{white-space:nowrap;padding:0 14px;font-size:14px;min-height:40px}.lwho [hidden]{display:none}
 body.cg #phys .pt small,body.cg #dNote,body.cg #sNote,body.cg #emoBar small{font-size:11px}
 body.cg.touch #phys{font-size:11px}
 body.cg:not(.touch) #cd{padding-top:42vh}

@@ -81,6 +81,7 @@ function tex(w, h, draw, rep) {
   return t;
 }
 // ---------- sky, clouds and distant hills: one group that follows the camera, so it never gets closer ----------
+let drone = null, groundInfo = null; // v1.77.1: the menu's drone flight, and what it needs to continue the ground past its edge
 const skyGroup = new THREE.Group(); scene.add(skyGroup);
 {
   const g = new THREE.SphereGeometry(850, 24, 14), pos = g.attributes.position, cols = new Float32Array(pos.count * 3), top = new THREE.Color('#3f86c9'), mid = new THREE.Color('#9fcbe9'), hor = new THREE.Color('#f1e4c8'), c = new THREE.Color();
@@ -97,7 +98,7 @@ const skyGroup = new THREE.Group(); scene.add(skyGroup);
 const cloudTex = tex(256, 128, (g, w, h) => { for (let i = 0; i < 16; i++) { const x = 50 + Math.random() * 156, y = 46 + Math.random() * 30, r = 22 + Math.random() * 26, gr = g.createRadialGradient(x, y, 2, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,.95)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); } });
 const clouds = []; for (let i = 0; i < 14; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTex, transparent: true, depthWrite: false, fog: false, opacity: 0.9 })); const a = Math.random() * 6.283, d = 250 + Math.random() * 450; sp.position.set(Math.cos(a) * d, 120 + Math.random() * 140, Math.sin(a) * d); const w = 160 + Math.random() * 200; sp.scale.set(w, w * 0.45, 1); skyGroup.add(sp); clouds.push(sp); }
 const skyFloor = skyGroup.children.find((c) => c.geometry?.type === 'CircleGeometry'); SC.initSky(skyGroup, camera); // the cone hills go; two bands of painted jungle come
-function updSky(dt) { skyGroup.position.copy(camera.position); if (drone) skyGroup.position.y = Math.min(camera.position.y, drone.c.y + 30); if (skyFloor) skyFloor.visible = !drone; /* v1.76.2: in the drone flight the sky's floor (62 m under the camera) would cover the map */ for (const c of clouds) { c.position.x += dt * 3; if (c.position.x > 700) c.position.x = -700; } } // the whole sky follows the camera; clouds drift
+function updSky(dt) { skyGroup.position.copy(camera.position); for (const c of clouds) { c.position.x += dt * 3; if (c.position.x > 700) c.position.x = -700; } } // the whole sky follows the camera; clouds drift
 // Reflections for the glossy kart materials (Medium and High): a small environment map made once from the sky itself
 let envTex = null;
 function setEnv() {
@@ -367,23 +368,27 @@ function buildWorld() {
     const [c1, c2, c3] = SC.groundColors(SCN()), soil = SC.soilColor(SCN()), c = new THREE.Color(); // the scene's ground colours; soil by the road
     const cSand = new THREE.Color(SC.LOOK.coast.sand), cWet = new THREE.Color('#c9b07a'), cRock = new THREE.Color(SC.LOOK.coast.rock), cRockHi = new THREE.Color(SC.LOOK.coast.rockHi);
     const mat = wlam({ vertexColors: true, map: SC.groundTexture(SCN()) });
-    for (const t of tiles) {
-      const [tx, tz] = t.split(',').map(Number), g = new THREE.PlaneGeometry(TILE, TILE, SEG, SEG); g.rotateX(-Math.PI / 2);
-      const pa = g.attributes.position; const cols = new Float32Array(pa.count * 3);
-      for (let i = 0; i < pa.count; i++) {
-        const x = pa.getX(i) + (tx + 0.5) * TILE, z = pa.getZ(i) + (tz + 0.5) * TILE; const r = groundAt(x, z);
+    const tint = (x, z, r) => { // the ground's colour at a point
         const patch = Math.sin(x * 0.013 + z * 0.007) * Math.cos(z * 0.011 - x * 0.004); // big soft patches, so the hills are not one flat colour
-        pa.setXYZ(i, x, r.y, z); c.copy(c1).lerp(c2, Math.min(1, Math.max(0, (r.d - 8) / 40)) * 0.45 + Math.max(0, patch) * 0.35 + Math.random() * 0.1).lerp(c3, Math.max(0, -patch) * 0.5); c.lerp(soil, Math.max(0, 1 - Math.max(0, r.d - tr.halfW) / 5) * 0.8);
+        c.copy(c1).lerp(c2, Math.min(1, Math.max(0, (r.d - 8) / 40)) * 0.45 + Math.max(0, patch) * 0.35 + Math.random() * 0.1).lerp(c3, Math.max(0, -patch) * 0.5); c.lerp(soil, Math.max(0, 1 - Math.max(0, r.d - tr.halfW) / 5) * 0.8);
         if (coast) { // sand by the sea, bare rock high on the mountains
           const high = r.y - (r.by - 1);
           if (r.y < seaY + 2.2) c.copy(cSand).lerp(cWet, Math.max(0, Math.min(1, (seaY + 0.6 - r.y) / 1.2)) * 0.6);
           else if (r.y < seaY + 4) c.lerp(cSand, (seaY + 4 - r.y) / 1.8);
           if (r.coast === 'land' && high > 18) c.lerp(cRock, Math.min(0.85, (high - 18) / 30)).lerp(cRockHi, Math.max(0, Math.min(0.6, (high - 60) / 60)));
         }
+    };
+    groundInfo = { groundAt, tiles, TILE, mat, meshes: [], c, tint, c1, c2, coast: coast && { seaY, seaW, fx: tr.px[iF], fz: tr.pz[iF], tx: tfx / tfl, tz: tfz / tfl } }; // v1.77.1: for the menu's drone flight
+    for (const t of tiles) {
+      const [tx, tz] = t.split(',').map(Number), g = new THREE.PlaneGeometry(TILE, TILE, SEG, SEG); g.rotateX(-Math.PI / 2);
+      const pa = g.attributes.position; const cols = new Float32Array(pa.count * 3);
+      for (let i = 0; i < pa.count; i++) {
+        const x = pa.getX(i) + (tx + 0.5) * TILE, z = pa.getZ(i) + (tz + 0.5) * TILE; const r = groundAt(x, z);
+        pa.setXYZ(i, x, r.y, z); tint(x, z, r);
         cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
       }
       g.setAttribute('color', new THREE.BufferAttribute(cols, 3)); g.computeVertexNormals(); g.computeBoundingSphere();
-      const m = new THREE.Mesh(g, mat); m.receiveShadow = true; world.add(m); // each tile is culled on its own when out of view
+      const m = new THREE.Mesh(g, mat); m.receiveShadow = true; world.add(m); groundInfo.meshes.push(m); // each tile is culled on its own when out of view
     }
   }
   if (tr.scenery || tr.bridge) buildMisty({ tr, world, sample, worldPos, strip, wlam, groundAt, SC, kerbTex, roadTex, worldTex, quality: S.quality }); // v1.50: Misty Pass dressing
@@ -1088,7 +1093,7 @@ function adapt(ms) {
   if (slowT > 1200 && resScale > 0.5) { resScale = Math.max(0.5, resScale - 0.12); slowT = 0; ftEma = 18; setPR(); }
   else if (fastT > 4000 && resScale < 1) { resScale = Math.min(1, resScale + 0.08); fastT = 0; setPR(); }
 }
-function applyScene() { // light, fog, sky and backdrop for the chosen scene and quality
+function applyScene() { droneStop(); // light, fog, sky and backdrop for the chosen scene and quality
   SC.applyLook({ scene, SKY, hemi, sun, floor: skyFloor, dome: skyGroup.children[0] }, SCN(), S.quality);
   envTex?.dispose(); envTex = null; setEnv(); // the glossy karts reflect this sky
   if (state === 'sumo') sumoLook(true); // a settings change while Bumpy Karts is on screen keeps the indoor look
@@ -1510,7 +1515,7 @@ function homeTick(t) {
   const W = innerWidth, H = innerHeight, narrow = W < 900; // the pair sits right of the title on wide screens, under it on phones
   const ax = $('menu').classList.contains('room') ? 0.44 : HOME.at[0]; // v1.62: in a friends' room the room panel takes the right side
   camera.setViewOffset(W, H, -(ax - 0.5) * W * (narrow ? 0 : 1), (0.5 - (narrow ? 0.54 : HOME.at[1])) * H, W, H);
-  if (drone) droneCam(C, W, H);
+  if (drone) droneCam(W, H);
   const b = homeBuddy; if (!b) return;
   b.body.position.y = b.rest.bodyY + Math.abs(Math.sin(t * 2.2)) * 0.05; b.body.rotation.z = Math.sin(t * 1.1) * 0.06; // a happy little bounce
   b.arms[1].rotation.copy(b.rest.arms[1]); b.arms[1].rotation.z += HOME_WAVE.up + Math.sin(t * 7) * HOME_WAVE.swing; // waving
@@ -1518,45 +1523,96 @@ function homeTick(t) {
 }
 const HOME_WAVE = { up: 2.3, swing: 0.35 };
 
-// ---------- v1.76.2: drone flight over the map you pick in the menu ----------
-// Lifts off the start line to a satellite view straight down on the whole layout, circles it like a drone, then glides back to your kart.
-// Tap the scene (or pick another map, or press Start) to skip. Phones and PCs draw the same scene; nothing new is loaded.
-const DRONE = { up: 1.8, sat: 1.4, orbit: 5.2, back: 1.6, h: 1.25, tilt: 0.12, orbitH: 0.8, orbitTurn: 0.9, at: 0.36 }; // seconds per phase; heights as x track radius
-let drone = null;
+// ---------- v1.76.2, rebuilt v1.77.1: drone flight over the map you pick in the menu ----------
+// Fades to a satellite view of the whole layout while a line draws the route (green dot = start, red = finish), tilts down and circles it
+// like a drone, then fades back to your kart. The camera distance is worked out every frame from the track's own shape, so the whole map
+// always fits the free part of the screen. Tap the scene, pick another map or press Start to skip.
+const DRONE = { sat: 2.4, orbit: 5, fade: 0.3, draw: 1.7, pitch: 50, turn: 110, long: 40, pad: 1.08 }; // seconds; degrees (pitch at the end, how far it circles, the same for long thin maps); room round the map
+const dEase = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * x * (x * (6 * x - 15) + 10); };
+const dDir = (a, e, v) => v.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)); // from the map's middle to the camera
+function droneSafe() { // the part of the screen no menu piece covers, as fractions
+  const W = innerWidth, H = innerHeight, box = (q) => { const e = document.querySelector(q); return e?.offsetParent ? e.getBoundingClientRect() : null; };
+  const top = box('#menu .ktrkinfo'), go = box('#menu .hzplay'), title = box('#menu .ktitle'), room = $('menu').classList.contains('room') ? box('#lobby') : null;
+  const y0 = (top ? top.bottom : H * 0.15) + 10, y1 = Math.max(y0 + H * 0.3, (go ? go.top : H * 0.85) - 12), x0 = Math.min(W * 0.25, title ? title.right + 10 : W * 0.05), x1 = Math.max(x0 + W * 0.3, room ? room.left - 16 : W * 0.96);
+  return { x: (x0 + x1) / 2 / W, y: (y0 + y1) / 2 / H, w: (x1 - x0) / W, h: (y1 - y0) / H };
+}
+function droneDist(d, a, e, S) { // how far back the camera must be for every point of the track to fit
+  const ty = Math.tan(HOME.fov * Math.PI / 360), tx = ty * (innerWidth / innerHeight) * S.w; let D = 60;
+  dDir(a, e, dD); dR.set(Math.cos(a), 0, -Math.sin(a)); dU.crossVectors(dD, dR);
+  for (const q of d.pts) D = Math.max(D, Math.abs(q.dot(dR)) * DRONE.pad / tx + q.dot(dD), Math.abs(q.dot(dU)) * DRONE.pad / (ty * S.h) + q.dot(dD));
+  return D;
+}
+const dD = new THREE.Vector3(), dR = new THREE.Vector3(), dU = new THREE.Vector3();
+function droneRibbon(pts, w, color, order, lift) { // a flat line along the track, drawn over the trees
+  const n = pts.length, pos = new Float32Array(n * 6), idx = [];
+  for (let i = 0; i < n; i++) {
+    const p = pts[Math.max(0, i - 1)], q = pts[Math.min(n - 1, i + 1)], l = Math.hypot(q.x - p.x, q.z - p.z) || 1, nx = -(q.z - p.z) / l * w / 2, nz = (q.x - p.x) / l * w / 2, c = pts[i];
+    pos.set([c.x + nx, c.y + lift, c.z + nz, c.x - nx, c.y + lift, c.z - nz], i * 6); if (i) { const k = i * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, fog: false, depthTest: false, depthWrite: false, transparent: true, side: THREE.DoubleSide, toneMapped: false })); m.renderOrder = order; m.frustumCulled = false; return m;
+}
+function droneGround(c, reach, pts) { // the ground stops about 200 m from the road: carry it on, smoothly and ever more coarsely, as far as the flight can see
+  const { groundAt, tiles, TILE, tint, c: col0, coast } = groundInfo, SEG = 8, pos = [], col = [], uv = [], idx = [], T = [...tiles].map((t) => t.split(',').map(Number)), step = Math.max(1, Math.floor(pts.length / 60)), P = pts.filter((_, i) => i % step === 0 || i === pts.length - 1);
+  const sm = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+  const far = (x, z) => { // heights averaged over the whole track, so there are no folds where the nearest piece of road changes
+    let w = 0, y = 0, d2 = 1e18; for (const p of P) { const q = (p.x - x) ** 2 + (p.z - z) ** 2, k = 1 / (q + 4e4) ** 2; w += k; y += k * p.y; if (q < d2) d2 = q; } const by = y / w, d = Math.sqrt(d2);
+    if (!coast) return { d, y: by + 29, by };
+    const seaward = sm(((x - coast.fx) * coast.seaW[0] + (z - coast.fz) * coast.seaW[1]) / 300 + 0.5), past = sm(((x - coast.fx) * coast.tx + (z - coast.fz) * coast.tz) / 300), k = Math.max(seaward, past), low = by - 50 + (coast.seaY - 6 - by + 50) * sm((d - 150) / 900);
+    const y1 = by + 140 + (low - by - 140) * k; return { d, y: y1, by, coast: k > 0.5 ? 'sea' : 'land' };
+  };
+  const block = (x0, z0, n) => { // n tiles wide; split while it touches the real ground
+    const hit = T.some(([a, b]) => a >= x0 && a < x0 + n && b >= z0 && b < z0 + n); if (hit) { if (n > 1) { const h = n / 2; for (const [i, j] of [[0, 0], [h, 0], [0, h], [h, h]]) block(x0 + i, z0 + j, h); } return; }
+    const o = pos.length / 3, N = SEG + 3; // one extra ring: a lip that tucks 30 m under the neighbour, so no gap shows where two pieces meet
+    for (let J = -1; J <= SEG + 1; J++) for (let I = -1; I <= SEG + 1; I++) {
+      const i = Math.max(0, Math.min(SEG, I)), j = Math.max(0, Math.min(SEG, J)), lip = i !== I || j !== J, gx = x0 + n * i / SEG, gz = z0 + n * j / SEG, x = gx * TILE, z = gz * TILE, edge = T.some(([a, b]) => gx >= a && gx <= a + 1 && gz >= b && gz <= b + 1), r = edge ? groundAt(x, z) : far(x, z);
+      tint(x, z, r); pos.push(x + (I - i) * 30, r.y - (lip ? 10 : 0), z + (J - j) * 30); col.push(col0.r, col0.g, col0.b); uv.push(i / SEG * n, 1 - j / SEG * n);
+      if (I <= SEG && J <= SEG) { const v = o + (J + 1) * N + I + 1, w = v + N; idx.push(v, w, v + 1, w, w + 1, v + 1); }
+    }
+  };
+  let n = 1; while (n * TILE < reach) n *= 2; const cx = Math.round(c.x / TILE), cz = Math.round(c.z / TILE); for (const [i, j] of [[-n, -n], [0, -n], [-n, 0], [0, 0]]) block(cx + i, cz + j, n);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+  const m = new THREE.Mesh(g); m.frustumCulled = false; return m;
+}
 function droneStart() {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { drone = null; return; }
-  const pts = [], n = 64, F = finishS(tr); let cx = 0, cy = 0, cz = 0;
-  for (let i = 0; i <= n; i++) { kartFrame({ s: F * i / n, d: 0, psi: 0, h: 0, vy: 0, v: 1 }); pts.push(vP.clone()); cx += vP.x; cy += vP.y; cz += vP.z; }
-  const c = new THREE.Vector3(cx, cy, cz).divideScalar(n + 1); let r = 30;
-  for (const q of pts) r = Math.max(r, Math.hypot(q.x - c.x, q.z - c.z), Math.abs(q.y - c.y) * 0.8);
-  kartFrame({ s: 0, d: 0, psi: 0, h: 0, vy: 0, v: 1 }); const a0 = Math.atan2(vP.x - c.x, vP.z - c.z); // start the orbit from the start line's side
-  droneStop(); drone = { t0: performance.now(), c, r, a0, fog: null, far: camera.far, near: camera.near };
+  droneStop(); if (!groundInfo || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const F = finishS(tr), n = Math.min(900, Math.max(120, Math.round(F / 6))), raw = [], lo = new THREE.Vector3(1e9, 1e9, 1e9), hi = lo.clone().negate();
+  for (let i = 0; i <= n; i++) { kartFrame({ s: F * i / n, d: 0, psi: 0, h: 0, vy: 0, v: 1 }); raw.push(vP.clone()); lo.min(vP); hi.max(vP); }
+  const c = lo.add(hi).multiplyScalar(0.5), d = { t0: performance.now(), c, pts: raw.filter((_, i) => i % 6 === 0 || i === n).map((q) => q.clone().sub(c)), a0: 0, group: new THREE.Group() };
+  const S = droneSafe(), top = Math.PI / 2 - 0.02; let best = 1e9;
+  for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2, D = droneDist(d, a, top, S), s0 = d.pts[0], early = s0.dot(dU) - s0.dot(dR); if (D * (early > 0 ? 1 : 1.02) < best) { best = D * (early > 0 ? 1 : 1.02); d.a0 = a; } } // the way round that shows it biggest; the start toward the top left
+  const D0 = droneDist(d, d.a0, top, S), px = 2 * Math.tan(HOME.fov * Math.PI / 360) * D0 / innerHeight, w = Math.max(2.4, px * Math.max(4, innerHeight * 0.006)); // at least 4 px wide on any screen
+  let ex = 1, ey = 1; dDir(d.a0, top, dD); dR.set(Math.cos(d.a0), 0, -Math.sin(d.a0)); dU.crossVectors(dD, dR); for (const q of d.pts) { ex = Math.max(ex, Math.abs(q.dot(dR))); ey = Math.max(ey, Math.abs(q.dot(dU))); }
+  d.turn = ex > ey * 2.5 ? DRONE.long : DRONE.turn; // a long thin map only swings a little, or you would look at it end-on
+  d.lines = [droneRibbon(raw, w * 1.9, '#10131c', 6, 1.5), droneRibbon(raw, w, '#ffd84a', 7, 1.5)]; d.group.add(...d.lines);
+  const dot = (p, color, show) => { const g = new THREE.Group(); [[2.5, '#10131c', 8], [1.9, color, 9]].forEach(([k, col, o]) => { const m = new THREE.Mesh(new THREE.CircleGeometry(w * k, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: col, fog: false, depthTest: false, depthWrite: false, transparent: true, toneMapped: false })); m.renderOrder = o; g.add(m); }); g.position.copy(p); g.position.y += 1.5; g.visible = show; d.group.add(g); return g; };
+  dot(raw[0], '#3ddc5a', true); d.end = dot(raw[n], '#ff4040', false);
+  const flat = new THREE.MeshBasicMaterial({ vertexColors: true, map: groundInfo.mat.map, color: SCN() === 'jungle' ? '#dedede' : '#b4b4b4' }), apron = droneGround(c, D0 * 3.5, raw); apron.material = flat; d.group.add(apron); scene.add(d.group); // from the air the ground is drawn without light and shadow, like a satellite picture: its small folds would show as dark stripes
+  d.ground = groundInfo.meshes; d.lit = groundInfo.mat; for (const m of d.ground) m.material = flat;
+  Object.assign(d, { fog: [scene.fog.near, scene.fog.far], bg: scene.background, fogC: scene.fog.color, far: camera.far, near: camera.near, expo: renderer.toneMappingExposure });
+  skyGroup.visible = false; scene.background = scene.fog.color = groundInfo.c1.clone().lerp(groundInfo.c2, 0.6).multiplyScalar(SCN() === 'jungle' ? 0.5 : 0.42); renderer.toneMappingExposure = d.expo * 1.4; // haze and backdrop in the ground's own colour, so tile seams and the far edge never show
+   SC.setAerial(true); document.body.classList.add('drone');
+  drone = d;
 }
 function droneStop() {
-  if (!drone) return; if (drone.fog) { scene.fog.near = drone.fog[0]; scene.fog.far = drone.fog[1]; } camera.far = drone.far; camera.near = drone.near; camera.updateProjectionMatrix(); drone = null;
+  const d = drone; if (!d) return; drone = null;
+  scene.fog.near = d.fog[0]; scene.fog.far = d.fog[1]; scene.background = d.bg; scene.fog.color = d.fogC; camera.far = d.far; camera.near = d.near; camera.up.set(0, 1, 0); camera.updateProjectionMatrix();
+  for (const m of d.ground) m.material = d.lit;
+  scene.remove(d.group); d.group.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+  skyGroup.visible = true; renderer.toneMappingExposure = d.expo; SC.setAerial(false); document.body.classList.remove('drone'); $('c').style.opacity = '';
 }
-const dEase = (x) => x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2;
-function droneCam(home, W, H) {
-  const D = DRONE, d = drone, t = (performance.now() - d.t0) / 1000, T1 = D.up, T2 = T1 + D.sat, T3 = T2 + D.orbit, T4 = T3 + D.back;
-  if (t >= T4 || state !== 'menu') { droneStop(); return; }
-  if (!d.fog && scene.fog) { d.fog = [scene.fog.near, scene.fog.far]; }
-  const span = d.r * 6; if (scene.fog) { scene.fog.near = Math.max(d.fog[0], d.r * 1.2); scene.fog.far = Math.max(d.fog[1], span); }
-  if (camera.far < span) { camera.far = span; camera.updateProjectionMatrix(); }
-  const homePos = camera.position.clone(), c = d.c, R = d.r;
-  const sat = (a, hgt, tilt) => new THREE.Vector3(c.x + Math.sin(a) * R * tilt, c.y + R * hgt, c.z + Math.cos(a) * R * tilt); // above the middle, a little toward angle a
-  const satPos = sat(d.a0, D.h, D.tilt);
-  let pos, look, k;
-  if (t < T1) { k = dEase(t / T1); pos = homePos.lerp(satPos, k); look = home.clone().lerp(c, k); }
-  else if (t < T2) { pos = satPos; look = c.clone(); }
-  else if (t < T3) { k = dEase((t - T2) / D.orbit); const a = d.a0 + k * D.orbitTurn * Math.PI; pos = sat(a, D.h + (D.orbitH - D.h) * Math.min(1, k * 2.5), D.tilt + (0.95 - D.tilt) * Math.min(1, k * 2.5)); look = c.clone(); }
-  else { k = dEase((t - T3) / D.back); const a = d.a0 + D.orbitTurn * Math.PI; pos = sat(a, D.orbitH, 0.95).lerp(homePos, k); look = c.clone().lerp(home, k); }
-  const nr = Math.max(d.near, pos.distanceTo(look) * 0.03); if (Math.abs(camera.near - nr) > 0.05) { camera.near = nr; camera.updateProjectionMatrix(); } // high up: a bigger near distance, or the ground and the road (a few cm above it) flicker into each other
-  camera.position.copy(pos); const down = Math.abs(pos.y - look.y) / Math.max(1e-3, pos.distanceTo(look)) > 0.97;
-  camera.up.set(down ? Math.sin(d.a0 + Math.PI) : 0, down ? 0 : 1, down ? Math.cos(d.a0 + Math.PI) : 0); camera.lookAt(look); // straight down: keep the start line at the bottom of the screen
-  const w = t < T1 ? dEase(t / T1) : t < T3 ? 1 : 1 - dEase((t - T3) / D.back); // frame the map in the upper part of the screen, clear of the menu cards
-  const off = camera.view ? camera.view.offsetY : 0; camera.setViewOffset(W, H, camera.view ? camera.view.offsetX * (1 - w) : 0, off * (1 - w) + (0.5 - D.at) * H * w, W, H);
+function droneCam(W, H) {
+  const d = drone, t = (performance.now() - d.t0) / 1000, end = DRONE.sat + DRONE.orbit; if (t >= end) { droneStop(); return false; }
+  const k = dEase((t - DRONE.sat) / DRONE.orbit), top = Math.PI / 2 - 0.02, e = top + (DRONE.pitch * Math.PI / 180 - top) * dEase((t - DRONE.sat) / (DRONE.orbit * 0.6)), a = d.a0 + k * d.turn * Math.PI / 180;
+  const S = droneSafe(), D = droneDist(d, a, e, S); // also leaves the view's axes in dD, dR, dU
+  camera.position.copy(d.c).addScaledVector(dD, D); camera.up.copy(dU); camera.lookAt(d.c); camera.near = D * 0.08; camera.far = D * 6;
+  scene.fog.near = D * 1.3; scene.fog.far = D * 2.8; // only the far distance turns to haze
+  camera.setViewOffset(W, H, (0.5 - S.x) * W, (0.5 - S.y) * H, W, H);
+  const n = d.lines[0].geometry.index.count, m = Math.floor(n / 6 * Math.min(1, t / DRONE.draw)) * 6; for (const l of d.lines) l.geometry.setDrawRange(0, m); d.end.visible = m >= n;
+  $('c').style.opacity = String(Math.max(0, Math.min(1, t / DRONE.fade, (end - t) / DRONE.fade)));
+  return true;
 }
-$('c')?.addEventListener('pointerdown', () => { if (drone && state === 'menu') droneStop(); });
+addEventListener('pointerdown', (e) => { if (drone && !e.target.closest?.('button,a,input,label,.panel,.kpick')) droneStop(); }); // tap the scene to skip (the menu layer lies over the canvas, so listen on the page)
 
 // ---------- Chaos Club home backdrop: all three games in one scene (client/home-scene.js), from the games' own models ----------
 let party = null, homeFloor = null; // the rink floor texture is kept between visits
@@ -2305,7 +2361,7 @@ function frame(now) {
   } else if (state === 'replay') replayFrame(dt, t);
   else if (state === 'sumo' || sumo.demoing()) { sumo.frame(dt); AU.update(null); } // a match, or the bots' match behind the Bumpy Karts menu
   else AU.update(null);
-  phone.tick(); AU.score(); updCamera(dt, t); updSky(dt); mouseCam.tick(dt); SC.tickSea(dt); SC.update(camera.position, dt, race && player ? Math.abs(player.v) : 0, !!race && (state === 'race' || state === 'online')); updEmotes(dt); updSays(dt); callerTick(dt);
+  phone.tick(); AU.score(); if (drone && !homeOn()) droneStop(); updCamera(dt, t); updSky(dt); mouseCam.tick(dt); SC.tickSea(dt); SC.update(camera.position, dt, race && player ? Math.abs(player.v) : 0, !!race && (state === 'race' || state === 'online')); updEmotes(dt); updSays(dt); callerTick(dt);
   renderer.render(scene, camera);
   if (state !== 'replay' && state !== 'sumo' && !sumo.demoing()) drawMirror();
 }
@@ -2507,4 +2563,4 @@ if (crazy.inviteRoom) lobby.joinCode(crazy.inviteRoom); else if (crazy.instantMu
 crazy.onJoinRoom((code) => lobby.joinCode(code));
 requestAnimationFrame(frame);
 new MutationObserver(() => document.body.classList.toggle('resOpen', $('res').style.display === 'flex')).observe($('res'), { attributes: true, attributeFilter: ['style'] }); // v1.76.1: hide the race buttons while the results card is open
-globalThis.__gkInfo = () => ({ drone: drone && { r: Math.round(drone.r), c: drone.c.toArray().map(Math.round), t: +((performance.now() - drone.t0) / 1000).toFixed(2), cam: camera.position.toArray().map(Math.round), far: camera.far, fog: scene.fog && [Math.round(scene.fog.near), Math.round(scene.fog.far)] }, worldOk: builtTr === tr && builtKind === SCN(), track: tr.id, scene: SCN(), state, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, fps: Math.round(1000 / ftEma), quality: S.quality, mouse: [+mouseCam.yaw.toFixed(2), +mouseCam.pitch.toFixed(2)], ...SC.stats() }); // for the browser checks
+globalThis.__gkInfo = () => ({ view: [scene.fog.near, scene.fog.far, camera.near, camera.far, renderer.toneMappingExposure, skyGroup.visible, scene.background === SKY, scene.fog.color === SKY].join(' '), drone: drone && { t: +((performance.now() - drone.t0) / 1000).toFixed(2), scen: SC.stats(), calls: renderer.info.render.calls, tris: renderer.info.render.triangles }, worldOk: builtTr === tr && builtKind === SCN(), track: tr.id, scene: SCN(), state, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, fps: Math.round(1000 / ftEma), quality: S.quality, mouse: [+mouseCam.yaw.toFixed(2), +mouseCam.pitch.toFixed(2)], ...SC.stats() }); // for the browser checks

@@ -116,9 +116,15 @@ export function build(ctx) {
     group.add(mesh); culls.push({ mesh, band, c: mesh.boundingSphere.center, r: mesh.boundingSphere.radius, range: T.range[band] }); info.instances += n; info.meshes++;
   }
 }
-let acc = 99;
+let acc = 99, aerial = false;
+const AERIAL_TRIS = 1.2e6;
+export function setAerial(on) { // v1.77.1: the menu's drone flight: trees along the whole track, no small plants (specks from up there); a long map's forest is thinned evenly to stay light
+  aerial = on; acc = 99; const tri = (e) => e.mesh.geometry.getAttribute('position').count / 3 * (e.n ??= e.mesh.count); let sum = 0; for (const e of culls) if (e.band > 0) sum += tri(e);
+  const k = on ? Math.min(1, AERIAL_TRIS / Math.max(1, sum)) : 1; for (const e of culls) { e.n ??= e.mesh.count; e.mesh.count = e.band > 0 ? Math.max(1, Math.round(e.n * k)) : e.n; }
+  if (seaMesh) seaMesh.scale.setScalar(on ? 12 : 1); // and the sea reaches past the edge of the view
+}
 export function update(camPos, dt, speed, active) {
-  if ((acc += dt) > 0.1) { acc = 0; for (const e of culls) e.mesh.visible = Math.hypot(camPos.x - e.c.x, camPos.z - e.c.z) < e.range + e.r; }
+  if ((acc += dt) > 0.1) { acc = 0; for (const e of culls) e.mesh.visible = aerial ? e.band > 0 : Math.hypot(camPos.x - e.c.x, camPos.z - e.c.z) < e.range + e.r; }
   if (snow) {
     snow.visible = active && curKind === 'snow' && snowN > 0; if (!snow.visible) return;
     const a = snow.geometry.attributes.position.array, t = performance.now() / 1000;

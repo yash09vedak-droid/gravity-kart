@@ -1,4 +1,4 @@
-# Chaos Club: full handoff (v1.77.1, 26 Dec 2026)
+# Chaos Club: full handoff (v1.78.0, 26 Dec 2026)
 
 **Paste this whole file into a new Claude chat (or a new Claude Project's instructions) to continue.** It is written to stand on its own: the new account has none of the old Project docs or memory. Everything needed is either here or in the repo (`docs/`, `changelog-v*.md`).
 
@@ -44,15 +44,15 @@
 ```
 cd "C:\YASH VEDAK\Game development\GKO\Claude downloads\gravity-kart-v1.7\gravity-kart"
 git pull origin main
-Expand-Archive "C:\Users\Yash Vedak\Downloads\chaos-v1.77.2.zip" -DestinationPath . -Force
+Expand-Archive "C:\Users\Yash Vedak\Downloads\chaos-v1.78.1.zip" -DestinationPath . -Force
 git status
 git add -A
-git commit -m "v1.77.2: <one line of what changed>"
+git commit -m "v1.78.1: <one line of what changed>"
 git push origin main
 ```
   List the files `git status` should show. If stray `.blend`/`.blend1` files appear, use `git add <file list>` instead of `-A`. "LF will be replaced by CRLF" warnings are harmless.
 - **Every build:** bump `package.json` version, write `changelog-vX.Y.Z.md` at the repo root, and update this `HANDOFF.md` (section 9 "Current state").
-- **Version numbers:** next is **v1.77.2** for small fixes, **v1.78.0** for the next feature build.
+- **Version numbers:** next is **v1.78.1** for small fixes, **v1.79.0** for the next feature build.
 
 ## 4. Hosting (status 22 Dec)
 
@@ -153,6 +153,7 @@ docs/    plans and council notes (this handoff's companions); HANDOFF-history.md
 
 ## 9. Current state
 
+- **v1.78.0 (26 Dec): worlds in the map preview.** New `client/preview-scene.js`: `createPreview({ kind, seed, low, D0, c, right, up, clear, height, seaY, finish })` builds a hill station (jungle), ski resort (snow) or seaside (coast) round the track, only during the menu's drone flight; `droneStop` removes it. Never call it from a race. Sizes scale with the map (`k = D0/700`); `place()` keeps clear of the track; `sheet()` gives lakes, fields and hills a smooth base. In game.js `droneStart` also swaps the race tiles' colours and heights for smooth ones (originals in `m.userData.col/pos`, put back by `droneStop`); `droneFly` skips a preview that throws. Memory: `clearWorld` now frees parts inside groups, and `homePlace` moves the menu pair on a map change instead of rebuilding it. `?peek` `__gkInfo()` has `mem`, `sceneKids`, `groundOk`.
 - **v1.77.1 (26 Dec): drone flight rebuilt** after Yash's recording showed it glitching. `DRONE`, `droneStart/Stop/Cam`, `droneDist` (camera distance fitted to the track every frame), `droneSafe` (free part of the screen), `droneRibbon` (route line), `droneGround` (smooth ground past the tiles) in game.js; `SC.setAerial` in scenery.js (whole forest, thinned to 1.2 M triangles). Everything it changes (fog, sky, backdrop, exposure, ground material) is put back in `droneStop`. Replaces the v1.76.2 flight.
 - **v1.77.0 (26 Dec): Option B menu panels.** Settings (tabs: You, Graphics, Races, Controls, Sound), Missions (tier tabs with progress, ticks and coin rewards), Garage (showroom: big picture + one button, 3x2 grid) and How to Play (key cards + lesson grid) in the asphalt style Yash picked: dark slate panel, yellow-black kerb stripe, red title ribbon, red close, yellow chips, green only for done/owned. Styles: `.modal.pB` block in index.html; code: `setTab`, `drawMissions` (`misTier`), `drawGarage` (`garSel`) in game.js. Design canvas "Gravity Karts menu panels redesign". Next UI ideas offered: in-race HUD, results podium, friends lobby, pause menu in the same style.
 - **v1.76.2 (26 Dec): menu fixes + drone flight.** The menu kart and mascot are placed again when the map changes (they kept the last map's height and sank into steep roads). Picking a map in the menu plays an 8 s drone flight: up to a satellite view of the whole layout, a circle round it, back to your kart (`DRONE` constants, `droneStart`/`droneCam` in game.js; tap the scene to skip; off with reduced motion). 

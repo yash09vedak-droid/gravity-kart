@@ -33,7 +33,6 @@ const CSS = `
 #setBox.pB #cgPriv .lbl{display:block;width:auto;max-width:none}
 #setBox.pB #cgPriv small{display:block;font-size:13px;margin-top:3px}
 #menu.hz .hzplay{justify-content:center}
-body.cg #again{background:var(--y);border-color:var(--y);color:#111;font:800 italic 18px Rubik,sans-serif}
 body.cg #phys .pt small,body.cg #dNote,body.cg #sNote,body.cg #emoBar small{font-size:11px}
 body.cg.touch #phys{font-size:11px}
 body.cg:not(.touch) #cd{padding-top:42vh}
@@ -62,6 +61,4 @@ body.cg:not(.touch) #cd{padding-top:42vh}
   body.cg:not(.touch) #rchat div{font-size:12px;padding:4px 8px}
   body.cg:not(.touch) #toasts{top:56%}
 }
-@media (max-height:620px){ /* Race again and Menu stay in view under a long results card */
-  body.cg #res>.seg:last-child{position:sticky;bottom:-22px;z-index:1;margin:0 -24px -22px;padding:10px 24px 12px;background:#1b231f}
-}`;
+`;

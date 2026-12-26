@@ -1,4 +1,4 @@
-# Chaos Club: full handoff (v1.79.0, 26 Dec 2026)
+# Chaos Club: full handoff (v1.80.0, 26 Dec 2026)
 
 **Paste this whole file into a new Claude chat (or a new Claude Project's instructions) to continue.** It is written to stand on its own: the new account has none of the old Project docs or memory. Everything needed is either here or in the repo (`docs/`, `changelog-v*.md`).
 
@@ -44,15 +44,15 @@
 ```
 cd "C:\YASH VEDAK\Game development\GKO\Claude downloads\gravity-kart-v1.7\gravity-kart"
 git pull origin main
-Expand-Archive "C:\Users\Yash Vedak\Downloads\chaos-v1.79.1.zip" -DestinationPath . -Force
+Expand-Archive "C:\Users\Yash Vedak\Downloads\chaos-v1.80.1.zip" -DestinationPath . -Force
 git status
 git add -A
-git commit -m "v1.79.1: <one line of what changed>"
+git commit -m "v1.80.1: <one line of what changed>"
 git push origin main
 ```
   List the files `git status` should show. If stray `.blend`/`.blend1` files appear, use `git add <file list>` instead of `-A`. "LF will be replaced by CRLF" warnings are harmless.
 - **Every build:** bump `package.json` version, write `changelog-vX.Y.Z.md` at the repo root, and update this `HANDOFF.md` (section 9 "Current state").
-- **Version numbers:** next is **v1.79.1** for small fixes, **v1.80.0** for the next feature build.
+- **Version numbers:** next is **v1.80.1** for small fixes, **v1.81.0** for the next feature build.
 
 ## 4. Hosting (status 22 Dec)
 
@@ -62,7 +62,7 @@ git push origin main
 - **Laptop backup (works):** on Yash's PC, `npm install`, `npx vite build`, `node server/index.js` (port 8787), then `cloudflared tunnel --url http://localhost:8787` gives friends a temporary https link.
 - **Oracle Cloud Always Free (Mumbai):** setup scripts are in the repo (`deploy/oracle/setup.sh`, `update.sh`, `README.md`: swap, Node 22, systemd service `chaos-club`, Caddy with https on `<ip>.sslip.io`, an updater every 3 minutes that pulls `main`, rebuilds, and reverts and skips a commit whose build fails). **On hold: Oracle needs a credit card and Yash doesn't have one.**
 - **Vercel is not suitable** for the game server (WebSocket functions are cut off by a max duration).
-- **Size:** one visit downloads about 10 MB (lesson videos total about 26 MB; only the 4.3 MB basics lesson autoplays).
+- **Size:** a first visit downloads about 5 MB; the lesson videos (about 26 MB in total) load only when opened (v1.80.0).
 
 ## 5. Course 3 of Dunk Dash (start here)
 
@@ -153,6 +153,7 @@ docs/    plans and council notes (this handoff's companions); HANDOFF-history.md
 
 ## 9. Current state
 
+- **v1.80.0 (26 Dec): the first minute.** New players (no race, no lesson, no `gk-first` in localStorage) start straight on Hillside behind one card: `firstRace()` / `endFirst(place)` in game.js, rules in `shared/first.js`, card, tips and calm screen in `client/first.js` (body classes `first`, `firstWait`). 5 bots at level 1, steering assist on; afterwards Bot level 4, 3 or 2 by result. Results show the next kart (`#resNext`) and a sticky Race again. `rescue()` frees a stuck kart in solo races (it used to be stuck for good when stopped sideways). No lesson opens by itself. To see it again: clear the site's storage.
 - **v1.79.0 (26 Dec): CrazyGames rules build of Gravity Karts.** Build-time switches `CG` and `ADS` in `client/which-game.js` (set in vite.config.js when PACK is gravity; `CG_ADS=1` for Full Launch); both leave our own site as it was. With CG on: no fullscreen button or F key, no friend rooms, chat, phone-controller QR, Tuning or Stats, no ad buttons, no server connection, device type from their SDK (`crazy.device`). `client/cg.js` holds that build's texts, privacy note, rider list with the ten characters, and the compact race screen for small windows. `tools/pack.mjs` adds local fonts (`tools/cg/fonts`), removes the manifest and runs `tools/cg/rules.mjs`; tests in `tests/cg-rules.mjs`. Before Full Launch: take the midgame ad off the results Menu button, block input while an ad is requested, save progress with the Data module, CrazyGames name and avatar.
 - **v1.78.0 (26 Dec): worlds in the map preview.** New `client/preview-scene.js`: `createPreview({ kind, seed, low, D0, c, right, up, clear, height, seaY, finish })` builds a hill station (jungle), ski resort (snow) or seaside (coast) round the track, only during the menu's drone flight; `droneStop` removes it. Never call it from a race. Sizes scale with the map (`k = D0/700`); `place()` keeps clear of the track; `sheet()` gives lakes, fields and hills a smooth base. In game.js `droneStart` also swaps the race tiles' colours and heights for smooth ones (originals in `m.userData.col/pos`, put back by `droneStop`); `droneFly` skips a preview that throws. Memory: `clearWorld` now frees parts inside groups, and `homePlace` moves the menu pair on a map change instead of rebuilding it. `?peek` `__gkInfo()` has `mem`, `sceneKids`, `groundOk`.
 - **v1.77.1 (26 Dec): drone flight rebuilt** after Yash's recording showed it glitching. `DRONE`, `droneStart/Stop/Cam`, `droneDist` (camera distance fitted to the track every frame), `droneSafe` (free part of the screen), `droneRibbon` (route line), `droneGround` (smooth ground past the tiles) in game.js; `SC.setAerial` in scenery.js (whole forest, thinned to 1.2 M triangles). Everything it changes (fog, sky, backdrop, exposure, ground material) is put back in `droneStop`. Replaces the v1.76.2 flight.

@@ -37,7 +37,9 @@ import { getProgress, settleRace, noteAgain, doubleCoins, buyItem, equipItem, my
 import { GAME, GAME_NAME, CG, ADS } from './which-game.js';
 import { applyCG } from './cg.js'; // v1.79.0: the CrazyGames build's texts and small-window race screen
 import { skiBrief, skiBriefWanted } from './ski-brief.js'; // v1.70.3: the Ski Flying briefing
-import { setupIntro, offerIntro, playLesson, fillLessons, introOpen } from './intro.js'; // v1.65.2: Gravity Karts lessons (videos)
+import { setupIntro, playLesson, fillLessons, introOpen } from './intro.js'; // v1.65.2: Gravity Karts lessons (videos)
+import { FIRST, nextLevel, nextKart, rescue } from '../shared/first.js'; // v1.80.0: a new player's first race
+import { isNewPlayer, markFirst, startFirst } from './first.js';
 import { initCrazy, crazy } from './crazy.js';
 
 try { await Promise.race([Promise.all([document.fonts.load('400 56px Bungee'), document.fonts.load('700 36px Barlow')]), new Promise((r) => setTimeout(r, 2500))]); } catch (e) {}
@@ -518,7 +520,7 @@ const visorM = lam({ color: '#0e1a24' }), helmetM = lam({ color: '#f4f4f4' }), g
 const blobM = new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false });
 // Which of the eight riders a racer is: online it comes from the server, solo you pick yours and the bots get a spread of the others.
 const charOf = (k, i, me) => { const mine = cleanChar(+S.char || 0); if (k.char !== undefined) return k.char; if (me) return mine; const c = (i * 3 + 1) % 8; return c === mine ? (c + 1) % 8 : c; };
-loadModels().then(() => { if (GAME === 'gravity') { loadKart(myKart()); loadKart('ski'); setTimeout(() => KARTS.forEach((K) => loadKart(K.id)), 1500); } }); // yours first // Blender kart and riders; until they arrive (or if they fail) the built-in kart is used. v1.67: then the Garage karts, in the background (bots drive them too)
+const modelsIn = loadModels(); modelsIn.then(() => { if (GAME === 'gravity') { loadKart(myKart()); loadKart('ski'); setTimeout(() => KARTS.forEach((K) => loadKart(K.id)), 1500); } }); // yours first // Blender kart and riders; until they arrive (or if they fail) the built-in kart is used. v1.67: then the Garage karts, in the background (bots drive them too)
 const kartIdOf = (k, i, me) => (GAME !== 'gravity' ? 'toy' : tr.snow && kartLoaded('ski') ? 'ski' : k.kart || (me ? myKart() : botKart(k.name || 'Bot ' + i))); // v1.67: online karts bring theirs; bots pick from their name
 const kartColor = (k, i, me) => (k.color !== undefined ? COLORS[k.color] : me ? '#ff6a1a' : KCOL[i % KCOL.length]); // online karts bring their colour
 
@@ -771,12 +773,21 @@ function ghostLook(g) {
   const seen = new Map();
   g.traverse((o) => { if (!o.isMesh || o === g.userData.blob) return; let m = seen.get(o.material); if (!m) { m = o.material.clone(); m.transparent = true; m.opacity = 0.42; m.depthWrite = false; seen.set(o.material, m); } o.material = m; o.castShadow = false; });
 }
+let first = null; // v1.80.0: a new player's first race while it runs (client/first.js)
 function newRace() {
   online = null; setTrack(Number(S.track) || 0); splits = new Map();
-  race = createRace(tr, S.tune, S.tune.bots, { shuffle: true, lanes: S.road === 'lanes' && !(TRACKS[tr.id]?.launch || TRACKS[tr.id]?.snow), ghost: S.ghost === 'on' });
+  race = createRace(tr, first ? { ...S.tune, skill: levelToSkill(FIRST.level) } : S.tune, first ? FIRST.bots : S.tune.bots, { shuffle: true, lanes: S.road === 'lanes' && !(TRACKS[tr.id]?.launch || TRACKS[tr.id]?.snow), ghost: S.ghost === 'on' });
   player = race.karts[race.karts.length - 1]; // the human is the last kart; its grid slot is random
   setupRivals(); startRun();
   showRace('race');
+}
+function firstRace() { // straight onto Hillside behind one card: no menu, no video
+  S.track = FIRST.track; S.assist = 'on'; save(); syncSeg(); // steering assist stays on until they switch it off in Settings
+  first = startFirst({ isTouch, $, onGo: () => { AU.init(); race.time = -3; cdLast = null; last = performance.now(); } });
+  newRace();
+}
+function endFirst(place) { // finished (place) or left (0): from now on the normal game, with bots at a level that fits how it went
+  if (!first) return; first.end(); first = null; markFirst(); setBotLevel(nextLevel(place));
 }
 function onlineRace(o) {
   rv = null; clearSays(); // rival bots are a solo thing
@@ -792,7 +803,7 @@ function lobbyScene(src) {
 }
 const lobbyBg = () => lobby.isOpen() && state === 'menu';
 function toMenu() {
-  stopSpec();
+  endFirst(0); stopSpec();
   $('bChat').hidden = true; closeChat();
   if (sumo.demoing()) { sumo.stop(); $('bump').classList.remove('live'); }
   homeScene(false); partyScene(false); callerReset();
@@ -1216,7 +1227,7 @@ function updHud() {
   const bal = $('bal'); const showBal = p.tip > 0.02 || Math.abs(p.steer) > 1.02;
   bal.style.opacity = showBal ? 1 : 0; $('balF').style.width = Math.min(100, p.tip * 100) + '%';
   $('balT').textContent = p.tip > 0.6 ? 'Easing off or you fall!' : Math.abs(p.steer) > 1.02 ? 'Hand-brake drift: losing speed' : 'Balance';
-  race.karts.forEach((k) => { if (k.falls > (k._shownFalls || 0)) { k._shownFalls = k.falls; toast(k === player ? 'You fell! Respawning…' : `Bot ${k.id + 1} fell`, k === player); } });
+  race.karts.forEach((k) => { if (k.falls > (k._shownFalls || 0)) { k._shownFalls = k.falls; toast(k === player ? 'You fell! Respawning…' : `${k.name || 'Bot ' + (k.id + 1)} fell`, k === player); } });
   $('rush').style.opacity = Math.max(0, Math.min(0.9, (w.v - 14) / 16), boostFx * 0.6);
   if (online && online.boostMax > 0) { const el = $('bst'); el.classList.toggle('on', p.boostT > 0); el.textContent = p.boostT > 0 ? '🔥 BOOST!' : `🔥 Boosts: ${p.boosts} (${online.mode === 'powers' ? 'X' : 'Q'} / button)`; }
   const cd = $('cd'); startSounds();
@@ -1358,7 +1369,7 @@ function showResults() {
   fillResults(rows, player.overtakes, 'racing…', awards);
   if (run && !run.settled) {
     const order = standings(race), fin = order.filter((k) => k.finished), place = fin.indexOf(player) + 1;
-    run.settled = true;
+    run.settled = true; endFirst(place);
     if (place === 1 && race.karts.length > 1) crazy.happy(); // a win: confetti moment on CrazyGames
     if (player.finished && !race.lanes) {
       const winGap = place === 1 && fin[1] ? fin[1].finishTime - player.finishTime : Infinity;
@@ -1382,9 +1393,15 @@ function showOnlineResults() {
 }
 // ---------- coins and missions (v1.49) ----------
 let run = null;
-function startRun() { run = race && player && !race.lanes ? watchRun(player, race) : null; $('resCoins').hidden = true; }
+function startRun() { run = race && player && !race.lanes ? watchRun(player, race) : null; $('resCoins').hidden = true; $('resNext').hidden = true; }
+function showNext() { // v1.80.0: the next kart to earn, on the results card
+  const box = $('resNext'), p = getProgress(), n = nextKart(KARTS, p.owned, p.coins); box.hidden = !n; if (!n) return;
+  $('rnImg').src = `${import.meta.env.BASE_URL}karts/${n.id}.jpg`; $('rnName').textContent = n.name;
+  $('rnTxt').textContent = n.left ? `${nIN(p.coins)} of ${nIN(n.price)} coins` : 'You can get it now'; $('rnBar').style.width = Math.round(n.share * 100) + '%'; $('rnGet').hidden = n.left > 0; $('rnImg').hidden = !n.left; // the Garage button takes the picture's place
+}
+$('rnGet').addEventListener('click', () => { leaveRace(); garSel = null; drawGarage(); modal('garBox'); });
 function showCoins(r) {
-  refreshCoins();
+  refreshCoins(); showNext();
   const box = $('resCoins'); if (!r.total) { box.hidden = true; return; }
   const lines = r.parts.map(([n, c]) => `${n} +${c}`).join(' · ');
   box.replaceChildren();
@@ -2066,7 +2083,8 @@ const myName = () => { try { return (JSON.parse(localStorage.getItem('gk-profile
 function setupRivals() {
   rv = null; clearSays();
   if (S.rivals !== 'on' || race.lanes) return;
-  const bots = race.karts.filter((k) => k.isBot), picked = pickRivals(bots.length); // a fresh mix of names every race
+  const bots = race.karts.filter((k) => k.isBot), picked = pickRivals(bots.length);
+  if (first) { bots.forEach((k, i) => Object.assign(k, { name: picked[i].name, char: picked[i].char, color: picked[i].color })); return; } // names and faces, but no talk, no grudges and no long wait on the grid // a fresh mix of names every race
   bots.forEach((k, i) => {
     const r = picked[i], b = rvMem.bots[r.name];
     Object.assign(k, { rival: r, name: r.name, char: r.char, color: r.color, foe: player, carried: b ? b.grudge : 0 });
@@ -2175,6 +2193,7 @@ function botTease() {
 let finSeq = null; // { t, done } once you have crossed the line
 let cdLast = null; // the start lights: a beep on 3, 2, 1 and the air horn on GO
 function startSounds() {
+  if (first?.waiting) return;
   const n = race.time < 0 ? Math.ceil(-race.time) : 0;
   if (n === cdLast) return;
   if (n >= 1 && n <= 3) AU.play('beep'); else if (n === 0 && cdLast !== null && cdLast >= 1) AU.play('horn');
@@ -2347,7 +2366,7 @@ function lagCheck(ms) { // Low is still too slow after the automatic resolution 
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  crazy.playing(((state === 'race' || state === 'online') && race && player && $('res').style.display !== 'flex') || (state === 'sumo' && $('suEnd').hidden)); // tells CrazyGames when someone is actually playing
+  crazy.playing(((state === 'race' || state === 'online') && race && player && !first?.waiting && $('res').style.display !== 'flex') || (state === 'sumo' && $('suEnd').hidden)); // tells CrazyGames when someone is actually playing
   if (introOpen() && state !== 'race' && state !== 'online') { last = now; return; } // v1.67.1: a lesson covers the menu: stop drawing the 3D scene so the video gets the graphics card (it stalled on laptops)
   if (S.quality === 'lite' && S.fps !== 'max' && now - lastDraw < 29) return; lastDraw = now; // Lite: 30 fps by default (the 120 Hz simulation is unaffected)
   renderer.info.reset();
@@ -2368,10 +2387,10 @@ function frame(now) {
     updSpec();
   } else if (race && state === 'race') {
     undoAhead(); // the true positions back before the physics moves on
-    if (!phone.paused()) { readInput(); acc += dt * slowMo() * (peekTurbo || 1); } else acc = 0; // phones: the race waits behind the rotate screen and the editor
+    if (!phone.paused() && !first?.waiting) { readInput(); first?.frame(player, race.time, input, dt); acc += dt * slowMo() * (peekTurbo || 1); } else acc = 0; // phones: the race waits behind the rotate screen and the editor
     const h = 1 / 120;
     inputs.clear(); inputs.set(player.id, input);
-    while (acc >= h) { stepRace(race, tr, S.tune, h, inputs); acc -= h; if (run && !player.finished) tickRun(run, h, draftTarget, finishS(tr)); if (rv) rivalEvents(rv.W.step(race, player, tr.halfW, h)); }
+    while (acc >= h) { stepRace(race, tr, S.tune, h, inputs); acc -= h; if (!tr.snow && rescue(player, race.time, h)) toast('Stuck? Back on the road!'); if (run && !player.finished) tickRun(run, h, draftTarget, finishS(tr)); if (rv) rivalEvents(rv.W.step(race, player, tr.halfW, h)); }
     if (S.smooth !== 'off') drawAhead(race.karts, acc);
     if (run && rv && !run.hunted) run.hunted = race.karts.some((k) => k !== player && k.aggro > 0.05); drawRace(dt, t); if (rv) rivalTick(); else botTease();
     finishSequence(dt);
@@ -2570,10 +2589,14 @@ showSection(GAME === 'bumpy' ? 'bump' : 'menu'); document.title = CG ? 'Gravity 
 // v1.65.2: lesson videos (Gravity Karts only); the basics opens on a first visit. The menu music pauses while one plays.
 setupIntro({ onOpen: () => AU.ctx?.suspend().catch(() => {}), onClose: () => AU.ctx?.resume().catch(() => {}), onError: () => toast('Could not load the intro video', true) });
 if (GAME !== 'gravity') { $('gGar').remove(); $('misGar').remove(); } // v1.67: the Garage is Gravity Karts only (for now)
-if (GAME === 'gravity') { offerIntro(); fillLessons($('howLessons'), (id) => { modal(null); playLesson(id); }); } else $('howLearn')?.remove();
+if (GAME === 'gravity') { fillLessons($('howLessons'), (id) => { modal(null); playLesson(id); }); } else $('howLearn')?.remove();
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => AU.init(), { once: true, capture: true }); // browsers only allow sound after a first tap or key: the home music starts then
 
 syncSeg(); buildTune(); applyQuality();
+// v1.80.0: a new player starts in a race, not in the menu (a room link still goes to the room). Wait a little for the kart and rider first.
+if (GAME === 'gravity' && isNewPlayer(getProgress().totals.races) && (CG || (location.hash.length < 2 && !crazy.inviteRoom && !crazy.instantMultiplayer))) {
+  await Promise.race([modelsIn, new Promise((r) => setTimeout(r, 6000))]); firstRace();
+}
 $('load').style.display = 'none'; crazy.loadingStop();
 if (!CG) lobby.openFromLink();
 // CrazyGames: a friend's invite link joins that room; "play with friends" from their site makes a room straight away

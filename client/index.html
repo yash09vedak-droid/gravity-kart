@@ -572,6 +572,12 @@ body.touch .kbd{display:none}
 #misList .mi div{flex:1;font:400 14px Barlow,sans-serif}#misList .mi b{display:block;font:700 16px Barlow,sans-serif}
 #misList .mi em{font:800 15px Rubik,sans-serif;color:#ffc81e;font-style:normal;white-space:nowrap}
 #resCoins{background:#ffc81e22;border:2px solid #ffc81e66;border-radius:12px;padding:8px 12px;font:600 15px Barlow,sans-serif}
+#res .rhead{display:flex;align-items:center;justify-content:space-between;gap:12px}#res .rhead h1{margin:0}
+#resNext{display:flex;align-items:center;gap:9px;padding:6px 10px 6px 6px;flex:0 1 232px;min-width:0;line-height:1.15;border-radius:12px;background:rgba(255,255,255,.07);font:600 14px Barlow,sans-serif}#resNext[hidden]{display:none} /* v1.80.0 */
+#resNext img{width:66px;height:44px;object-fit:cover;border-radius:7px;flex:none}#resNext>div{flex:1;min-width:0}#resNext small{display:block;font-size:12px;opacity:.8}#resNext b{display:block;font:800 14px Rubik,sans-serif;white-space:nowrap}#resNext span{font-size:12px}#resNext .btn{padding:0 10px;min-height:44px}
+#resNext .rnb{height:6px;margin:3px 0 2px;border-radius:4px;background:rgba(255,255,255,.18);overflow:hidden}#resNext .rnb i{display:block;height:100%;background:var(--y)}
+#res #again{min-height:54px;background:var(--y);border-color:var(--y);color:#111;font:800 italic 20px Rubik,sans-serif}
+#res>.seg:last-child{position:sticky;bottom:-22px;z-index:1;margin:0 -24px -22px;padding:10px 24px 14px;background:#1b231f} /* Race again stays in view under a long card */
 #resCoins b{color:#ffc81e;font:800 18px Rubik,sans-serif}#resCoins .mm{color:#7CFC5A;font-weight:700}
 #resCoins .x2{display:block;width:100%;margin-top:8px;background:linear-gradient(180deg,#ffe04a,#ffbf00);color:#1a1200;border:0;font:800 15px Barlow,sans-serif}#resCoins .x2:disabled{filter:grayscale(.5);opacity:.85} /* v1.54 rewarded ad (CrazyGames only) */
 
@@ -1389,7 +1395,7 @@ body.drone #mapGroups .kmode:not(:hover):not(:focus-visible),body.drone #mapPick
   <div style="display:flex;gap:8px"><button class="btn" id="padCopy">Copy link</button><button class="btn go" id="padClose">Done</button></div>
 </div>
 <div id="res" class="panel">
-  <h1 style="font-size:30px">Results</h1>
+  <div class="rhead"><h1 style="font-size:30px">Results</h1><div id="resNext" hidden><img id="rnImg" alt="" width="66" height="44"><div><small>Next kart</small><b id="rnName"></b><div class="rnb"><i id="rnBar"></i></div><span id="rnTxt"></span></div><button class="btn" id="rnGet" type="button">Garage</button></div></div>
   <div class="kerb"></div>
   <p id="resOT" class="sub" style="font-weight:700;color:#7CFC5A"></p>
   <p id="photo" class="sub" style="font:400 17px Bungee,sans-serif;color:var(--y);text-align:center;margin:0"></p>

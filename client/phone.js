@@ -17,7 +17,7 @@ export function initPhone(o) {
     const d = document.documentElement; if (document.fullscreenElement || !d.requestFullscreen) return;
     d.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
   };
-  if (!CG) document.addEventListener('click', (e) => { if (e.target.closest?.('#start, #bPlay, #lStart, #lReady, #rAgain, .kgo')) goFull(); }, true);
+  if (!CG) document.addEventListener('click', (e) => { if (e.target.closest?.('#start, #gkfGo, #bPlay, #lStart, #lReady, #rAgain, .kgo')) goFull(); }, true);
 
   // ---- "Turn your phone sideways" while playing upright; a solo race waits behind it
   let rot = false, editing = false;

@@ -1,5 +1,5 @@
 // v1.65.3: Gravity Karts lessons, each opening and closing with the 3 s title sting (public/intro/<id>.mp4 + <id>.jpg; Kokoro voice, captions in a strip under the picture).
-// First visit: "The basics" opens by itself. Its end screen (and every lesson's) offers the other lessons; How to Play lists all four.
+// v1.80.0: no lesson opens by itself any more (a new player starts in a race, see first.js). How to Play lists them all; each end screen offers the others.
 // Videos download only when played (no preload). No player controls: Esc or "Skip" closes it; while it is open, keys don't reach the game.
 export const LESSONS = [
   { id: 'basics', title: 'The basics', sub: 'No engine, gravity and the three controls', dur: '0:49' },
@@ -9,7 +9,7 @@ export const LESSONS = [
   { id: 'jumps', title: 'Jumps & landing', sub: 'Tuck and sit up in the air to land flat', dur: '1:00' }, // v1.66
   { id: 'lines', title: 'Racing lines', sub: 'One smooth curve, and keep your momentum', dur: '1:14' }, // v1.67 (v1.67.6: simpler pictures)
 ];
-const DONE = 'gk-lessons'; // lessons watched to the end. v1.67.1: the basics opens on every visit until it has been watched to the end (Skip does not count; the old 'gk-basics-shown' key is no longer used)
+const DONE = 'gk-lessons'; // lessons watched to the end
 const url = (id, ext) => `${import.meta.env?.BASE_URL || '/'}intro/${id}.${ext}`;
 let box = null, hooks = {}, lists = [];
 
@@ -63,8 +63,6 @@ function endScreen(L) {
 export function closeIntro(quiet) {
   if (!box) return; const v = box.querySelector('video'); v.pause(); v.removeAttribute('src'); v.load(); box.remove(); box = null; if (!quiet) hooks.onClose?.();
 }
-// Opening Gravity Karts: show the basics until it has been watched to the end once
-export function offerIntro() { if (!watched().has('basics') && !box) playLesson('basics'); }
 export const introOpen = () => !!box;
 export function setupIntro(h) {
   hooks = h || {};

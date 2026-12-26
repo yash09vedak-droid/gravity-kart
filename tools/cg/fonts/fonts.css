@@ -1,0 +1,9 @@
+/* The same fonts as the site, inside the game (SIL Open Font License 1.1, see the OFL files) */
+@font-face{font-family:Bungee;font-weight:400;font-style:normal;font-display:swap;src:url(bungee-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:Barlow;font-weight:400;font-style:normal;font-display:swap;src:url(barlow-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:Barlow;font-weight:600;font-style:normal;font-display:swap;src:url(barlow-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:Barlow;font-weight:700;font-style:normal;font-display:swap;src:url(barlow-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:Rubik;font-weight:700;font-style:normal;font-display:swap;src:url(rubik-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:Rubik;font-weight:800;font-style:normal;font-display:swap;src:url(rubik-latin-800-normal.woff2) format('woff2')}
+@font-face{font-family:Rubik;font-weight:800;font-style:italic;font-display:swap;src:url(rubik-latin-800-italic.woff2) format('woff2')}
+@font-face{font-family:Rubik;font-weight:900;font-style:italic;font-display:swap;src:url(rubik-latin-900-italic.woff2) format('woff2')}

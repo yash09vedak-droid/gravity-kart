@@ -34,14 +34,16 @@ import { drawPreview, trackFacts } from './preview.js';
 import { byLength, statLine, MAP_GROUPS, groupOf, groupMaps } from '../shared/trackstats.js';
 import { MISSIONS, TIERS, tierOpen, tierDone, inTier, titleFor, missionProgress, watchRun, tickRun, summarize } from '../shared/missions.js';
 import { getProgress, settleRace, noteAgain, doubleCoins, buyItem, equipItem, myKart } from './progress.js';
-import { GAME, GAME_NAME } from './which-game.js';
+import { GAME, GAME_NAME, CG, ADS } from './which-game.js';
+import { applyCG } from './cg.js'; // v1.79.0: the CrazyGames build's texts and small-window race screen
 import { skiBrief, skiBriefWanted } from './ski-brief.js'; // v1.70.3: the Ski Flying briefing
 import { setupIntro, offerIntro, playLesson, fillLessons, introOpen } from './intro.js'; // v1.65.2: Gravity Karts lessons (videos)
 import { initCrazy, crazy } from './crazy.js';
 
 try { await Promise.race([Promise.all([document.fonts.load('400 56px Bungee'), document.fonts.load('700 36px Barlow')]), new Promise((r) => setTimeout(r, 2500))]); } catch (e) {}
 const $ = (id) => document.getElementById(id);
-const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+await initCrazy(); crazy.loadingStart(); // CrazyGames builds only (does nothing elsewhere). v1.79.0: first, because their SDK says which device this is
+const isTouch = CG ? (crazy.device ? crazy.device !== 'desktop' : matchMedia('(pointer: coarse)').matches) : matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window; // CrazyGames forbids guessing from touch support: laptops have touch screens too
 const DEF = { track: 0, road: 'normal', ghost: 'off', length: '1', view: 'chase', mirror: 'on', slipBg: 'glass', quality: isTouch ? 'low' : 'high', scene: 'jungle', fps: '30', assist: isTouch ? 'on' : 'off', tilt: 'off', tiltRange: 40, tiltDead: 2, tiltSm: 'normal', tiltInv: 'off', mouseInv: 'off', mouseSpd: 'normal', char: '3', rivals: 'on', bSize: 'medium', bShrink: 'on', bRounds: '2', bFloor: 'normal', bDiff: 'normal', bBots: 5, music: 60, sfx: 100, others: 'ahead', tune: { ...TUNE_DEFAULT } };
 let S = DEF;
 try { const j = JSON.parse(localStorage.getItem('gk-settings') || 'null'); if (j) S = { ...DEF, ...j, tune: { ...TUNE_DEFAULT, ...(j.tune || {}) } }; } catch (e) {}
@@ -817,10 +819,10 @@ addEventListener('keydown', (e) => {
   const pwrMode = state === 'online' && online?.mode === 'powers';
   if (e.code === 'KeyQ' && pwrMode) thrLatch = true; // power-ups: Q uses the power you hold
   else if ((e.code === 'KeyQ' || e.code === 'KeyX') && state === 'online') bstLatch = true; // boost (X in power-ups mode)
-  if (e.code === 'KeyP') { netOn = !netOn; showNet(); }
+  if (!CG && e.code === 'KeyP') { netOn = !netOn; showNet(); }
   if (e.code === 'KeyO' && netOn && online) { S.others = online.others = online.others === 'ahead' ? 'behind' : 'ahead'; save(); netT = 0; } // compare how other karts are drawn
   if (state === 'online') AU.init(); // a guest's first key press may be what unlocks sound
-  if (e.code === 'KeyT' && state !== 'online') toggleTune();
+  if (!CG && e.code === 'KeyT' && state !== 'online') toggleTune();
   if (e.code === 'KeyM') AU.toggle();
   if (e.code === 'Enter' && state === 'menu' && $('menu').style.display !== 'none' && !lobby.isOpen()) startRace(); // not in a friends' room (v1.60.2: the room panel sits in the menu)
 });
@@ -1026,7 +1028,7 @@ if (isTouch) { $('tiltRow').style.display = ''; if (S.tilt === 'on') addEventLis
 function configTilt() { tilt.configure({ rangeDeg: +S.tiltRange || 40, deadDeg: +S.tiltDead, smooth: { fast: 1, normal: 0.8, steady: 0.4 }[S.tiltSm] || 0.8, invert: S.tiltInv === 'on' }); $('tiltRangeN').textContent = S.tiltRange; $('tiltDeadN').textContent = S.tiltDead; }
 for (const k of ['tiltRange', 'tiltDead']) { $(k).value = S[k]; $(k).addEventListener('input', () => { S[k] = +$(k).value; save(); configTilt(); }); }
 configTilt();
-initFullscreen();
+if (!CG) initFullscreen();
 const phone = initPhone({ isTouch, $, getState: () => state, steerMode: () => (S.tilt === 'on' && tilt.on ? 'tilt' : 'buttons'),
   onSteer: async () => { S.tilt = S.tilt === 'on' ? 'off' : 'on'; save(); syncSeg(); await applyTilt(); } });
 $('tLv').addEventListener('pointerdown', (e) => { e.preventDefault(); tilt.calibrate(); });
@@ -1046,7 +1048,7 @@ function openPad() {
   if (!pad) pad = padLink('host', { onCode: drawPadQr, onStatus: padStatus, onInput: (a) => { const p = unpackPad(a); if (p) { padIn = p; padAt = performance.now(); } } });
   else { drawPadQr(pad.code); padStatus(pad); }
 }
-$('mPad').addEventListener('click', openPad);
+if (!CG) $('mPad').addEventListener('click', openPad);
 $('padClose').addEventListener('click', () => { $('padBox').style.display = 'none'; });
 $('padCopy').addEventListener('click', () => { navigator.clipboard?.writeText($('padUrl').textContent).then(() => { $('padCopy').textContent = 'Copied'; setTimeout(() => { $('padCopy').textContent = 'Copy link'; }, 1500); }).catch(() => {}); });
 $('botR').addEventListener('input', (e) => { S.tune.bots = +e.target.value; $('botN').textContent = S.tune.bots; save(); buildTune(); });
@@ -1055,7 +1057,7 @@ $('start').addEventListener('click', startRace);
 const leaveRace = () => (state === 'online' ? lobby.quit() : toMenu());
 // v1.54: on CrazyGames a short ad may play between races (never during one); the SDK decides how often
 const adPause = (on) => { AU.adMute = on; AU.levels(); };
-const afterAd = (fn) => async () => { await crazy.midgame(adPause); fn(); };
+const afterAd = (fn) => !ADS ? fn : async () => { await crazy.midgame(adPause); fn(); };
 $('again').addEventListener('click', afterAd(() => { noteAgain(); if (state === 'online') lobby.rematch(); else newRace(); }));
 $('toMenu').addEventListener('click', afterAd(leaveRace));
 $('bMenu').addEventListener('click', leaveRace);
@@ -1137,7 +1139,7 @@ function setTrack(id, opt = roadOpt()) {
 }
 function trackText() { $('menuTrack').textContent = TRACKS[tr.id].name; $('menuTrackSub').textContent = statLine(tr.id); // v1.62: the map ribbon at the top
   $('menuBlurb').textContent = TRACKS[tr.id].name; $('pvMenuInfo').textContent = trackFacts(tr.id, tr.length); drawPreview($('pvMenu'), tr.id, tr.length); }
-await initCrazy(); crazy.loadingStart(); crazy.onSettings(() => { AU.levels(); lobby?.chatRule?.(); }); // CrazyGames builds only (does nothing elsewhere)
+crazy.onSettings(() => { AU.levels(); lobby?.chatRule?.(); }); // CrazyGames builds only (does nothing elsewhere)
 await Promise.race([Promise.all([SC.load(), GAME === 'bumpy' ? AR.load() : false, loadBuddy().catch(() => {}), loadProps().catch(() => {})]), new Promise((r) => setTimeout(r, 6000))]); // the jungle props (157 KB) and the stadium props (68 KB); without them the world and the arena draw bare
 loadBuddy().then(() => loadAllChars(cleanChar(+S.char || 0))).catch(() => {}); // v1.68.0: the characters' files, in the background (yours first)
 buildWorld(); buildMini(); trackText();
@@ -1388,7 +1390,7 @@ function showCoins(r) {
   box.replaceChildren();
   const top = document.createElement('div'); const b = document.createElement('b'); b.textContent = `+${r.total} coins`; top.append(b, document.createTextNode(`  ${lines}`)); box.append(top);
   for (const id of r.missions) { const m = MISSIONS.find((x) => x.id === id), d = document.createElement('div'); d.className = 'mm'; d.textContent = `Mission done: ${m.name} +${m.reward}`; box.append(d); }
-  if (crazy.on && r.coins > 0 && r.raceId) { // v1.54: optional rewarded ad (CrazyGames only): the race's coins again
+  if (ADS && crazy.on && r.coins > 0 && r.raceId) { // v1.54: optional rewarded ad (CrazyGames only): the race's coins again
     const b = document.createElement('button'); b.className = 'btn x2'; b.type = 'button'; b.textContent = `▶ Watch an ad: double your race coins (+${r.coins})`;
     b.onclick = async () => {
       b.disabled = true; b.textContent = 'Loading ad…';
@@ -2564,7 +2566,7 @@ $('cPrev').addEventListener('click', () => row.scrollBy({ left: -row.clientWidth
 row.addEventListener('scroll', cardPage, { passive: true }); addEventListener('resize', cardPage);
 whoChip(); cardPage();
 // v1.53: one game per page (Gravity Karts on /, Bumpy Karts on /bumpy, or baked into a CrazyGames build): no Chaos Club home page
-showSection(GAME === 'bumpy' ? 'bump' : 'menu'); document.title = `Chaos Club presents ${GAME_NAME}`;
+showSection(GAME === 'bumpy' ? 'bump' : 'menu'); document.title = CG ? 'Gravity Karts: No Engine' : `Chaos Club presents ${GAME_NAME}`; if (CG) applyCG($);
 // v1.65.2: lesson videos (Gravity Karts only); the basics opens on a first visit. The menu music pauses while one plays.
 setupIntro({ onOpen: () => AU.ctx?.suspend().catch(() => {}), onClose: () => AU.ctx?.resume().catch(() => {}), onError: () => toast('Could not load the intro video', true) });
 if (GAME !== 'gravity') { $('gGar').remove(); $('misGar').remove(); } // v1.67: the Garage is Gravity Karts only (for now)
@@ -2573,10 +2575,11 @@ for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => AU.init(
 
 syncSeg(); buildTune(); applyQuality();
 $('load').style.display = 'none'; crazy.loadingStop();
-lobby.openFromLink();
+if (!CG) lobby.openFromLink();
 // CrazyGames: a friend's invite link joins that room; "play with friends" from their site makes a room straight away
-if (crazy.inviteRoom) lobby.joinCode(crazy.inviteRoom); else if (crazy.instantMultiplayer) lobby.instant();
-crazy.onJoinRoom((code) => lobby.joinCode(code));
+if (CG) { for (const ev of ['touchend', 'click']) addEventListener(ev, () => { if (AU.ctx && AU.ctx.state !== 'running' && !introOpen()) AU.ctx.resume().catch(() => {}); }); } // friend rooms come later; and an iPhone call or app switch stops the sound until a tap starts it again
+else if (crazy.inviteRoom) lobby.joinCode(crazy.inviteRoom); else if (crazy.instantMultiplayer) lobby.instant();
+if (!CG) crazy.onJoinRoom((code) => lobby.joinCode(code));
 requestAnimationFrame(frame);
 new MutationObserver(() => document.body.classList.toggle('resOpen', $('res').style.display === 'flex')).observe($('res'), { attributes: true, attributeFilter: ['style'] }); // v1.76.1: hide the race buttons while the results card is open
 globalThis.__gkInfo = () => ({ mem: [renderer.info.memory.geometries, renderer.info.memory.textures], sceneKids: scene.children.length, groundOk: !groundInfo || groundInfo.meshes.every((m) => m.material === groundInfo.mat && !m.userData.col && !m.userData.pos && m.frustumCulled), view: [scene.fog.near, scene.fog.far, camera.near, camera.far, renderer.toneMappingExposure, skyGroup.visible, scene.background === SKY, scene.fog.color === SKY].join(' '), drone: drone && { t: +((performance.now() - drone.t0) / 1000).toFixed(2), scen: SC.stats(), calls: renderer.info.render.calls, tris: renderer.info.render.triangles }, worldOk: builtTr === tr && builtKind === SCN(), track: tr.id, scene: SCN(), state, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, fps: Math.round(1000 / ftEma), quality: S.quality, mouse: [+mouseCam.yaw.toFixed(2), +mouseCam.pitch.toFixed(2)], ...SC.stats() }); // for the browser checks

@@ -1,4 +1,5 @@
 // A small picture of a track: the route seen from above (red where it is sharp), the climb profile below, and a line of facts.
+import { CG } from './which-game.js';
 import { trackFor } from '../shared/core.js';
 import { TRACKS } from '../shared/tracks.js';
 
@@ -48,5 +49,5 @@ export function drawPreview(canvas, id, length = 1, routeOnly = false) {
   g.beginPath(); g.moveTo(pad, bot);
   for (let px = 0; px <= W - 2 * pad; px += 2) { const i = Math.min(tr.n - 1, Math.floor((px / (W - 2 * pad)) * (tr.n - 1))); g.lineTo(pad + px, top + (bot - top) * ((yMax - tr.py[i]) / Math.max(1, yMax - yMin))); }
   g.lineTo(W - pad, bot); g.closePath(); g.fillStyle = 'rgba(255,255,255,.14)'; g.fill(); g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 2; g.stroke();
-  g.fillStyle = 'rgba(255,255,255,.75)'; g.font = '600 11px Barlow, sans-serif'; g.textBaseline = 'top'; g.fillText('START', pad, top - 2); g.textAlign = 'right'; g.fillText(`FINISH · ${Math.round(yMax - yMin)} m lower`, W - pad, top - 2); g.textAlign = 'left';
+  g.fillStyle = 'rgba(255,255,255,.75)'; g.font = `600 ${CG ? 17 : 11}px Barlow, sans-serif`; g.textBaseline = 'top'; g.fillText('START', pad, top - 2); g.textAlign = 'right'; g.fillText(`FINISH · ${Math.round(yMax - yMin)} m lower`, W - pad, top - 2); g.textAlign = 'left';
 }

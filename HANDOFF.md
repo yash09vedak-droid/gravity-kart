@@ -1,4 +1,4 @@
-# Chaos Club: full handoff (v1.78.0, 26 Dec 2026)
+# Chaos Club: full handoff (v1.79.0, 26 Dec 2026)
 
 **Paste this whole file into a new Claude chat (or a new Claude Project's instructions) to continue.** It is written to stand on its own: the new account has none of the old Project docs or memory. Everything needed is either here or in the repo (`docs/`, `changelog-v*.md`).
 
@@ -13,7 +13,7 @@
   - **Bumpy Karts** (`/bumpy`, orange): bumper-car sumo in an indoor stadium with a pool.
   - **Dunk Dash** (`/bridge`, aqua; formerly Bridge Basket Blast): one runner, everyone else attacks, over a big pool. Courses 1 (Bridge, slingshot water balloons, tubes between slingshot spots) and 2 (Wrecking Run, one-use wrecking balls, attackers run freely on foam ramps) work solo and online. Course 3 is being redesigned (section 5).
 - **Everyone plays the Chaos Club mascot** (a yellow bean buddy, `art/chaos_mascot.py` -> `buddy.glb`): body in the player's colour, 8 head items, 10 character outfits.
-- **CrazyGames:** SDK and ads are in (CrazyGames builds only, `npm run pack` -> `dist-cg/<game>/`). NOT uploaded yet.
+- **CrazyGames:** `npm run pack -- gravity` makes the rules-safe build of Gravity Karts in `dist-cg/gravity/` (v1.79.0) and stops if a banned feature is in it. Store title "Gravity Karts: No Engine", developer name Chaos Club, solo first. NOT uploaded yet. Bumpy Karts and Dunk Dash packs are not rules-safe yet. Plan: `claude/council-crazygames-launch.md` in the Project; v1.80.0 = a better first minute, then covers, videos and text.
 
 ## 2. Owner rules (always follow)
 
@@ -44,15 +44,15 @@
 ```
 cd "C:\YASH VEDAK\Game development\GKO\Claude downloads\gravity-kart-v1.7\gravity-kart"
 git pull origin main
-Expand-Archive "C:\Users\Yash Vedak\Downloads\chaos-v1.78.1.zip" -DestinationPath . -Force
+Expand-Archive "C:\Users\Yash Vedak\Downloads\chaos-v1.79.1.zip" -DestinationPath . -Force
 git status
 git add -A
-git commit -m "v1.78.1: <one line of what changed>"
+git commit -m "v1.79.1: <one line of what changed>"
 git push origin main
 ```
   List the files `git status` should show. If stray `.blend`/`.blend1` files appear, use `git add <file list>` instead of `-A`. "LF will be replaced by CRLF" warnings are harmless.
 - **Every build:** bump `package.json` version, write `changelog-vX.Y.Z.md` at the repo root, and update this `HANDOFF.md` (section 9 "Current state").
-- **Version numbers:** next is **v1.78.1** for small fixes, **v1.79.0** for the next feature build.
+- **Version numbers:** next is **v1.79.1** for small fixes, **v1.80.0** for the next feature build.
 
 ## 4. Hosting (status 22 Dec)
 
@@ -153,6 +153,7 @@ docs/    plans and council notes (this handoff's companions); HANDOFF-history.md
 
 ## 9. Current state
 
+- **v1.79.0 (26 Dec): CrazyGames rules build of Gravity Karts.** Build-time switches `CG` and `ADS` in `client/which-game.js` (set in vite.config.js when PACK is gravity; `CG_ADS=1` for Full Launch); both leave our own site as it was. With CG on: no fullscreen button or F key, no friend rooms, chat, phone-controller QR, Tuning or Stats, no ad buttons, no server connection, device type from their SDK (`crazy.device`). `client/cg.js` holds that build's texts, privacy note, rider list with the ten characters, and the compact race screen for small windows. `tools/pack.mjs` adds local fonts (`tools/cg/fonts`), removes the manifest and runs `tools/cg/rules.mjs`; tests in `tests/cg-rules.mjs`. Before Full Launch: take the midgame ad off the results Menu button, block input while an ad is requested, save progress with the Data module, CrazyGames name and avatar.
 - **v1.78.0 (26 Dec): worlds in the map preview.** New `client/preview-scene.js`: `createPreview({ kind, seed, low, D0, c, right, up, clear, height, seaY, finish })` builds a hill station (jungle), ski resort (snow) or seaside (coast) round the track, only during the menu's drone flight; `droneStop` removes it. Never call it from a race. Sizes scale with the map (`k = D0/700`); `place()` keeps clear of the track; `sheet()` gives lakes, fields and hills a smooth base. In game.js `droneStart` also swaps the race tiles' colours and heights for smooth ones (originals in `m.userData.col/pos`, put back by `droneStop`); `droneFly` skips a preview that throws. Memory: `clearWorld` now frees parts inside groups, and `homePlace` moves the menu pair on a map change instead of rebuilding it. `?peek` `__gkInfo()` has `mem`, `sceneKids`, `groundOk`.
 - **v1.77.1 (26 Dec): drone flight rebuilt** after Yash's recording showed it glitching. `DRONE`, `droneStart/Stop/Cam`, `droneDist` (camera distance fitted to the track every frame), `droneSafe` (free part of the screen), `droneRibbon` (route line), `droneGround` (smooth ground past the tiles) in game.js; `SC.setAerial` in scenery.js (whole forest, thinned to 1.2 M triangles). Everything it changes (fog, sky, backdrop, exposure, ground material) is put back in `droneStop`. Replaces the v1.76.2 flight.
 - **v1.77.0 (26 Dec): Option B menu panels.** Settings (tabs: You, Graphics, Races, Controls, Sound), Missions (tier tabs with progress, ticks and coin rewards), Garage (showroom: big picture + one button, 3x2 grid) and How to Play (key cards + lesson grid) in the asphalt style Yash picked: dark slate panel, yellow-black kerb stripe, red title ribbon, red close, yellow chips, green only for done/owned. Styles: `.modal.pB` block in index.html; code: `setTab`, `drawMissions` (`misTier`), `drawGarage` (`garSel`) in game.js. Design canvas "Gravity Karts menu panels redesign". Next UI ideas offered: in-race HUD, results podium, friends lobby, pause menu in the same style.

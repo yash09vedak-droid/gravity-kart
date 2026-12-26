@@ -1,6 +1,7 @@
 // Phones (v1.43.0): landscape play, the ☰ sheet, the emote fan and the Customize controls editor.
 // Does nothing on a PC (no touch): initPhone returns a stub, so the desktop screen is never changed.
 import { canFull, toggleFull } from './fullscreen.js';
+import { CG } from './which-game.js';
 import { ITEMS, cleanLayout, clampCenter, styleFor, overlapPairs, loadLayout, saveLayout, LIMITS } from './hud-layout.js';
 
 // o: { isTouch, $, getState() -> 'menu'|'race'|'online'|'sumo'|…, onSteer() (toggle buttons/tilt, from a tap), steerMode() -> 'tilt'|'buttons' }
@@ -16,7 +17,7 @@ export function initPhone(o) {
     const d = document.documentElement; if (document.fullscreenElement || !d.requestFullscreen) return;
     d.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
   };
-  document.addEventListener('click', (e) => { if (e.target.closest?.('#start, #bPlay, #lStart, #lReady, #rAgain, .kgo')) goFull(); }, true);
+  if (!CG) document.addEventListener('click', (e) => { if (e.target.closest?.('#start, #bPlay, #lStart, #lReady, #rAgain, .kgo')) goFull(); }, true);
 
   // ---- "Turn your phone sideways" while playing upright; a solo race waits behind it
   let rot = false, editing = false;
@@ -36,7 +37,7 @@ export function initPhone(o) {
   const syncSteer = () => { const t = o.steerMode() === 'tilt'; $('bSteer').textContent = 'Steering: ' + (t ? 'Tilt' : 'Buttons'); $('bTiltRow').classList.toggle('show', t); if (t) showTilt(); };
   $('bSteer').addEventListener('click', async () => { await o.onSteer(); syncSteer(); });
   $('bEdit').addEventListener('click', () => openEditor());
-  if (canFull()) $('bFull').addEventListener('click', () => toggleFull()); else $('bFull').remove(); // iPhones have no web fullscreen
+  if (!CG && canFull()) $('bFull').addEventListener('click', () => toggleFull()); else $('bFull').remove(); // iPhones have no web fullscreen
 
   // ---- emotes: one 😀 that fans out the six
   $('emoTgl').addEventListener('click', () => $('emoBar').classList.toggle('open'));

@@ -4,6 +4,11 @@
 const ENV = import.meta.env || {}; // (tests run some client files in Node, where there is no Vite and no page)
 export const GAME = ENV.VITE_GAME || (typeof location !== 'undefined' && /^\/bumpy/.test(location.pathname) ? 'bumpy' : 'gravity');
 export const GAME_NAME = { gravity: 'Gravity Karts', bumpy: 'Bumpy Karts' }[GAME] || 'Gravity Karts';
+// v1.79.0: true only in the CrazyGames build of Gravity Karts (tools/pack.mjs). It switches off what their rules forbid, and what they
+// can't use yet (friend rooms). A build-time constant, so the switched-off code is left out of that build; false everywhere else.
+export const CG = typeof __CG__ !== 'undefined' && __CG__;
+// Ads in the CrazyGames builds: off for Basic Launch (ads are disabled there, so an ad button would do nothing). Full Launch: CG_ADS=1.
+export const ADS = typeof __ADS__ === 'undefined' || __ADS__;
 // The game server. Our own pages talk to the server they came from; a CrazyGames build (files hosted on their site) is
 // built with VITE_SERVER = the server's https address.
 export const SERVER = (ENV.VITE_SERVER || '').replace(/\/$/, '');

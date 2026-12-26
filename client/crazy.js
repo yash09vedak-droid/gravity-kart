@@ -10,7 +10,7 @@ const settingsCbs = new Set(), joinCbs = new Set();
 export async function initCrazy() {
   const sdk = globalThis.CrazyGames?.SDK; if (!sdk) return false;
   try {
-    await sdk.init();
+    await Promise.race([sdk.init(), new Promise((_, no) => { setTimeout(() => no(new Error('SDK too slow')), 5000); })]); // a stuck SDK must not keep the game from starting
     if (!['crazygames', 'local'].includes(sdk.environment)) return false; // 'disabled' anywhere else
     SDK = sdk;
     sdk.game.addSettingsChangeListener?.((s) => { for (const cb of settingsCbs) cb(s); });
@@ -23,6 +23,7 @@ const safe = (f) => { try { return f(); } catch (e) { return undefined; } };
 
 export const crazy = {
   get on() { return !!SDK; },
+  get device() { return safe(() => SDK?.user?.systemInfo?.device?.type) || ''; }, // 'desktop' | 'tablet' | 'mobile', or '' when unknown
   loadingStart() { if (SDK && !state.loading) { state.loading = true; safe(() => SDK.game.loadingStart()); } },
   loadingStop() { if (SDK && state.loading) { state.loading = false; safe(() => SDK.game.loadingStop()); } },
   // call every frame (or on every change) with whether the player is in play right now; the SDK hears only the changes

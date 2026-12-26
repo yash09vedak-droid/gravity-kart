@@ -179,6 +179,7 @@ body.touch #tyres{left:calc(50% + 17vw + 10px);bottom:max(6px,env(safe-area-inse
 #tools .btn{min-height:38px;padding:0 10px;background:var(--glass);font-size:14px}
 #tune{right:12px;top:60px;width:min(300px,calc(100% - 24px));display:none;gap:10px;flex-direction:column;max-height:calc(100% - 80px);overflow:auto}
 #res{left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,calc(100% - 32px));display:none;flex-direction:column;gap:12px}
+body.resOpen #tools{display:none!important} /* v1.76.1: the race buttons sat on top of the Results heading; the card has its own Again and Menu */
 #replay{position:fixed;z-index:7;left:50%;bottom:12px;transform:translateX(-50%);width:min(760px,96vw);display:none;flex-direction:column;gap:8px;background:var(--glass);border-radius:14px;padding:12px 14px;backdrop-filter:blur(6px);color:#fff}
 #replay .row2{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 #replay .seg button,#replay>.row2>button{min-height:40px}
@@ -767,7 +768,7 @@ body.touch .kbd{display:none}
 /* landscape phones */
 @media (max-height:520px){
   #menu.hz .ktitle,#menu.hz .ktag{display:none} /* the logo chip already names the game */
-  #menu.hz .hztab{top:auto;bottom:3vh;right:58px;font-size:12px;padding:.55em 1em}
+  #menu.hz .hztab{top:calc(max(6px,env(safe-area-inset-top)) + 68px);bottom:auto;right:0;font-size:12px;padding:.55em 1em} /* v1.76.1: up under the profile button; at the bottom it covered Race with friends */
   #menu.hz .kset,#menu.hz.room #lobby{margin:0}
   #menu.hz .ktrkinfo{top:17vh}#menu.hz #menuTrack{font-size:clamp(16px,2.6vw,24px)}
   #menu.hz #mapGroups .kmode{width:clamp(104px,14vw,150px)}#menu.hz #mapGroups .kmode svg{width:36%}
@@ -855,7 +856,7 @@ body.touch .kbd{display:none}
   #menu.hz #mapGroups .kmode[data-g=quick]{left:11%;top:48%}#menu.hz #mapGroups .kmode[data-g=air]{left:24%;top:70%}#menu.hz #mapGroups .kmode[data-g=long]{left:74%;top:70%}#menu.hz #mapGroups .kmode[data-g=extreme]{left:88%;top:48%}
   #menu.hz #mapGroups .kmode.on::after{font-size:20px;margin-top:4px}
   #menu.hz .hzplay{bottom:3vh}#menu.hz .hzplay .kgo::before{display:none}
-  #menu.hz .kset{top:2vh;bottom:2vh}#menu.hz .hztab{top:auto;bottom:3vh;border-radius:12px 0 0 12px}
+  #menu.hz .kset{top:2vh;bottom:2vh}#menu.hz .hztab{top:calc(max(6px,env(safe-area-inset-top)) + 84px);bottom:auto;border-radius:12px 0 0 12px} /* v1.76.1: under the profile button, not over Race with friends */
 }
 
 /* ---- v1.63: Bumpy Karts menu exactly like Yash's mockup "Chaos_Club__Bumpy_Karts_Arena.png": glowing orange panels, navy-outlined title with a starburst ---- */
@@ -916,7 +917,7 @@ body.touch .kbd{display:none}
 @media (max-width:440px){#gGar{display:none}} /* portrait phones: no room in the bar; Missions has a Garage button */
 #misGar{align-self:flex-start}
 #garBox{width:min(820px,calc(100% - 24px))}
-#garList{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;overflow-y:auto;touch-action:pan-y;min-height:0}
+#garList{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));grid-auto-rows:max-content;gap:10px;overflow-y:auto;touch-action:pan-y;min-height:0} /* v1.76.1: max-content rows, or short phone screens squeezed each card down to its picture (no name, price or Buy) */
 .gar{display:flex;flex-direction:column;border-radius:14px;border:2px solid #8cff4d66;background:linear-gradient(180deg,#14502d,#0a301b);overflow:hidden}
 .gar.on{border-color:#ffd84a;box-shadow:0 0 14px #ffd84a66}
 .gar img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;background:#dfe6ef}
@@ -926,6 +927,104 @@ body.touch .kbd{display:none}
 .gar button.own{background:#8cff4d;color:#0a301b}.gar button[disabled]{background:#ffffff22;color:#ffffffaa;cursor:default}
 .gar button.sure{background:#ff8a1a;color:#fff}
 
+/* ---- v1.77.0: Option B panels (Settings, How to Play, Garage, Missions): asphalt panel, yellow-black kerb stripe, red title ribbon,
+   red close, yellow chips for what is picked, green only for done/owned. Design canvas "Gravity Karts menu panels redesign". ---- */
+.modal.pB{--pbY:#ffd84a;--pbR:#e2312f;--pbT:#b8c2d6;padding:30px 28px 22px;border-radius:20px;border:2px solid rgba(255,255,255,.16);box-shadow:0 24px 60px rgba(0,0,0,.6);backdrop-filter:none;color:#fff;gap:14px;
+  background:repeating-linear-gradient(135deg,#ffd84a 0 16px,#1a1a1a 16px 32px) top/100% 10px no-repeat,linear-gradient(180deg,rgba(36,42,58,.98),rgba(20,24,35,.99))}
+#setBox.pB{width:min(780px,calc(100% - 24px))}#misBox.pB{width:min(900px,calc(100% - 24px))}#garBox.pB{width:min(980px,calc(100% - 24px))}#howBox.pB{width:min(1010px,calc(100% - 24px))}
+.pB .mtop{align-items:flex-start}
+.modal.pB>*{flex-shrink:0} /* the panel scrolls; without this the tab bar got squeezed to nothing on small phones */
+.pB .mtop h2{display:inline-block;margin:0;padding:.3em .95em .34em;transform:skewX(-14deg);background:var(--pbR);box-shadow:inset 7px 0 0 var(--pbY),0 5px 0 #8f1715;color:#fff;font:900 italic clamp(22px,2.4vw,30px)/1 Rubik,sans-serif;text-transform:uppercase;letter-spacing:.02em}
+.pB .mtop h2 span{display:inline-block;transform:skewX(14deg)}
+.pB .btn.mx{transform:none;width:46px;height:46px;min-height:46px;padding:0;border:0;border-radius:12px;background:var(--pbR);box-shadow:0 4px 0 #8f1715;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.pB .btn.mx:active{transform:translateY(2px);box-shadow:0 2px 0 #8f1715}
+.pB .btn{border-radius:0;transform:skewX(-12deg);font:800 italic 15px Rubik,sans-serif;border:2px solid rgba(255,255,255,.3);background:rgba(255,255,255,.06)}
+.pB .btn.ybtn{border:0;background:linear-gradient(180deg,#fff07a,#ffc21a);color:#1b1300;box-shadow:0 4px 0 #b07a00;text-transform:uppercase;font-weight:900;padding:0 20px}
+.pB .seg{gap:8px 10px}
+.pB .seg button{border-radius:0;transform:skewX(-12deg);border:2px solid rgba(255,255,255,.3);background:rgba(255,255,255,.06);color:#fff;font:800 italic 15px Rubik,sans-serif;padding:0 16px}
+.pB .seg button[aria-pressed=true]{border-color:transparent;background:linear-gradient(180deg,#fff07a,#ffc21a);color:#1b1300;box-shadow:0 4px 0 #b07a00,0 0 12px rgba(255,216,74,.4)}
+.pB .seg button:focus-visible,.pB .btn:focus-visible,.pB .mtabs button:focus-visible{outline:3px solid var(--pbY);outline-offset:3px}
+.pB .sub{color:#d3d9e6}.pB .note{margin:0;font:600 14px Barlow,sans-serif;color:#9aa6bd}
+.pB h3{color:var(--pbY)!important;font:900 italic 19px Rubik,sans-serif;margin:6px 0 -4px}
+.pB .mtabs{display:flex;gap:10px;overflow-x:auto;padding:4px 4px 8px;margin:0 -4px;border-bottom:2px solid rgba(255,255,255,.12);scrollbar-width:none}
+.pB .mtabs button{flex:0 0 auto;min-height:44px;padding:0 20px;border:0;transform:skewX(-14deg);background:rgba(255,255,255,.07);color:#c9d1e0;font:800 italic 16px Rubik,sans-serif;text-transform:uppercase;cursor:pointer}
+.pB .mtabs button[aria-selected=true]{background:#2b3245;color:var(--pbY);font-weight:900;box-shadow:inset 0 -5px 0 #5dff6a,0 4px 10px rgba(0,0,0,.35)}
+#setBox.pB .row{display:grid;grid-template-columns:minmax(170px,230px) 1fr;align-items:center;gap:10px 18px;padding:12px 16px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1)}
+#setBox.pB .row>*:nth-child(n+3){grid-column:2}
+#setBox.pB [data-tab][hidden]{display:none!important}
+.pB .lbl{font:800 italic 16px/1.2 Rubik,sans-serif;color:var(--pbY)}
+.pB .lbl small{display:block;margin-top:3px;font:600 13.5px/1.3 Barlow,sans-serif;font-style:normal;color:var(--pbT)}
+.pB .lbl b{color:#fff}
+#setBox.pB #tiltOpts .lbl{font:600 14px Barlow,sans-serif;color:#d3d9e6}
+#setBox.pB input[type=text]{min-height:46px;box-sizing:border-box;padding:0 16px;border-radius:12px;border:2px solid rgba(255,255,255,.25);background:rgba(0,0,0,.3);color:#fff;font:700 18px Barlow,sans-serif;max-width:360px}
+#setBox.pB input[type=range]{accent-color:#ffc21a;min-height:32px}
+#setBox.pB #rvReset{justify-self:start}
+.pB .mhead{display:flex;align-items:center;gap:12px 16px;flex-wrap:wrap}
+.pB .coinpill{display:inline-flex;align-items:center;gap:8px;padding:6px 16px 6px 8px;border-radius:999px;background:rgba(0,0,0,.35);border:2px solid var(--pbY);font:600 14px Barlow,sans-serif;color:#e3e7f0}
+.pB .coinpill b{font:900 italic 22px/1 Rubik,sans-serif;color:var(--pbY)}
+.pB .tchip{transform:skewX(-14deg);background:#2b3245;padding:8px 18px;box-shadow:inset 0 -4px 0 var(--pbY);font:800 italic 15px Rubik,sans-serif}
+.pB .msub{font:600 15px Barlow,sans-serif;color:var(--pbT)}
+.pB #misGar{margin-left:auto}
+#misTiers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;border:0;padding:0;margin:0;overflow:visible}
+#misTiers button{transform:none;text-transform:none;display:block;text-align:left;padding:10px 14px 12px;min-height:56px;border-radius:14px;border:2px solid rgba(255,255,255,.16);background:rgba(255,255,255,.05);color:#d3d9e6}
+#misTiers button[aria-selected=true]{border-color:#5dff6a;background:rgba(93,255,106,.1);box-shadow:0 0 12px rgba(93,255,106,.3);color:#fff}
+#misTiers .tt{display:flex;justify-content:space-between;font:900 italic 17px/1 Rubik,sans-serif}#misTiers button[aria-selected=true] .tt span:first-child{color:var(--pbY)}
+#misTiers .bar{margin-top:9px;height:8px;border-radius:99px;background:rgba(0,0,0,.45);overflow:hidden}#misTiers .bar i{display:block;height:100%;background:#5dff6a;border-radius:99px}
+#misTiers button.lock{opacity:.55}
+#misBox.pB #misList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+#misBox.pB #misList .mi{opacity:1;gap:14px;min-height:66px;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1)}
+#misBox.pB #misList .mi.lock{opacity:.5}
+#misBox.pB #misList .mi div{font:600 14px/1.3 Barlow,sans-serif;color:var(--pbT)}#misBox.pB #misList .mi b{font:800 italic 17px/1.2 Rubik,sans-serif;color:#fff;margin-bottom:2px}
+#misBox.pB #misList .mi .ok{width:36px;height:36px;flex:0 0 auto;border-radius:50%;background:#5dff6a;display:flex;align-items:center;justify-content:center}
+#misBox.pB #misList .mi .todo{width:36px;height:36px;flex:0 0 auto;box-sizing:border-box;border-radius:50%;border:3px dashed rgba(255,216,74,.7)}
+#misBox.pB #misList .mi em{padding:6px 12px;border-radius:999px;background:var(--pbY);color:#1b1300;font:900 italic 15px/1 Rubik,sans-serif}
+#misBox.pB #misList .mi em.dn{padding:0;background:none;color:#5dff6a;font-weight:800}
+#misBox.pB #misList .mnote{grid-column:1/-1;font:600 14px Barlow,sans-serif;color:var(--pbT)}
+.pB .garwrap{display:grid;grid-template-columns:minmax(0,42%) 1fr;gap:22px;align-items:start}
+#garShow{display:flex;flex-direction:column;gap:12px}
+#garShow .pic{position:relative;border-radius:16px;overflow:hidden;border:3px solid var(--pbY);box-shadow:0 0 16px rgba(255,216,74,.35)}
+#garShow .pic img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;background:#dfe6ef}
+#garShow .pic b{position:absolute;left:-8px;bottom:14px;transform:skewX(-14deg);background:#232a3a;padding:8px 22px 8px 26px;box-shadow:inset 0 -4px 0 #5dff6a;font:900 italic 22px/1 Rubik,sans-serif}
+#garShow .pic b span{display:inline-block;transform:skewX(14deg)}
+#garShow .tag{font:600 16px Barlow,sans-serif;color:#d3d9e6}
+#garShow button{min-height:52px;border:0;transform:skewX(-14deg);font:900 italic 19px/1 Rubik,sans-serif;text-transform:uppercase;cursor:pointer;background:linear-gradient(180deg,#fff07a,#ffc21a);color:#1b1300;box-shadow:0 5px 0 #b07a00}
+#garShow button.sure{background:#ff8a1a;color:#fff;box-shadow:0 5px 0 #a84f00}
+#garShow button.own{background:#5dff6a;color:#0a301b;box-shadow:0 5px 0 #23992f}
+#garShow button[disabled]{background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.3);color:#d3d9e6;box-shadow:none;cursor:default;font-size:17px}
+#garBox.pB #garList{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;grid-auto-rows:max-content;overflow:visible}
+#garList .gk{padding:0;border-radius:14px;overflow:hidden;border:2px solid rgba(255,255,255,.2);background:#171c28;color:#fff;text-align:left;cursor:pointer}
+#garList .gk[aria-pressed=true]{border:3px solid var(--pbY);box-shadow:0 0 12px rgba(255,216,74,.45)}
+#garList .gk:focus-visible{outline:3px solid var(--pbY);outline-offset:3px}
+#garList .gk img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;background:#dfe6ef}
+#garList .gk span{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:8px 10px;font:800 italic 14px/1.15 Rubik,sans-serif}
+#garList .gk em{font:800 italic 13px/1 Rubik,sans-serif;white-space:nowrap;color:var(--pbT)}#garList .gk em.y{color:var(--pbY)}#garList .gk em.g{color:#5dff6a}
+.pB .keys4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.pB .keyc{padding:10px 14px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);display:flex;flex-direction:column;gap:3px}
+.pB .keyc span{display:flex;gap:6px;align-items:center;margin-bottom:4px}.pB .keyc i{font:800 15px Barlow,sans-serif;font-style:normal}
+.pB kbd{min-width:22px;padding:5px 9px;border-radius:8px;background:#f2f6f3;color:#141a26;font:800 15px Barlow,sans-serif;text-align:center;box-shadow:0 3px 0 #9aa6bd}
+.pB .keyc b{font:800 italic 16px/1.2 Rubik,sans-serif;color:var(--pbY)}.pB .keyc small{font:600 13.5px/1.3 Barlow,sans-serif;color:var(--pbT)}
+#howBox.pB .gkl-list{grid-template-columns:repeat(3,minmax(0,1fr));width:100%}
+#howBox.pB .gkl-card{border:2px solid rgba(255,255,255,.2);background:#171c28}
+#howBox.pB .gkl-card:hover{border-color:var(--pbY);filter:none}
+#howBox.pB .gkl-thumb::after{content:"";position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;box-shadow:0 4px 12px rgba(0,0,0,.4);
+  background:#ffd84a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M6 4l10 6-10 6z' fill='%231b1300'/%3E%3C/svg%3E") 56% 50%/18px no-repeat}
+#howBox.pB .gkl-thumb em{background:#5dff6a}
+#howBox.pB .gkl-card small{color:var(--pbT)}
+@media (max-width:760px){
+  #setBox.pB .row{grid-template-columns:1fr}#setBox.pB .row>*:nth-child(n+3){grid-column:1}
+  #misTiers{grid-template-columns:repeat(2,minmax(0,1fr))}#misBox.pB #misList{grid-template-columns:1fr}
+  .pB .keys4{grid-template-columns:repeat(2,minmax(0,1fr))}#howBox.pB .gkl-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pB .garwrap{grid-template-columns:1fr}#garBox.pB #garList{grid-template-columns:repeat(3,minmax(0,1fr))}.pB #misGar{margin-left:0}
+}
+@media (max-height:520px){ /* landscape phones: tighter, so more fits before the panel scrolls */
+  .modal.pB{padding:22px 18px 16px;gap:10px;max-height:calc(100% - 16px)}
+  .pB .mtop h2{font-size:20px}.pB .btn.mx{width:44px;height:44px;min-height:44px}
+  #setBox.pB .row{padding:8px 12px}.pB .lbl small{display:none}
+  .pB .garwrap{grid-template-columns:minmax(0,40%) 1fr;gap:14px}#garShow .pic img{aspect-ratio:16/8}#garShow .pic b{font-size:17px;bottom:8px}#garShow .tag{display:none}
+  #garList .gk img{aspect-ratio:16/8}#garList .gk span{padding:5px 8px;font-size:12.5px}
+  #misTiers button{min-height:48px;padding:8px 12px 10px}#misBox.pB #misList .mi{min-height:52px;padding:8px 12px}
+  .pB .keyc small{display:none}
+}
 /* v1.68.0: character buttons in Your look: picture above the name */
 #lChars button.haschar{display:inline-flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;padding-top:4px}
 #lChars img.lchar{width:44px;height:44px;object-fit:contain;pointer-events:none}
@@ -971,19 +1070,27 @@ body.touch .kbd{display:none}
     <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v2h3v3a4 4 0 0 1-4 4h-.3A5 5 0 0 1 13 14.9V18h3v3H8v-3h3v-3.1A5 5 0 0 1 8.3 12H8a4 4 0 0 1-4-4V5h3zm0 4H6v1a2 2 0 0 0 1.2 1.8A5 5 0 0 1 7 9zm10 0v2a5 5 0 0 1-.2 1.8A2 2 0 0 0 18 8V7z"/></svg><p><b>Party Ready</b>Perfect for friend groups</p></div>
   </footer>
 </div>
-<div id="setBox" class="panel modal" role="dialog" aria-label="Settings" hidden>
-  <div class="mtop"><h2>Settings</h2><button type="button" class="btn" id="setClose">Done</button></div>
-  <span class="lbl" style="opacity:.8">You (every game)</span>
-  <div class="row"><label class="lbl" for="mName">Your name</label><input type="text" id="mName" maxlength="12" placeholder="Racer" autocomplete="off"></div>
-  <div class="row"><span class="lbl">Your rider</span>
+<div id="setBox" class="panel modal pB" role="dialog" aria-label="Settings" hidden><!-- v1.77.0: Option B panel, settings in tabs -->
+  <div class="mtop"><h2><span>Settings</span></h2><button type="button" class="btn mx" id="setClose" aria-label="Close settings"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/></svg></button></div>
+  <div class="mtabs" id="setTabs" role="tablist"><button type="button" role="tab" data-t="you">You</button><button type="button" role="tab" data-t="gfx" aria-selected="true">Graphics</button><button type="button" role="tab" data-t="race">Races</button><button type="button" role="tab" data-t="ctl">Controls</button><button type="button" role="tab" data-t="snd">Sound</button></div>
+  <div class="row" data-tab="you"><label class="lbl" for="mName">Your name<small>Shown to friends and bots</small></label><input type="text" id="mName" maxlength="12" placeholder="Racer" autocomplete="off"></div>
+  <div class="row" data-tab="you"><span class="lbl">Your rider<small>Head item in every game</small></span>
     <div class="seg" data-k="char"><button data-v="0">Cap</button><button data-v="1">Beanie</button><button data-v="2">Crown</button><button data-v="3">Propeller</button><button data-v="4">Bunny</button><button data-v="5">Curly wig</button><button data-v="6">Pigtails</button><button data-v="7">Afro</button></div></div>
-  <div class="row"><span class="lbl">Graphics</span>
+  <div class="row" data-tab="gfx"><span class="lbl">Graphics<small>Lower it if your phone gets warm</small></span>
     <div class="seg" data-k="quality"><button data-v="lite">Lite</button><button data-v="low">Low</button><button data-v="medium">Medium</button><button data-v="high">High</button></div></div>
-  <div class="row"><span class="lbl">Scenery</span>
+  <div class="row" data-tab="gfx"><span class="lbl">Scenery<small>The world around the track</small></span>
     <div class="seg" data-k="scene"><button data-v="jungle">Jungle</button><button data-v="snow">Snow Jungle</button><button data-v="coast">Coast</button></div></div>
-  <div class="row"><span class="lbl">Lite frame rate</span>
-    <div class="seg" data-k="fps"><button data-v="30">30 fps (smooth, saves battery)</button><button data-v="max">Max</button></div></div>
-  <div class="row" id="tiltRow" style="display:none"><span class="lbl">Tilt steering (turn the phone like a wheel)</span>
+  <div class="row" data-tab="gfx"><span class="lbl">Lite frame rate<small>Only used with Lite graphics</small></span>
+    <div class="seg" data-k="fps"><button data-v="30">30 fps, saves battery</button><button data-v="max">Max</button></div></div>
+  <div class="row" data-tab="race"><span class="lbl">Rival bots<small>They remember how you raced</small></span>
+    <div class="seg" data-k="rivals"><button data-v="on">On</button><button data-v="off">Off</button></div><button type="button" id="rvReset" class="btn">Reset rivalries</button></div>
+  <div class="row" data-tab="race"><span class="lbl">Slipstream box<small>How the draft zone is drawn</small></span>
+    <div class="seg" data-k="slipBg"><button data-v="glass">Translucent</button><button data-v="solid">Solid</button></div></div>
+  <div class="row" data-tab="race"><span class="lbl">Mirror<small>Press V in a race</small></span>
+    <div class="seg" data-k="mirror"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
+  <div class="row" data-tab="ctl"><span class="lbl">Steering assist<small>Straightens when you let go</small></span>
+    <div class="seg" data-k="assist"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
+  <div class="row" id="tiltRow" data-tab="ctl" style="display:none"><span class="lbl">Tilt steering<small>Turn the phone like a wheel</small></span>
     <div class="seg" data-k="tilt"><button data-v="on">On</button><button data-v="off">Off</button></div><div id="tiltMsg" class="pvinfo"></div>
     <div id="tiltOpts">
       <label class="lbl" for="tiltRange">Tilt sensitivity: full turn at <b id="tiltRangeN">40</b>° (lower = twitchier)</label><input id="tiltRange" type="range" min="20" max="50" step="5">
@@ -991,43 +1098,42 @@ body.touch .kbd{display:none}
       <span class="lbl">Tilt smoothing</span><div class="seg" data-k="tiltSm"><button data-v="fast">Fast</button><button data-v="normal">Normal</button><button data-v="steady">Steady</button></div>
       <span class="lbl">Invert tilt</span><div class="seg" data-k="tiltInv"><button data-v="off">Off</button><button data-v="on">On</button></div>
     </div></div>
-  <span class="lbl" style="opacity:.8;margin-top:6px">Gravity Karts races</span><!-- v1.60: moved here from Race Setup -->
-  <div class="row"><span class="lbl">Rival bots (remember how you raced)</span>
-    <div class="seg" data-k="rivals"><button data-v="on">On</button><button data-v="off">Off</button></div><button type="button" id="rvReset" class="btn" style="margin-top:6px">Reset rivalries</button></div>
-  <div class="row"><span class="lbl">Slipstream box</span>
-    <div class="seg" data-k="slipBg"><button data-v="glass">Translucent</button><button data-v="solid">Solid</button></div></div>
-  <div class="row"><span class="lbl">Mirror (V in a race)</span>
-    <div class="seg" data-k="mirror"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
-  <div class="row"><span class="lbl">Steering assist (straightens when you let go)</span>
-    <div class="seg" data-k="assist"><button data-v="on">On</button><button data-v="off">Off</button></div></div>
-  <span class="lbl" style="opacity:.8;margin-top:6px">Mouse camera (Bumpy Karts and Dunk Dash)</span>
-  <div class="row"><span class="lbl">Mouse look</span>
+  <div class="row" data-tab="ctl"><span class="lbl">Mouse look<small>Bumpy Karts and Dunk Dash</small></span>
     <div class="seg" data-k="mouseInv"><button data-v="off">Normal</button><button data-v="on">Invert up/down</button></div></div>
-  <div class="row"><span class="lbl">Mouse speed</span>
+  <div class="row" data-tab="ctl"><span class="lbl">Mouse speed<small>Bumpy Karts and Dunk Dash</small></span>
     <div class="seg" data-k="mouseSpd"><button data-v="slow">Slow</button><button data-v="normal">Normal</button><button data-v="fast">Fast</button></div></div>
-  <div class="row"><label class="lbl" for="musR">Music: <b id="musN">60%</b></label><input id="musR" type="range" min="0" max="100" step="5"></div>
-  <div class="row"><label class="lbl" for="sfxR">Sound effects: <b id="sfxN">100%</b> (<b>M</b> mutes both)</label><input id="sfxR" type="range" min="0" max="100" step="5"></div>
+  <div class="row" data-tab="snd"><label class="lbl" for="musR">Music <b id="musN">60%</b><small>Menus only, never during a race</small></label><input id="musR" type="range" min="0" max="100" step="5"></div>
+  <div class="row" data-tab="snd"><label class="lbl" for="sfxR">Sound effects <b id="sfxN">100%</b><small><b>M</b> mutes both</small></label><input id="sfxR" type="range" min="0" max="100" step="5"></div>
+  <p class="note">Changes save as you pick them.</p>
 </div>
-<div id="howBox" class="panel modal" role="dialog" aria-label="How to play" hidden>
-  <div class="mtop"><h2>How to Play</h2><button type="button" class="btn" id="howClose">Done</button></div>
-  <p class="sub"><b>Play with Friends</b> makes a room with a 4-letter code. Share the link on WhatsApp; friends open it on a phone or PC and join. The host picks the game. Empty seats get bots. Talk on Discord.</p>
-  <h3 class="hgk">Gravity Karts</h3><p class="sub">No engine: gravity, your brake and your line. <b>Shift</b> tuck, <b>S/↓</b> brake, <b>A D</b> steer. Brake and steer together for a hand-brake drift in tight hairpins. Hide behind a kart to slipstream. Phones: buttons or tilt steering.</p>
+<div id="howBox" class="panel modal pB" role="dialog" aria-label="How to play" hidden><!-- v1.77.0: Option B panel -->
+  <div class="mtop"><h2><span>How to play</span></h2><button type="button" class="btn mx" id="howClose" aria-label="Close how to play"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/></svg></button></div>
+  <h3 class="hgk">Gravity Karts</h3>
+  <div class="keys4">
+    <div class="keyc"><span><kbd>A</kbd><kbd>D</kbd></span><b>Steer</b><small>Phone: arrow buttons or tilt</small></div>
+    <div class="keyc"><span><kbd>S</kbd></span><b>Brake</b><small>Phone: the red Brake button</small></div>
+    <div class="keyc"><span><kbd>Shift</kbd></span><b>Tuck</b><small>Less air drag, more speed</small></div>
+    <div class="keyc"><span><kbd>S</kbd><i>+</i><kbd>A</kbd></span><b>Hand-brake drift</b><small>Brake and steer in hairpins</small></div>
+  </div>
+  <p class="sub">No engine: gravity, your brake and your line. Hide behind a kart to slipstream.</p>
   <div id="howLearn"><h3 class="hgk">Learn the physics</h3><div class="gkl-list" id="howLessons"></div></div>
+  <h3 class="hfr">Play with friends</h3><p class="sub"><b>Race with friends</b> makes a room with a 4-letter code. Share the link on WhatsApp; friends open it on a phone or PC and join. The host picks the game. Empty seats get bots. Talk on Discord.</p>
   <h3 class="hbk">Bumpy Karts</h3><p class="sub">Bumper cars on a ring. <b>W/S</b> drive and reverse, <b>A D</b> steer, <b>Space</b> dash. Shove everyone off; the last car in wins the round.</p>
-  <h3 class="hwc">Bridge Basket Blast</h3><p class="sub">One runner crosses the bridge over the pool; everyone else fires water balloons from slingshots. <b>W</b> run (<b>Shift+W</b> walk), <b>S</b> back, <b>A D</b> dodge, <b>Space</b> jump. Shooters hold the mouse to pull the band and let go to fire. Solo vs bots for now.</p>
+  <h3 class="hwc">Dunk Dash</h3><p class="sub">One runner crosses the courses over the pool; everyone else fires water balloons. <b>W</b> run (<b>Shift+W</b> walk), <b>S</b> back, <b>A D</b> dodge, <b>Space</b> jump. Shooters hold the mouse to pull the band and let go to fire.</p>
   <p class="note"><b>M</b> mutes the sound. Music and sound levels are in Settings.</p>
 </div>
 
-<div id="garBox" class="panel modal" role="dialog" aria-label="Garage" hidden>
-  <div class="mtop"><h2>Garage</h2><button type="button" class="btn" id="garClose">Done</button></div>
-  <p class="sub"><b id="garCoins">0</b> coins &middot; Buy karts with the coins you earn racing and from missions. Every kart drives the same: the look is yours to pick. In a race the body takes your racer colour.</p>
-  <div id="garList"></div>
+<div id="garBox" class="panel modal pB" role="dialog" aria-label="Garage" hidden><!-- v1.77.0: Option B panel, a showroom -->
+  <div class="mtop"><h2><span>Garage</span></h2><button type="button" class="btn mx" id="garClose" aria-label="Close garage"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/></svg></button></div>
+  <div class="mhead"><span class="coinpill"><svg width="26" height="26" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="#ffc21a" stroke="#b07a00" stroke-width="2.5"/><path d="M10 15l3.5 3.5L20 11" stroke="#1b1300" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><b id="garCoins">0</b> coins</span><span class="msub">Every kart drives the same. In a race the body takes your racer colour.</span></div>
+  <div class="garwrap"><div id="garShow"></div><div id="garList"></div></div>
 </div>
-<div id="misBox" class="panel modal" role="dialog" aria-label="Missions" hidden>
-  <div class="mtop"><h2>Missions</h2><button type="button" class="btn" id="misClose">Done</button></div>
-  <p class="sub"><b id="misCoins">0</b> coins &middot; <span id="misTitle"></span><br>Coins come from racing, solo or with friends, and missions pay extra. Spend them on new karts in the Garage. Nothing is random and nothing costs real money.</p>
-  <button type="button" class="btn" id="misGar">Spend coins in the Garage</button>
+<div id="misBox" class="panel modal pB" role="dialog" aria-label="Missions" hidden><!-- v1.77.0: Option B panel, tiers as tabs -->
+  <div class="mtop"><h2><span>Missions</span></h2><button type="button" class="btn mx" id="misClose" aria-label="Close missions"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/></svg></button></div>
+  <div class="mhead"><span class="coinpill"><svg width="26" height="26" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="13" fill="#ffc21a" stroke="#b07a00" stroke-width="2.5"/><path d="M10 15l3.5 3.5L20 11" stroke="#1b1300" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><b id="misCoins">0</b> coins</span><span class="tchip" id="misTitle"></span><button type="button" class="btn ybtn" id="misGar">Spend in the Garage</button></div>
+  <div class="mtabs mtiers" id="misTiers" role="tablist"></div>
   <div id="misList"></div>
+  <p class="note">Coins come from racing, solo or with friends. Finish all five in a tier to earn its title. Nothing is random and nothing costs real money.</p>
 </div>
 <div id="bump" style="display:none">
   <header class="kbar">

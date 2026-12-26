@@ -97,7 +97,7 @@ const skyGroup = new THREE.Group(); scene.add(skyGroup);
 const cloudTex = tex(256, 128, (g, w, h) => { for (let i = 0; i < 16; i++) { const x = 50 + Math.random() * 156, y = 46 + Math.random() * 30, r = 22 + Math.random() * 26, gr = g.createRadialGradient(x, y, 2, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,.95)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); } });
 const clouds = []; for (let i = 0; i < 14; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTex, transparent: true, depthWrite: false, fog: false, opacity: 0.9 })); const a = Math.random() * 6.283, d = 250 + Math.random() * 450; sp.position.set(Math.cos(a) * d, 120 + Math.random() * 140, Math.sin(a) * d); const w = 160 + Math.random() * 200; sp.scale.set(w, w * 0.45, 1); skyGroup.add(sp); clouds.push(sp); }
 const skyFloor = skyGroup.children.find((c) => c.geometry?.type === 'CircleGeometry'); SC.initSky(skyGroup, camera); // the cone hills go; two bands of painted jungle come
-function updSky(dt) { skyGroup.position.copy(camera.position); for (const c of clouds) { c.position.x += dt * 3; if (c.position.x > 700) c.position.x = -700; } } // the whole sky follows the camera; clouds drift
+function updSky(dt) { skyGroup.position.copy(camera.position); if (drone) skyGroup.position.y = Math.min(camera.position.y, drone.c.y + 30); if (skyFloor) skyFloor.visible = !drone; /* v1.76.2: in the drone flight the sky's floor (62 m under the camera) would cover the map */ for (const c of clouds) { c.position.x += dt * 3; if (c.position.x > 700) c.position.x = -700; } } // the whole sky follows the camera; clouds drift
 // Reflections for the glossy kart materials (Medium and High): a small environment map made once from the sky itself
 let envTex = null;
 function setEnv() {
@@ -200,7 +200,7 @@ const ROCK_MAX = 150, rockGeo = new THREE.IcosahedronGeometry(1, 1);
 const rocks = new THREE.InstancedMesh(rockGeo, lam({ color: '#ffffff' }), ROCK_MAX); rocks.count = 0;
 const TREE_COL = ['#2b6433', '#2f6a35', '#376f38', '#2a5a35', '#40763a', '#4f7a34'].map((c) => new THREE.Color(c)), ROCK_COL = ['#8d8a82', '#7b7870', '#9a958a', '#6f6c66'].map((c) => new THREE.Color(c));
 trunks.count = crowns.count = 0; // the old procedural pines and boulders are gone: scenery.js draws the jungle
-let builtQ = null, builtKind = null; // what the world was last built for
+let builtQ = null, builtKind = null, builtTr = null; // what the world was last built for (v1.76.1: and which map)
 function clearWorld() {
   SC.clear();
   for (const c of [...world.children]) { world.remove(c); c.geometry?.dispose(); }
@@ -393,7 +393,7 @@ function buildWorld() {
     strip(Math.max(0, FIN - 70), Math.max(0, FIN - 35), -tr.halfW - 0.2, tr.halfW + 0.2, 0.02, 1 / 6, sandM(0.45), 1);
     strip(Math.max(0, FIN - 35), L, -tr.halfW - 0.2, tr.halfW + 0.2, 0.022, 1 / 6, sandM(0.97), 1);
   }
-  SC.build({ tr, groundAt, world, kind: SCN(), quality: S.quality, seaY: coast ? seaY : undefined }); builtQ = S.quality; builtKind = SCN(); // jungle plants, in chunks along the track
+  SC.build({ tr, groundAt, world, kind: SCN(), quality: S.quality, seaY: coast ? seaY : undefined }); builtQ = S.quality; builtKind = SCN(); builtTr = tr; // jungle plants, in chunks along the track
   buildTrackside(groundAt);
 }
 
@@ -1127,7 +1127,7 @@ let mmPts = []; function buildMini() { mmPts = []; const sx = maxX - minX - 280,
 const roadOpt = () => ({ ...(S.road === 'lanes' ? { lanes: S.tune.bots + 1 } : { narrow: S.road === 'narrow' }), length: +S.length || 1 }); // solo: one lane per racer
 function setTrack(id, opt = roadOpt()) {
   const t = trackFor(id, opt); if (t === tr) return;
-  const was = SCN(); tr = t; if (was !== SCN()) applyScene(); else buildWorld(); buildMini(); // v1.70.2: snow and the other maps have different skies
+  droneStop(); const was = SCN(); tr = t; buildWorld(); if (was !== SCN()) applyScene(); buildMini(); if (homeOn()) droneStart(); // v1.70.2: snow and the other maps have different skies; v1.76.1: always rebuild the road and ground (the old else skipped it when the scene changed, so Ski Flying drew the last map's road under the karts)
 }
 function trackText() { $('menuTrack').textContent = TRACKS[tr.id].name; $('menuTrackSub').textContent = statLine(tr.id); // v1.62: the map ribbon at the top
   $('menuBlurb').textContent = TRACKS[tr.id].name; $('pvMenuInfo').textContent = trackFacts(tr.id, tr.length); drawPreview($('pvMenu'), tr.id, tr.length); }
@@ -1229,7 +1229,7 @@ function skiHud(p) {
   if (p.crash) {
     if (crashFrom == null) crashFrom = race.time;
     const left = Math.max(0, Math.ceil(CRASH_AUTO - (race.time - crashFrom)));
-    crashEl.style.display = 'block'; crashEl.innerHTML = `CRASH!<div style="font:800 17px system-ui;margin-top:6px;text-shadow:0 2px 6px #000">Press <b style="color:#ffd60a">R</b> for a fresh kart · auto reset in ${left}s</div>`;
+    crashEl.style.display = 'block'; crashEl.innerHTML = `CRASH!<div style="font:800 17px system-ui;margin-top:6px;text-shadow:0 2px 6px #000">${isTouch ? 'Tap <b style="color:#ffd60a">New kart</b>' : 'Press <b style="color:#ffd60a">R</b>'} for a fresh kart · auto reset in ${left}s</div>`; // v1.76.1: phones have the New kart button, not an R key
   } else { crashFrom = null; crashEl.style.display = 'none'; }
 }
 function jumpPop(dist, air, best) {
@@ -1393,45 +1393,63 @@ function showCoins(r) {
   }
   box.hidden = false;
 }
-function refreshCoins() { const p = getProgress(); $('gCoins').textContent = p.coins; $('garCoins').textContent = p.coins; $('misCoins').textContent = p.coins; $('misTitle').textContent = p.title ? 'Title: ' + p.title : 'Finish a whole tier to earn a title'; }
+function refreshCoins() { const p = getProgress(), n = nIN(p.coins); $('gCoins').textContent = p.coins; $('garCoins').textContent = n; $('misCoins').textContent = n; $('misTitle').textContent = p.title ? 'Title: ' + p.title : 'No title yet'; }
+let misTier = null; // v1.77.0: the tier tab that is open
 function drawMissions() {
-  refreshCoins(); const p = getProgress(), box = $('misList'); box.replaceChildren();
-  for (const { tier, title } of TIERS) {
-    const open = tierOpen(p.done, tier), h = document.createElement('h3'); h.textContent = `${title} (${tierDone(p.done, tier)}/5)` + (open ? '' : ' · finish 4 missions in the tier before to open'); box.append(h);
-    for (const m of inTier(tier)) {
-      const row = document.createElement('div'); row.className = 'mi' + (p.done[m.id] ? ' done' : open ? '' : ' lock');
-      const t = document.createElement('div'), n = document.createElement('b'); n.textContent = m.name; const pr = missionProgress(m, p.totals);
-      t.append(n, document.createTextNode(m.text + (pr && !p.done[m.id] ? ` (${pr[0]}/${pr[1]})` : ''))); const c = document.createElement('em'); c.textContent = p.done[m.id] ? 'done' : `+${m.reward}`; row.append(t, c); box.append(row);
-    }
+  refreshCoins(); const p = getProgress(), box = $('misList'), tabs = $('misTiers');
+  if (misTier == null || !TIERS.some((t) => t.tier === misTier)) { const cur = TIERS.find((t) => tierOpen(p.done, t.tier) && tierDone(p.done, t.tier) < 5); misTier = (cur || TIERS[TIERS.length - 1]).tier; } // opens on the tier you are working on
+  tabs.replaceChildren(...TIERS.map(({ tier, title }) => {
+    const b = document.createElement('button'), d = tierDone(p.done, tier), open = tierOpen(p.done, tier); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(tier === misTier)); if (!open) b.classList.add('lock');
+    b.innerHTML = `<span class="tt"><span></span><span>${d}/5</span></span><span class="bar"><i style="width:${d * 20}%"></i></span>`; b.querySelector('.tt span').textContent = title;
+    b.addEventListener('click', () => { misTier = tier; drawMissions(); }); return b;
+  }));
+  box.replaceChildren();
+  const T = TIERS.find((t) => t.tier === misTier), open = tierOpen(p.done, misTier);
+  if (!open) { const n = document.createElement('div'); n.className = 'mnote'; n.textContent = 'Finish 4 missions in the tier before to open this one.'; box.append(n); }
+  for (const m of inTier(T.tier)) {
+    const done = !!p.done[m.id], row = document.createElement('div'); row.className = 'mi' + (done ? ' done' : open ? '' : ' lock');
+    const ic = document.createElement('span'); ic.className = done ? 'ok' : 'todo'; if (done) ic.innerHTML = '<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" stroke="#0a301b" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const t = document.createElement('div'), n = document.createElement('b'); n.textContent = m.name; const pr = missionProgress(m, p.totals);
+    t.append(n, document.createTextNode(m.text + (pr && !done ? ` (${pr[0]}/${pr[1]})` : '')));
+    const c = document.createElement('em'); c.textContent = done ? 'Done' : `+${m.reward}`; if (done) c.className = 'dn';
+    row.append(ic, t, c); box.append(row);
   }
 }
 $('gMis').addEventListener('click', () => { drawMissions(); modal('misBox'); }); $('misClose').addEventListener('click', () => modal(null));
 // ---- v1.67: Garage: buy karts with coins (looks only; every kart drives the same) ----
 let garSure = null, garSureT = 0; const GAR_SURE_MS = 8000; const nIN = (n) => n.toLocaleString('en-IN');
+let garSel = null; // v1.77.0: the kart shown big in the showroom
 function drawGarage() {
-  const p = getProgress(), mine = myKart(); $('garCoins').textContent = p.coins;
+  const p = getProgress(), mine = myKart(), base = import.meta.env?.BASE_URL || '/'; $('garCoins').textContent = nIN(p.coins);
+  if (!KARTS.some((K) => K.id === garSel)) garSel = mine;
+  const owns = (K) => K.price === 0 || p.owned.includes('kart:' + K.id);
   $('garList').replaceChildren(...KARTS.map((K) => {
-    const owned = K.price === 0 || p.owned.includes('kart:' + K.id), card = document.createElement('div'); card.className = 'gar' + (mine === K.id ? ' on' : '');
-    card.innerHTML = `<img alt="" loading="lazy" src="${import.meta.env?.BASE_URL || '/'}karts/${K.id}.jpg"><div><b>${K.name}</b><small>${K.tag}</small></div>`;
-    const b = document.createElement('button'); b.type = 'button';
-    if (mine === K.id) { b.textContent = 'Driving'; b.disabled = true; }
-    else if (owned) { b.textContent = 'Drive this'; b.className = 'own'; b.addEventListener('click', () => { equipItem('kart:' + K.id); garDone(); }); }
-    else if (p.coins < K.price) { b.textContent = `${nIN(K.price)} coins · need ${nIN(K.price - p.coins)} more`; b.disabled = true; }
-    else {
-      const sure = garSure === K.id && performance.now() - garSureT < GAR_SURE_MS; // tap twice to buy, so a stray tap never spends coins
-      b.textContent = sure ? `Tap again to buy for ${nIN(K.price)}` : `Buy · ${nIN(K.price)} coins`; if (sure) b.className = 'sure';
-      b.addEventListener('click', () => {
-        if (!(garSure === K.id && performance.now() - garSureT < GAR_SURE_MS)) { garSure = K.id; garSureT = performance.now(); drawGarage(); return; }
-        garSure = null; const r = buyItem('kart:' + K.id, true);
-        if (r.ok) { toast(`${K.name} is yours!`, true); loadKart(K.id); } else toast(r.why === 'coins' ? 'Not enough coins yet' : 'Could not buy that', true);
-        garDone();
-      });
-    }
-    card.querySelector('div').append(b); return card;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'gk'; b.setAttribute('aria-pressed', String(K.id === garSel));
+    const own = owns(K), badge = mine === K.id ? ['Driving', 'g'] : own ? ['Owned', 'g'] : [nIN(K.price), p.coins >= K.price ? 'y' : ''];
+    b.innerHTML = `<img alt="" loading="lazy" src="${base}karts/${K.id}.jpg"><span><b></b><em class="${badge[1]}">${badge[0]}</em></span>`; b.querySelector('b').textContent = K.name; b.setAttribute('aria-label', `${K.name}, ${badge[0]}`);
+    b.addEventListener('click', () => { garSel = K.id; drawGarage(); }); return b;
   }));
+  const K = KARTS.find((k) => k.id === garSel), show = $('garShow'), own = owns(K);
+  show.innerHTML = `<div class="pic"><img alt="" src="${base}karts/${K.id}.jpg"><b><span></span></b></div><div class="tag"></div>`;
+  show.querySelector('.pic span').textContent = K.name; show.querySelector('.tag').textContent = K.price ? K.tag : K.tag + '. Free for everyone.';
+  const b = document.createElement('button'); b.type = 'button';
+  if (mine === K.id) { b.textContent = 'Driving'; b.disabled = true; }
+  else if (own) { b.textContent = 'Drive this'; b.className = 'own'; b.addEventListener('click', () => { equipItem('kart:' + K.id); garDone(); }); }
+  else if (p.coins < K.price) { b.textContent = `Need ${nIN(K.price - p.coins)} more coins`; b.disabled = true; }
+  else {
+    const sure = garSure === K.id && performance.now() - garSureT < GAR_SURE_MS; // tap twice to buy, so a stray tap never spends coins
+    b.textContent = sure ? `Tap again to buy for ${nIN(K.price)}` : `Buy for ${nIN(K.price)} coins`; if (sure) b.className = 'sure';
+    b.addEventListener('click', () => {
+      if (!(garSure === K.id && performance.now() - garSureT < GAR_SURE_MS)) { garSure = K.id; garSureT = performance.now(); drawGarage(); return; }
+      garSure = null; const r = buyItem('kart:' + K.id, true);
+      if (r.ok) { toast(`${K.name} is yours!`, true); loadKart(K.id); } else toast(r.why === 'coins' ? 'Not enough coins yet' : 'Could not buy that', true);
+      garDone();
+    });
+  }
+  show.append(b);
 }
 function garDone() { refreshCoins(); drawGarage(); lobby.resendLook?.(); loadKart(myKart()).then(() => { homeLook = ''; }); }
-$('gGar').addEventListener('click', () => { drawGarage(); modal('garBox'); }); $('misGar').addEventListener('click', () => { drawGarage(); modal('garBox'); }); $('garClose').addEventListener('click', () => modal(null));
+$('gGar').addEventListener('click', () => { garSel = null; drawGarage(); modal('garBox'); }); $('misGar').addEventListener('click', () => { garSel = null; drawGarage(); modal('garBox'); }); $('garClose').addEventListener('click', () => modal(null));
 refreshCoins();
 
 // ---------- watching the racers who are still going (after you finish) ----------
@@ -1469,12 +1487,12 @@ addEventListener('keydown', (e) => {
 // The real jungle track just past the START gate, the real gravity kart and the Blob Buddy waving beside it. Because it is the game itself,
 // it always matches what you play, and it gets better whenever the game's models and scenery do.
 const HOME = { s: 43, kartD: -1.2, kartPsi: -0.9, buddyD: 0.9, dist: 6.0, camH: 0.9, side: -1.2, aim: 0.85, at: [0.52, 0.5], fov: 50 }; // v1.60: closer and lower, the centrepiece between the title and the map cards // at: where on screen the pair sits (fraction of width, height)
-let homeG = null, homeBuddy = null, homeLook = '';
+let homeG = null, homeBuddy = null, homeLook = '', homeTr = null; // v1.76.2: homeTr = the map the pair was placed on
 const homeOn = () => !!homeG && ($('menu').style.display !== 'none' || lobbyBg()) && state === 'menu';
 function placeOnTrack(obj, s, d, psi) { const k = { s, d, psi, h: 0, vy: 0, v: 1 }; kartFrame(k); wheelFit(k); obj.position.copy(vP); const m = new THREE.Matrix4().makeBasis(vX, vN, vF.clone().negate()); obj.quaternion.setFromRotationMatrix(m); } // v1.62.1: sits on all four wheels, none sunk into a sloping road
 const homeKey = (look) => `${look ? look.color + '|' + look.char : S.char}|${myKart()}|${kartLoaded(myKart())}|${charLoaded(cleanChar(look ? look.char : +S.char || 0))}`; // v1.68.0: + whether your character's file is in // v1.67.5: + your head item // v1.67: + your Garage kart, once it has loaded
 function homeScene(on, look = null) { // look: { color, char } in a friends' room, so the mascot and kart are yours (v1.60.1)
-  homeLook = homeKey(look);
+  homeLook = homeKey(look); homeTr = tr;
   if (homeG) { scene.remove(homeG); homeG = null; homeBuddy = null; if (camera.view?.enabled) camera.clearViewOffset(); }
   if (!on) return;
   homeG = new THREE.Group(); scene.add(homeG);
@@ -1482,7 +1500,7 @@ function homeScene(on, look = null) { // look: { color, char } in a friends' roo
   if (buddyReady()) { homeBuddy = makeBuddy(look?.color || '#ffc21a', cleanChar(look ? look.char : +S.char || 0), !shiny(), !lowQ()); placeOnTrack(homeBuddy.root, HOME.s + 0.3, HOME.buddyD, 0); homeG.add(homeBuddy.root); } // v1.67.5: your head item (was always the propeller)
 }
 function homeTick(t) {
-  const want = lobbyBg() ? lobby.look() : null; if (homeKey(want) !== homeLook) homeScene(true, want); // the lobby shows your own look
+  const want = lobbyBg() ? lobby.look() : null; if (homeKey(want) !== homeLook || homeTr !== tr) homeScene(true, want); // the lobby shows your own look; v1.76.2: and re-place the pair when the map changes (they kept the last map's height and sank into steep roads)
   kartFrame({ s: HOME.s, d: (HOME.kartD + HOME.buddyD) / 2, psi: 0, h: 0, vy: 0, v: 1 }); // between the Buddy and the kart; vF points downhill, toward the camera
   sun.position.set(vP.x + 70, vP.y + 95, vP.z + 45); sun.target.position.copy(vP);
   const C = vP.clone().addScaledVector(vN, HOME.aim), sway = Math.sin(t * 0.25) * 0.3;
@@ -1492,12 +1510,53 @@ function homeTick(t) {
   const W = innerWidth, H = innerHeight, narrow = W < 900; // the pair sits right of the title on wide screens, under it on phones
   const ax = $('menu').classList.contains('room') ? 0.44 : HOME.at[0]; // v1.62: in a friends' room the room panel takes the right side
   camera.setViewOffset(W, H, -(ax - 0.5) * W * (narrow ? 0 : 1), (0.5 - (narrow ? 0.54 : HOME.at[1])) * H, W, H);
+  if (drone) droneCam(C, W, H);
   const b = homeBuddy; if (!b) return;
   b.body.position.y = b.rest.bodyY + Math.abs(Math.sin(t * 2.2)) * 0.05; b.body.rotation.z = Math.sin(t * 1.1) * 0.06; // a happy little bounce
   b.arms[1].rotation.copy(b.rest.arms[1]); b.arms[1].rotation.z += HOME_WAVE.up + Math.sin(t * 7) * HOME_WAVE.swing; // waving
   if (b.prop) b.prop.rotation.y += 0.25; // the propeller hat spins
 }
 const HOME_WAVE = { up: 2.3, swing: 0.35 };
+
+// ---------- v1.76.2: drone flight over the map you pick in the menu ----------
+// Lifts off the start line to a satellite view straight down on the whole layout, circles it like a drone, then glides back to your kart.
+// Tap the scene (or pick another map, or press Start) to skip. Phones and PCs draw the same scene; nothing new is loaded.
+const DRONE = { up: 1.8, sat: 1.4, orbit: 5.2, back: 1.6, h: 1.25, tilt: 0.12, orbitH: 0.8, orbitTurn: 0.9, at: 0.36 }; // seconds per phase; heights as x track radius
+let drone = null;
+function droneStart() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { drone = null; return; }
+  const pts = [], n = 64, F = finishS(tr); let cx = 0, cy = 0, cz = 0;
+  for (let i = 0; i <= n; i++) { kartFrame({ s: F * i / n, d: 0, psi: 0, h: 0, vy: 0, v: 1 }); pts.push(vP.clone()); cx += vP.x; cy += vP.y; cz += vP.z; }
+  const c = new THREE.Vector3(cx, cy, cz).divideScalar(n + 1); let r = 30;
+  for (const q of pts) r = Math.max(r, Math.hypot(q.x - c.x, q.z - c.z), Math.abs(q.y - c.y) * 0.8);
+  kartFrame({ s: 0, d: 0, psi: 0, h: 0, vy: 0, v: 1 }); const a0 = Math.atan2(vP.x - c.x, vP.z - c.z); // start the orbit from the start line's side
+  droneStop(); drone = { t0: performance.now(), c, r, a0, fog: null, far: camera.far, near: camera.near };
+}
+function droneStop() {
+  if (!drone) return; if (drone.fog) { scene.fog.near = drone.fog[0]; scene.fog.far = drone.fog[1]; } camera.far = drone.far; camera.near = drone.near; camera.updateProjectionMatrix(); drone = null;
+}
+const dEase = (x) => x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2;
+function droneCam(home, W, H) {
+  const D = DRONE, d = drone, t = (performance.now() - d.t0) / 1000, T1 = D.up, T2 = T1 + D.sat, T3 = T2 + D.orbit, T4 = T3 + D.back;
+  if (t >= T4 || state !== 'menu') { droneStop(); return; }
+  if (!d.fog && scene.fog) { d.fog = [scene.fog.near, scene.fog.far]; }
+  const span = d.r * 6; if (scene.fog) { scene.fog.near = Math.max(d.fog[0], d.r * 1.2); scene.fog.far = Math.max(d.fog[1], span); }
+  if (camera.far < span) { camera.far = span; camera.updateProjectionMatrix(); }
+  const homePos = camera.position.clone(), c = d.c, R = d.r;
+  const sat = (a, hgt, tilt) => new THREE.Vector3(c.x + Math.sin(a) * R * tilt, c.y + R * hgt, c.z + Math.cos(a) * R * tilt); // above the middle, a little toward angle a
+  const satPos = sat(d.a0, D.h, D.tilt);
+  let pos, look, k;
+  if (t < T1) { k = dEase(t / T1); pos = homePos.lerp(satPos, k); look = home.clone().lerp(c, k); }
+  else if (t < T2) { pos = satPos; look = c.clone(); }
+  else if (t < T3) { k = dEase((t - T2) / D.orbit); const a = d.a0 + k * D.orbitTurn * Math.PI; pos = sat(a, D.h + (D.orbitH - D.h) * Math.min(1, k * 2.5), D.tilt + (0.95 - D.tilt) * Math.min(1, k * 2.5)); look = c.clone(); }
+  else { k = dEase((t - T3) / D.back); const a = d.a0 + D.orbitTurn * Math.PI; pos = sat(a, D.orbitH, 0.95).lerp(homePos, k); look = c.clone().lerp(home, k); }
+  const nr = Math.max(d.near, pos.distanceTo(look) * 0.03); if (Math.abs(camera.near - nr) > 0.05) { camera.near = nr; camera.updateProjectionMatrix(); } // high up: a bigger near distance, or the ground and the road (a few cm above it) flicker into each other
+  camera.position.copy(pos); const down = Math.abs(pos.y - look.y) / Math.max(1e-3, pos.distanceTo(look)) > 0.97;
+  camera.up.set(down ? Math.sin(d.a0 + Math.PI) : 0, down ? 0 : 1, down ? Math.cos(d.a0 + Math.PI) : 0); camera.lookAt(look); // straight down: keep the start line at the bottom of the screen
+  const w = t < T1 ? dEase(t / T1) : t < T3 ? 1 : 1 - dEase((t - T3) / D.back); // frame the map in the upper part of the screen, clear of the menu cards
+  const off = camera.view ? camera.view.offsetY : 0; camera.setViewOffset(W, H, camera.view ? camera.view.offsetX * (1 - w) : 0, off * (1 - w) + (0.5 - D.at) * H * w, W, H);
+}
+$('c')?.addEventListener('pointerdown', () => { if (drone && state === 'menu') droneStop(); });
 
 // ---------- Chaos Club home backdrop: all three games in one scene (client/home-scene.js), from the games' own models ----------
 let party = null, homeFloor = null; // the rink floor texture is kept between visits
@@ -1541,6 +1600,7 @@ const mouseCam = createOrbit(canvas, () => S, () => state === 'sumo' && !sumo.de
 let peek = null;
 if (/[?&]peek\b/.test(location.search)) { globalThis.__gkCrash = () => { if (player) { player.crash = 1; player.fallen = FALL_TIME; player.fallSide = 1; } }; globalThis.__gkPop = () => jumpPop(142.5, 5.3, true); }
 if (/[?&]peek\b/.test(location.search)) globalThis.__gkTyres = (burst = 0, heat = 0) => { if (!player) return; player.burst = burst; player.tyT.fill(heat); player.tyW.fill(heat * 0.5); }; // look test only: set the player's burst mask and heat
+let peekTurbo = 1; if (/[?&]peek\b/.test(location.search)) globalThis.__gkTurbo = (n = 1) => { peekTurbo = n; }; // browser checks only: run the race clock n times faster (headless Chrome draws about 10x slower than real time)
 if (/[?&]peek\b/.test(location.search)) globalThis.__gkPeek = (s, side = 0, up = 6, back = 12, yaw = 0) => {
   if (!tr) return false; sample(tr, Math.max(0, Math.min(tr.len, s)), O); const at = new THREE.Vector3(); worldPos(O, side, at);
   const f = new THREE.Vector3(O.tx, 0, O.tz).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), (yaw * Math.PI) / 180);
@@ -2234,7 +2294,7 @@ function frame(now) {
     updSpec();
   } else if (race && state === 'race') {
     undoAhead(); // the true positions back before the physics moves on
-    if (!phone.paused()) { readInput(); acc += dt * slowMo(); } else acc = 0; // phones: the race waits behind the rotate screen and the editor
+    if (!phone.paused()) { readInput(); acc += dt * slowMo() * (peekTurbo || 1); } else acc = 0; // phones: the race waits behind the rotate screen and the editor
     const h = 1 / 120;
     inputs.clear(); inputs.set(player.id, input);
     while (acc >= h) { stepRace(race, tr, S.tune, h, inputs); acc -= h; if (run && !player.finished) tickRun(run, h, draftTarget, finishS(tr)); if (rv) rivalEvents(rv.W.step(race, player, tr.halfW, h)); }
@@ -2420,6 +2480,8 @@ $('nHome').addEventListener('click', () => { modal(null); $('home').scrollTo({ t
 $('hLogo').addEventListener('click', (e) => { e.preventDefault(); modal(null); });
 $('nGames').addEventListener('click', () => { modal(null); $('games').scrollIntoView({ behavior: 'smooth', block: 'end' }); $('goGravity').focus({ preventScroll: true }); });
 $('nHow').addEventListener('click', () => modal('howBox')); $('howClose').addEventListener('click', () => modal(null));
+function setTab(t) { document.querySelectorAll('#setTabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.t === t))); document.querySelectorAll('#setBox [data-tab]').forEach((r) => { r.hidden = r.dataset.tab !== t; }); } // v1.77.0: settings in tabs
+document.querySelectorAll('#setTabs button').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.t))); setTab('gfx');
 $('nSet').addEventListener('click', () => modal('setBox')); $('hWho').addEventListener('click', () => modal('setBox')); $('setClose').addEventListener('click', () => modal(null));
 addEventListener('keydown', (e) => { if (e.code === 'Escape' && (!$('setBox').hidden || !$('howBox').hidden)) modal(null); });
 $('hPlay').addEventListener('click', () => { AU.init(); modal(null); lobby.open('', { back: 'home' }); });
@@ -2444,4 +2506,5 @@ lobby.openFromLink();
 if (crazy.inviteRoom) lobby.joinCode(crazy.inviteRoom); else if (crazy.instantMultiplayer) lobby.instant();
 crazy.onJoinRoom((code) => lobby.joinCode(code));
 requestAnimationFrame(frame);
-globalThis.__gkInfo = () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, fps: Math.round(1000 / ftEma), quality: S.quality, mouse: [+mouseCam.yaw.toFixed(2), +mouseCam.pitch.toFixed(2)], ...SC.stats() }); // for the browser checks
+new MutationObserver(() => document.body.classList.toggle('resOpen', $('res').style.display === 'flex')).observe($('res'), { attributes: true, attributeFilter: ['style'] }); // v1.76.1: hide the race buttons while the results card is open
+globalThis.__gkInfo = () => ({ drone: drone && { r: Math.round(drone.r), c: drone.c.toArray().map(Math.round), t: +((performance.now() - drone.t0) / 1000).toFixed(2), cam: camera.position.toArray().map(Math.round), far: camera.far, fog: scene.fog && [Math.round(scene.fog.near), Math.round(scene.fog.far)] }, worldOk: builtTr === tr && builtKind === SCN(), track: tr.id, scene: SCN(), state, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, geometries: renderer.info.memory.geometries, fps: Math.round(1000 / ftEma), quality: S.quality, mouse: [+mouseCam.yaw.toFixed(2), +mouseCam.pitch.toFixed(2)], ...SC.stats() }); // for the browser checks

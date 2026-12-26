@@ -1,4 +1,4 @@
-# Chaos Club: full handoff (v1.76.0, 22 Dec 2026)
+# Chaos Club: full handoff (v1.77.0, 26 Dec 2026)
 
 **Paste this whole file into a new Claude chat (or a new Claude Project's instructions) to continue.** It is written to stand on its own: the new account has none of the old Project docs or memory. Everything needed is either here or in the repo (`docs/`, `changelog-v*.md`).
 
@@ -44,15 +44,15 @@
 ```
 cd "C:\YASH VEDAK\Game development\GKO\Claude downloads\gravity-kart-v1.7\gravity-kart"
 git pull origin main
-Expand-Archive "C:\Users\Yash Vedak\Downloads\chaos-v1.76.1.zip" -DestinationPath . -Force
+Expand-Archive "C:\Users\Yash Vedak\Downloads\chaos-v1.77.1.zip" -DestinationPath . -Force
 git status
 git add -A
-git commit -m "v1.76.1: <one line of what changed>"
+git commit -m "v1.77.1: <one line of what changed>"
 git push origin main
 ```
   List the files `git status` should show. If stray `.blend`/`.blend1` files appear, use `git add <file list>` instead of `-A`. "LF will be replaced by CRLF" warnings are harmless.
 - **Every build:** bump `package.json` version, write `changelog-vX.Y.Z.md` at the repo root, and update this `HANDOFF.md` (section 9 "Current state").
-- **Version numbers:** next is **v1.76.1** for small fixes, **v1.77.0** for the next feature build.
+- **Version numbers:** next is **v1.77.1** for small fixes, **v1.78.0** for the next feature build.
 
 ## 4. Hosting (status 22 Dec)
 
@@ -153,6 +153,9 @@ docs/    plans and council notes (this handoff's companions); HANDOFF-history.md
 
 ## 9. Current state
 
+- **v1.77.0 (26 Dec): Option B menu panels.** Settings (tabs: You, Graphics, Races, Controls, Sound), Missions (tier tabs with progress, ticks and coin rewards), Garage (showroom: big picture + one button, 3x2 grid) and How to Play (key cards + lesson grid) in the asphalt style Yash picked: dark slate panel, yellow-black kerb stripe, red title ribbon, red close, yellow chips, green only for done/owned. Styles: `.modal.pB` block in index.html; code: `setTab`, `drawMissions` (`misTier`), `drawGarage` (`garSel`) in game.js. Design canvas "Gravity Karts menu panels redesign". Next UI ideas offered: in-race HUD, results podium, friends lobby, pause menu in the same style.
+- **v1.76.2 (26 Dec): menu fixes + drone flight.** The menu kart and mascot are placed again when the map changes (they kept the last map's height and sank into steep roads). Picking a map in the menu plays an 8 s drone flight: up to a satellite view of the whole layout, a circle round it, back to your kart (`DRONE` constants, `droneStart`/`droneCam` in game.js; tap the scene to skip; off with reduced motion). 
+- **v1.76.1 (23 Dec): Gravity Karts fixes** from a full test pass: Ski Flying drew the previous map's road on Jungle/Coast (karts floated or sank), results heading hidden by the race buttons, phone menu overlap, phone Garage cards squeezed, crash text said "Press R" on phones. Browser checks: `__gkInfo().worldOk` (drawn world matches the map) and `__gkTurbo(n)` (race clock n times faster) with `?peek`.
 - **v1.76.0 (22 Dec): Short climb rebuilt as a ring round the pool** with the attackers' lift in the middle (section 5), delivered as a zip; check `git log origin/main`. Before it, `main` was at v1.75.0 (184670c).
 - **Recent builds:** v1.70.6 online landing text + ski jump pop-up in friends' rooms; v1.71.0 course 3 first version + walk by default / Shift sprint in all Dunk Dash courses; v1.71.1 stun fix; v1.71.2 Oracle hosting scripts; v1.72.0 Lighthouse Siege. Details in `changelog-v1.7*.md`.
 

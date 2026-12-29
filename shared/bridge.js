@@ -20,7 +20,7 @@ export const BRIDGE = {
   PULL_TIME: 0.6, RELOAD: 0.9,                  // slingshot: seconds to draw the band all the way (letting go earlier cancels), time to pick the next balloon from the tub and load it
   BALLOON_COLORS: 6,                            // the tub holds balloons of this many colours; each shot loads a random one (seeded, so every screen agrees)
   V_SHOT: 24, PITCH_MIN: 0.6, PITCH_MAX: 1.4,   // every shot is full power (m/s); aim angle limits (rad): no flat shots (min ~34 deg), so close targets need a slow lob
-  SHOVE: 3.0, SHOVE_DECAY: 4, STAGGER: 0.35,    // a hit: sideways speed added (dies away at SHOVE_DECAY per second), forward run stalls for STAGGER s
+  SHOVE: 4.6, SHOVE_DECAY: 4, STAGGER: 0.35,    // a hit: sideways speed added (dies away at SHOVE_DECAY per second), forward run stalls for STAGGER s
   KO_CREDIT: 3,                                 // a fall within this many seconds of a hit counts as that gunner's knock-off
   PLAT_FIRST: 8, PLAT_GAP: 7, PLAT_X: 13, WALK_Y: 1.0, MUZZLE_Y: 2.5, // slingshot spots on the pool walkway: first one, spacing, distance out to the side, walkway height, pouch height
   POOL_HALF: 11,                                // the pool: water (y = 0) between x = -11 and 11; the walkway (WALK_Y) beyond
@@ -155,6 +155,13 @@ function ballGap(S, r, b) {
 
 // ---------- runner ----------
 function runnerCanBeHit(r) { return r.fall <= 0 && !r.done && r.grace <= 0; }
+// v1.83.0: the middle and the half width of the path at s. A straight bridge has its middle at 0; Wrecking Run gives cfg.ZIG, the corners [s, x] of a zigzag.
+export function midAt(S, s) {
+  const Z = S.ZIG; if (!Z || s <= Z[0][0]) return 0;
+  for (let i = 1; i < Z.length; i++) if (s <= Z[i][0]) { const a = Z[i - 1], b = Z[i]; return a[1] + ((b[1] - a[1]) * (s - a[0])) / (b[0] - a[0]); }
+  return 0;
+}
+export const halfAt = (S) => (S.W / 2) * (S.ZIG_K || 1); // (measured straight across; on a slanting stretch the path itself is still W wide)
 export function moveRunner(B, r, inp, dt, ev) {
   const S = B.cfg;
   if (r.done) return;
@@ -204,8 +211,9 @@ export function moveRunner(B, r, inp, dt, ev) {
   const cp = Math.min(Math.floor(r.s / S.CHECK) * S.CHECK, S.L - S.CHECK / 2);
   if (cp > r.cp) { r.cp = cp; ev.push({ type: 'checkpoint', s: cp }); }
   if (r.s >= S.L) { r.s = S.L; r.done = true; r.finishT = B.t; ev.push({ type: 'finish', t: B.t }); return; }
-  if (Math.abs(r.x) > S.W / 2 + S.EDGE && !(r.air && r.y > S.DECK + 0.3 && Math.abs(r.x) < S.W / 2 + 0.4)) { // off the edge (a jump only saves you if you land back on)
-    r.fall = S.FALL_TIME; r.falls++; r.vy = r.air ? r.vy : 0; r.air = false; r.kx = Math.sign(r.x) * Math.max(1.5, Math.abs(r.kx + r.vx)); r.vx = 0; r.dive = 0;
+  const off = r.x - midAt(S, r.s), hw = halfAt(S);
+  if (Math.abs(off) > hw + S.EDGE && !(r.air && r.y > S.DECK + 0.3 && Math.abs(off) < hw + 0.4)) { // off the edge (a jump only saves you if you land back on)
+    r.fall = S.FALL_TIME; r.falls++; r.vy = r.air ? r.vy : 0; r.air = false; r.kx = Math.sign(off) * Math.max(1.5, Math.abs(r.kx + r.vx)); r.vx = 0; r.dive = 0;
     let by = -1;
     if (B.t - r.lastHitT <= S.KO_CREDIT && r.lastBy >= 0) { by = r.lastBy; const g = B.players[by]; g.kos++; g.score += S.PTS_KO; }
     ev.push({ type: 'fall', by, s: r.s, x: r.x });

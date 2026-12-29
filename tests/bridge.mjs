@@ -226,7 +226,8 @@ test('shared/bridge.js has no rendering code', async () => {
   const src = (await import('node:fs')).readFileSync(new URL('../shared/bridge.js', import.meta.url), 'utf8');
   assert.ok(!/three|document|window|canvas/i.test(src.replace(/\/\/.*$/gm, '')));
 });
-test('one hit in the middle of the bridge does not knock you off on its own', () => {
+test('v1.83.0: one hit in the middle knocks you off if you do nothing, but steering back at once saves you', () => {
   const B = createBridge({ players: humans(2), seed: 1 }); toPlay(B); B.cannons.forEach((c) => (c.reload = 99));
-  B.runner.kx = BRIDGE.SHOVE; assert.ok(!run(B, 1.5, new Map([[B.runner.id, {}]])).some((e) => e.type === 'fall'));
+  B.runner.kx = BRIDGE.SHOVE; assert.ok(!run(B, 0.12, new Map([[B.runner.id, {}]])).concat(run(B, 0.35, new Map([[B.runner.id, { steer: -1 }]])), run(B, 1, new Map([[B.runner.id, {}]]))).some((e) => e.type === 'fall'), 'steered back after 0.12 s');
+  B.runner.x = B.runner.vx = 0; B.runner.kx = BRIDGE.SHOVE; assert.ok(run(B, 1.5, new Map([[B.runner.id, {}]])).some((e) => e.type === 'fall'), 'did nothing');
 });

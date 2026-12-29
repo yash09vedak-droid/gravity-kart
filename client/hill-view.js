@@ -62,7 +62,7 @@ export function createHillView(ctx) {
     } else if (r.mode === 'mantle') { m.body.rotation.x = -0.5; m.arms.forEach((a) => (a.rotation.x = -1.2)); }
     else if (sliding && !r.dive) { m.arms.forEach((a, i) => { a.rotation.x = -0.4; a.rotation.z = (i ? 1 : -1) * 1.7; }); m.legs.forEach((l) => (l.rotation.x = -1.1)); } // on the bottom, arms out
     if (r.mode === 'rope') { // hanging under the rope, arms up, legs swinging with it
-      const R = B.cfg.ROPE, d = new V3(R.x - B.rope.x, R.y - B.rope.y, R.z - B.rope.z).normalize(); G.quaternion.setFromUnitVectors(UP, d).multiply(new THREE.Quaternion().setFromAxisAngle(UP, r.face));
+      const R = B.cfg.ROPE, A = B.ra, d = new V3(A.x - B.rope.x, A.y - B.rope.y, A.z - B.rope.z).normalize(); G.quaternion.setFromUnitVectors(UP, d).multiply(new THREE.Quaternion().setFromAxisAngle(UP, r.face));
       G.position.copy(at(B.rope.x, B.rope.y, B.rope.z)).addScaledVector(d, -R.HANG); v.at.copy(G.position); v.tiltX = 0; v.off = 0;
       m.arms.forEach((a, i) => { a.rotation.x = -3.0; a.rotation.z = (i ? -1 : 1) * 0.15; }); m.legs.forEach((l, i) => (l.rotation.x = -0.3 - (B.rope.vx > 0 ? 0.5 : -0.2) * (r.swing ? 1 : 0.4) + (i ? 0.1 : -0.1)));
     }
@@ -97,5 +97,5 @@ export function createHillView(ctx) {
   }
   // is there rock to climb right in front of you? (for the hint and the phone button)
   const nearRock = (B) => { const r = B.runner, x = r.x - Math.sin(r.face) * 0.6, z = r.z - Math.cos(r.face) * 0.6; return r.mode === 'climb' || (r.mode !== 'swim' && heightAt(B.map, x, z) - heightAt(B.map, r.x, r.z) > 0.7); };
-  return { build, clear, draw, drawFire, look, nearRock, cam, at, bounce: (k) => v?.tier?.bounce(k) };
+  return { build, clear, draw, drawFire, look, nearRock, cam, at, bounce: (k) => v?.tier?.bounce(k), block: (k) => v?.tier?.block(k) };
 }

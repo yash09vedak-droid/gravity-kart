@@ -139,7 +139,7 @@ function animPerson(p, dt, st) {
 }
 
 // v1.55.1 lap: one world holding the bridge, the corner and Wrecking Run (pool as wide as the bridge's, so the slingshots stay on dry land)
-function buildWorldFor() { S_OFF = 0; buildWorld(B.lap ? { ...B.cfg, L: LAP_OFF + 40, tubeL: LAP_OFF - 4 } : B.kind === 'climb' || B.kind === 'hill' ? { ...B.cfg, climb: true, L: B.cfg.POOL_L } : B.cfg); } // v1.71.0 climb: the pool and beach, no bridge (v1.72: a bigger pool round the lighthouse)
+function buildWorldFor() { S_OFF = 0; buildWorld(B.lap ? { ...B.cfg, L: LAP_OFF + 40, tubeL: LAP_OFF - 4, zigAt: LAP_OFF } : B.kind === 'climb' || B.kind === 'hill' ? { ...B.cfg, climb: true, L: B.cfg.POOL_L } : B.cfg); } // v1.71.0 climb: the pool and beach, no bridge (v1.72: a bigger pool round the lighthouse)
 let lapPrev = null; // Wrecking Run as it waits for the runner (drawn from the bridge; only its gantries and balls)
 function lapPreview() { if (!lapPrev || lapPrev.players.length !== players.length) lapPrev = createWrecking({ players: players.map((p) => ({ isBot: p.isBot })), seed: 1 }); return lapPrev; }
 // ---------- the world ----------
@@ -151,7 +151,7 @@ function buildWorld(cfg) {
   const mx = (x, y, z, ry = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(1, 1, 1));
   // girder bridge: 10 m Blender segments (deck, chevrons, trusses, edge lights, a pier on a hazard-striped footing in the pool every 10 m)
   const climb = !!cfg.climb; // v1.71.0: course 3 has its own towers (client/climb-view.js): no bridge, gate or tubes here
-  const segs = []; if (!climb) for (let s0 = -10; s0 < L + 10; s0 += 10) segs.push(mx(0, D, -s0));
+  const segs = []; if (!climb) { const z0 = cfg.zigAt ?? (cfg.ZIG ? 0 : null); /* v1.83.0: Wrecking Run draws its own zigzag path (client/wrecking-view.js) */ for (let s0 = -10; s0 < L + 10; s0 += 10) if (z0 === null || s0 < z0 - 5 || s0 >= L) segs.push(mx(0, D, -s0)); }
   if (!climb) g.add(instanceProp('BridgeSeg', segs, low()));
   // start pad and checkpoint lines
   if (!climb) { add(new THREE.BoxGeometry(3.2, 0.5, 3.2), M.steel2, 0, D - 0.25, 2.6); add(new THREE.BoxGeometry(Wd, 0.02, 0.2), new THREE.MeshBasicMaterial({ color: '#ffffff' }), 0, D + 0.01, 0);
@@ -305,7 +305,7 @@ const wcam = { yaw: 0, pitch: 0.35 }; // Wrecking Run attacker: the follow camer
 const rcam = { yaw: 0, pitch: 0 }; // v1.55.1 Wrecking Run runner: look around with the mouse (running stays along the path)
 const myHold = () => isWreck() && B.attackers.some((a) => a.id === me && (a.state === 'hold' || a.state === 'grab'));
 // Wrecking Run (course 2): its gantries, balls and attackers are drawn by client/wrecking-view.js; the runner, HUD and loop stay here
-const wv = createWreckView({ scene, makePerson, animPerson, nameTag, kick, low, players: () => players, me: () => me });
+const wv = createWreckView({ camPos: () => camera.position, scene, makePerson, animPerson, nameTag, kick, low, players: () => players, me: () => me });
 const cv = createClimbView({ scene, makePerson, animPerson, nameTag, kick, low, players: () => players, me: () => me }); // v1.71.0 course 3
 const hv = createHillView({ scene, makePerson, animPerson, kick, low }); // v1.73.0 climb gym
 
@@ -355,7 +355,7 @@ function buildRound() {
   else wv.clear();
   if (isClimb()) cv.build(B); else cv.clear();
   if (isHill()) hv.build(B); else hv.clear();
-  camInit = false; $('touch').style.display = isTouch ? 'block' : 'none'; $('touch').classList.toggle('shoot', r.id !== me && !isWreck()); $('touch').classList.toggle('climbT', r.id !== me && isClimb()); $('tT').style.display = (isWreck() && r.id === me) || isHill() ? 'block' : 'none'; $('tT').textContent = isHill() ? '↺' : '😜';
+  camInit = false; $('touch').style.display = isTouch ? 'block' : 'none'; $('touch').classList.toggle('shoot', r.id !== me && !isWreck()); $('touch').classList.toggle('climbT', r.id !== me && isClimb()); $('tT').style.display = isWreck() || isHill() ? 'block' : 'none'; $('tT').textContent = isHill() ? '↺' : '😜';
 }
 const iRun = () => B && B.runner.id === me;
 
@@ -365,13 +365,13 @@ function roundIntro() {
   if (isHill()) { // v1.73.0
     $('hStrip').style.display = 'none'; message(B.mount ? 'SHORT CLIMB<small>round the pool and up · reach the flag!</small>' : 'CLIMB GYM<small>get to the flag, any way you like</small>', 2.4); $('hHint').classList.remove('fade'); void $('hHint').offsetWidth; $('hHint').classList.add('fade');
     $('hHint').textContent = isTouch ? 'Stick runs · drag turns the camera · JUMP · hold JUMP against rock to climb, let go to slide' : 'WASD run · mouse turns the camera · Shift sprint · Space jump · hold Space against rock to climb, let go to slide · R restart';
-    if (B.mount) $('hHint').textContent = isTouch ? 'Skip the boxes · the pads bounce you · soapy track: hug the purple walls · hold JUMP on the coral wall · grab the rope · run up the belt' : 'Skip the boxes · the pads bounce you up · soapy track: hug the purple walls · hold Space on the coral wall · rope: W/S swing, Space let go · run (Shift) up the belt · R restart'; return;
+    if (B.mount) $('hHint').textContent = isTouch ? 'Stick runs · JUMP, double tap dives · hide behind the purple walls · hold JUMP to climb' : 'Shift runs · Space jumps, double Space dives · hide behind the purple walls · hold Space to climb · R restart'; return;
   }
   const r = B.runner, name = iRun() ? 'YOU' : esc(players[r.id].name);
   message(`ROUND ${B.round} / ${B.rounds}<small>${name} ${iRun() ? 'RUN' : 'RUNS'}!</small>`, B.cfg.INTRO);
   $('hHint').classList.remove('fade'); void $('hHint').offsetWidth; $('hHint').classList.add('fade'); // shown again for each new role, then fades (phones)
   $('hHint').textContent = isClimb() ? (iRun() ? (isTouch ? 'Stick walks (push far to sprint) · hold JUMP to grab edges and the rope · stick up pulls you up' : 'W walk · Shift sprint · hold Space to grab an edge · W pull up · A/D along the edge · let go of Space to drop · on the rope: W/S swing, let go to fly')
-    : (isTouch ? 'Stick up/down: the lighthouse stairs · stop at a door to step out · drag to aim · hold PULL, let go to throw' : 'W/S: up and down the lighthouse stairs · stop at a door to step out · mouse aims · hold left click, let go to throw · one stone at a time')) : isWreck() ? (iRun() ? (isTouch ? 'Stick to run · fake them out · 😜 taunt · any ball hit = splash' : 'W walk · Shift sprint · S back · A/D dodge · T taunt · fake them into letting go early!') : (isTouch ? 'Stick runs · drag turns the camera · GRAB / LET GO (drag curves) · mind the edges!' : 'WASD run · mouse turns · Space/click: grab, let go or jump · holding: mouse or A/D curves · mind the edges!')) :
+    : (isTouch ? 'Stick up/down: the lighthouse stairs · stop at a door to step out · drag to aim · hold PULL, let go to throw' : 'W/S: up and down the lighthouse stairs · stop at a door to step out · mouse aims · hold left click, let go to throw · one stone at a time')) : isWreck() ? (iRun() ? (isTouch ? 'Stick to run, follow the zigzag · fake them out · 😜 taunt · any ball hit = splash' : 'W walk · Shift sprint · S back · A/D follow the zigzag · T taunt · fake them into letting go early!') : (isTouch ? 'Stick runs · drag turns the camera · GRAB / LET GO (drag curves) · 😜 teases' : 'WASD run · mouse turns · Space/click: grab, let go or jump · holding: mouse or A/D curves · 1 2 3 4 tease')) :
   iRun() ? (isTouch ? 'Stick to walk or run · JUMP · dodge the water balloons' : 'W walk · hold Shift to sprint · S back · A/D dodge · Space jump · dodge the water balloons') : (isTouch ? 'Drag to aim up/down/left/right · hold PULL to draw · lift to fire' : 'Mouse or WASD to aim · hold left click to draw the band · let go to fire');
 }
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -416,8 +416,10 @@ canvas.addEventListener('pointerup', letGo); canvas.addEventListener('pointercan
   const el = $('tPull'); el.addEventListener('pointerdown', (e) => { e.preventDefault(); audio.unlock(); pullHeld = true; el.setPointerCapture(e.pointerId); });
   for (const ev of ['pointerup', 'pointercancel']) el.addEventListener(ev, () => { pullHeld = false; });
 }
-{ // taunt button (Wrecking Run runner)
-  const el = $('tT'); el.addEventListener('pointerdown', (e) => { e.preventDefault(); touch.t = true; el.setPointerCapture(e.pointerId); });
+let teaseN = 0;
+function teaseIn() { for (let n = 1; n <= 4; n++) if (keys.has('Digit' + n) || keys.has('Numpad' + n)) return n; return touch.t ? teaseN : 0; } // v1.83.0
+{ // taunt button (Wrecking Run: the runner's taunt, the attackers' teases)
+  const el = $('tT'); el.addEventListener('pointerdown', (e) => { e.preventDefault(); touch.t = true; teaseN = (teaseN % 4) + 1; /* attackers: each tap the next tease */ el.setPointerCapture(e.pointerId); });
   for (const ev of ['pointerup', 'pointercancel']) el.addEventListener(ev, () => { touch.t = false; });
 }
 { // JUMP button
@@ -451,7 +453,7 @@ function myInput() {
     if (stick.on) { f = Math.abs(stick.y) > 0.2 ? stick.y : 0; rt = Math.abs(stick.x) > 0.2 ? stick.x : 0; }
     if (myHold()) f = rt = 0; // A/D curve the ball while you hold it
     const cy = Math.cos(wcam.yaw), sy = Math.sin(wcam.yaw); // forward = (cos, sin) in (s, x); right = (-sin, cos)
-    return { ms: f * cy - rt * sy, mx: f * sy + rt * cy, act: pullHeld || keys.has('Space') || touch.j, aim: myAim.yaw };
+    return { ms: f * cy - rt * sy, mx: f * sy + rt * cy, act: pullHeld || keys.has('Space') || touch.j, aim: myAim.yaw, tease: teaseIn() };
   }
   if (isClimb()) { // v1.72 course 3 thrower: W/S (phone: the stick) up and down the lighthouse stairs, the mouse aims, hold to wind up, let go to throw
     if (!myThrower()) return null;
@@ -527,8 +529,8 @@ function hillEvent(e) { // v1.73.0 climb gym
     case 'fire': { const q = view.cannons.get(e.id); audio.sfx('twang', 0.35); if (q) { q.releasing = true; q.dv = 0; q.wv = (Math.random() - 0.5) * 3; q.shudv = 2.5; kick(q.who.rig, 'fire'); const slot = q.slots[5]; slot.m.material = balloonMat(BALLOON_PAL[e.next]); q.pick = { slot, col: e.next }; q.held.material = slot.m.material; } break; }
     case 'hit': splash(hv.at(e.x, e.y, e.z), BALLOON_PAL[e.col], 30, 5); audio.sfx('pop', 1); audio.sfx('hit'); shake = 0.45; kick(rig, 'hit', e.side); if (view.cannons.get(e.by)) kick(view.cannons.get(e.by).who.rig, 'cheer'); message(e.rope ? `SPLAT!<small>hold on, swing again</small>` : e.climbing ? `SPLAT!<small>${isTouch ? 'tap JUMP again and hold' : 'press Space again'} to catch the wall</small>` : `SPLAT!<small>${esc(players[e.by].name)} got you</small>`, 0.9); break;
     case 'bounce': audio.sfx('jump', 1); audio.sfx('bounce', 0.8); hv.bounce(e.k); kick(rig, 'land'); break; // v1.75.0
-    case 'topple': audio.sfx('bounce', 0.9); audio.sfx('splash', 0.4); shake = Math.max(shake, 0.15); message('WALL DOWN!', 0.8); break;
-    case 'tilt': audio.sfx('bounce', 0.4); break; // v1.76.0: one balloon tilts a wall; two within a second knock it flat
+    case 'block': audio.sfx('bounce', 0.4); hv.block(e.k); break; // v1.83.0: the walls are fixed: they shield you
+    case 'bar': audio.sfx('hit', 0.8); audio.sfx('boing', 0.6); shake = 0.35; kick(rig, 'hit', 1); message('TRIPPED!<small>jump over the bars</small>', 0.9); break;
     case 'checkpoint': audio.sfx('horn', 0.5); message('CHECKPOINT<small>the attackers\' lift goes up</small>', 1.1); break;
     case 'dive': case 'letgo': audio.sfx('whoosh', 0.7); break;
     case 'grab': audio.sfx(e.slip > 2 ? 'slide' : 'hop', 0.8); kick(rig, 'land'); break;
@@ -560,6 +562,9 @@ function onEvents(ev) {
       case 'asplash': splash(W(e.s, e.x, 0.1), '#ffffff', 30, 6, 3); audio.sfx('splash'); break;
       case 'aback': wv.kickAttacker(e.id, 'respawn'); break; // v1.55.1: stand up straight again after the swim
       case 'ajump': if (e.id === me) audio.sfx('jump'); break;
+      case 'deck': wv.kickAttacker(e.id, 'land'); if (e.id === me) { audio.sfx('bounce', 0.6); message(`ON THE BRIDGE!<small>${isTouch ? 'tap 😜 to tease' : '1 2 3 4: tease'} · jump toward your side to go back up</small>`, 1.8); } break; // v1.83.0
+      case 'clack': { const near = nearness(e.s, e.x) * Math.min(1, 0.35 + e.v / 8); audio.sfx('bounce', near); audio.sfx('hit', near * 0.5); wv.clack(e.k, e.k2); break; } // v1.83.0: two wrecking balls met
+      case 'tease': wv.tease(e.id, e.n); audio.sfx(['jump', 'hop', 'boing', 'bounce'][e.n - 1], e.id === me || iRun() ? 0.8 : 0.4); break;
       case 'release': audio.sfx('whoosh', e.id === me ? 1 : 0.7); wv.kickAttacker(e.id, 'fire'); break;
       case 'taunt': kick(view.runner.rig, 'cheer'); audio.sfx('jump', 0.7); break;
       case 'fall': audio.sfx('ooh'); if (e.by === me) message('KNOCK-OFF! +3', 1.1); else if (iRun()) message(`SPLAT!<small>back to the ${isWreck() ? 'start' : 'checkpoint'}</small>`, 1.3); else if (e.by >= 0) message(`<small>${esc(players[e.by].name)} knocked them off!</small>`, 1.1); break;
@@ -701,7 +706,7 @@ function draw(dt) {
     dots.forEach((dd, i) => { const t = 0.03 * T + (i / (dots.length - 1)) * 0.3 * T; dd.position.copy(W(m.s + Math.cos(myAim.yaw) * vh * t, m.x + Math.sin(myAim.yaw) * vh * t, m.y + vy * t - 0.5 * cfg.BALL_GRAV * t * t)); dd.material.opacity = 0.85 - i * 0.07; });
   }
   poolTick(dt);
-  if (isWreck()) wv.draw(B, dt, myAim.yaw);
+  if (isWreck()) { wv.draw(B, dt, myAim.yaw); view.tag.visible = r.id !== me && camera.position.distanceTo(rv.group.position) > 4.5; } // (no name tag in my face when I stand next to the runner)
   if (isClimb()) cv.draw(B, dt, myAim, head);
   // camera
   let want, look;
@@ -768,7 +773,7 @@ function hud(force) {
     const nf = a && a.state === 'walk' && B.phase === 'play' ? wv.nextFree(B) : null;
     $('tJ').textContent = !a ? 'JUMP' : a.state === 'hold' ? 'LET GO' : nf?.here ? 'GRAB' : a.state === 'walk' ? 'JUMP' : '…';
     if (a?.state === 'swim') { $('hHint').style.opacity = 1; $('hHint').textContent = 'SPLASH! Swimming back to your last platform…'; }
-    else if (nf) { $('hHint').style.opacity = 1; $('hHint').textContent = nf.d === null ? 'No free balls left on your side' : nf.here ? 'GRAB IT! (Space / click)' : `Next free ball: ${Math.abs(nf.d).toFixed(0)} m ${nf.d > 0 ? 'ahead' : 'back'} · mouse turns · WASD runs · Space jumps`; }
+    else if (nf) { $('hHint').style.opacity = 1; $('hHint').textContent = a.y < B.cfg.PLAT_Y - 1 ? `${isTouch ? 'Tap 😜 to tease' : '1 wave · 2 dance · 3 laugh · 4 wiggle'} · jump toward your side to spring back up` : nf.d === null ? 'No balls left on your side: jump down onto the bridge and tease!' : nf.here ? 'GRAB IT! (Space / click)' : `Next free ball: ${Math.abs(nf.d).toFixed(0)} m ${nf.d > 0 ? 'ahead' : 'back'} · mouse turns · WASD runs · Space jumps`; }
   } else if (isClimb() && myC && B.phase === 'play') { // v1.72 course 3: the stone in my hand, the pile here, and where to go
     const bal = myC.out && myC.at >= 0 ? B.balc[myC.at] : null, rw = wrap(B.cfg, B.runner.s, B.runner.x, B.runner.y + 0.9), sees = bal && clearView(B.cfg, handAt(B.cfg, bal), rw);
     const tip = !myC.out ? `On the stairs: stop at a door to step out (${isTouch ? 'stick up / down' : 'W up · S down'})` : !myC.carry && bal.pile <= 0 ? 'This pile is empty! Find another balcony' : !sees ? `You can't see the runner from here: ${isTouch ? 'stick up / down' : 'W / S'} to another balcony` : null;

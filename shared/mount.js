@@ -1,8 +1,9 @@
 // Dunk Dash course 3, Short climb (v1.76.0): the ring. The course runs round the outside of the pool and rises as you go; the attackers
 // stand on a lift in the middle that rises each time the runner reaches a checkpoint (Yash, 22 Dec). Six stages, 10 m up:
-//   1 skipping foam boxes (6, two wobble)  2 bounce pads (3)  3 the soapy wall track (4 walls: one hit tilts a wall, two within 1 s
-//   knock it flat for good; the floor runs with soapy water, a hit pushes you out and slows you)  4 the climbing wall  5 the rope swing
-//   6 the backward conveyor ramp, then the top (later the Soap Slide starts there).
+//   1 skipping foam boxes (7 small ones, four wobble)  2 bounce pads (5, zigzag)  3 the soapy track (30 m, 6 fixed walls that work as
+//   shields; a hit pushes you away from the point where the balloon touched you)  4 the climbing wall  5 the rope swing
+//   6 the backward conveyor (24 x 8.4 m, straight) with foam bars riding down it that you jump, then the top.
+// v1.83.0 (Yash, 29 Dec): tougher boxes, 5 pads, longer and slipperier soap, fixed narrow walls, the new hit rule, the big conveyor.
 // Plan: docs/dunk-dash-plan-short-long.md. Pure simulation (no drawing), seeded, 120 Hz. The free runner is shared/hill.js (moveFree);
 // the blocks give its ground heights directly (map.fn). Blocks are boxes turned to follow the ring: centre (cx, cz), heading a (their
 // length runs along (cos a, sin a)), half length hu, half width hw.
@@ -12,20 +13,21 @@ import { HILL, heightAt, newRunner, moveFree, knock } from './hill.js';
 
 const tan = (deg) => Math.tan((deg * Math.PI) / 180), clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp3 = (a, b, t) => a + (b - a) * t;
 export const MOUNT = {
-  ...HILL, N: 184, CELL: 0.25, SLOPE_E: 0.03, REST_T: 1e9, // a 46 m world; slopes measured over 3 cm (block edges are sharp); no "last flat spot": a fall sends you back to your stage
-  H1: 10.6, R: 15, A0: (100 * Math.PI) / 180, WATER: -2, WALL_DEG: 70,                      // the ring: radius of its middle line, where it starts (angle)
+  ...HILL, N: 232, CELL: 0.25, SLOPE_E: 0.03, REST_T: 1e9, // a 58 m world; slopes measured over 3 cm (block edges are sharp); no "last flat spot": a fall sends you back to your stage
+  H1: 10.6, R: 20, A0: (100 * Math.PI) / 180, WATER: -2, WALL_DEG: 70,                      // the ring: radius of its middle line, where it starts (angle)
   BOUNCE_H: 2.3, BOUNCE_PUSH: 3.2,                                                         // bounce pads: how high above the pad they throw you, push along the ring
   WOBBLE_K: 10, WOBBLE_DAMP: 3, WOBBLE_PUSH: 7, WOBBLE_KICK: 0.12, WOBBLE_MAX: 0.5, WOBBLE_DRIFT: 1.3,
-  WALL_H: 1.8, WALL_GAP_T: 1, WALL_BACK: 1.2,                                              // soapy walls: height; two hits this close knock one flat; how long a tilted wall takes to stand up again
-  SOAP: 0.22, SOAP_IMMUNE: 0.3, HIT_SLOW: 0.55, HIT_SLOW_T: 1.2,                                             // soapy floor: grip left; after a hit you run this much slower for this long
+  WALL_H: 1.8, WALL_HU: 0.435, WALLS: 6, SOAP_L: 30,                                       // soapy track: fixed walls (height, half width as the shooters see them, how many), length
+  SOAP: 0.14, HIT_SHARE: 0.5, HIT_MIN: 1.2, HIT_MAX: 5, SOAP_IMMUNE: 0.3, HIT_SLOW: 0.55, HIT_SLOW_T: 1.2,                                             // soapy floor: grip left; v1.83.0 a hit is a real collision: this share of the speed at which balloon and runner close in on each other is added to the runner's own speed, square to the touch point (at least, at most m/s); after a hit you run this much slower for this long
   BELT: 1.7,                                                                               // the conveyor ramp runs downhill this fast (walking can't beat it: you have to run)
-  LIFT_R: 4.5, LIFT_V: 1.1, LIFT_Y: [0.8, 1.8, 3.6, 6, 6.6, 8.6],                         // the attackers' lift: radius, speed, height at each checkpoint (and at the top)
-  GUN_R: 3.4, GUN_TURN: 0.6, GUN_OFF: [0, -0.55, 0.55, -1.05, 1.05],                       // shooters on the lift: how far out, how fast they walk round (rad/s), where they stand compared with the runner
+  BELT_L: 24, BELT_HW: 4.2, BARS: 5, BAR_H: 0.42, BAR_R: 0.2, BAR_PUSH: 2.6, BAR_STUN: 0.35, BAR_COOL: 0.9, // the conveyor's length and half width; foam bars across it: how many, height, half thickness; tripping: push down the ramp, stun, time before the next bar counts
+  LIFT_R: 8, LIFT_V: 1.1, LIFT_Y: [0.8, 1.8, 3.6, 6, 6.6, 8.6],                         // the attackers' lift: radius, speed, height at each checkpoint (and at the top)
+  GUN_R: 7, GUN_TURN: 0.6, GUN_OFF: [0, -0.55, 0.55, -1.05, 1.05],                       // shooters on the lift: how far out, how fast they walk round (rad/s), where they stand compared with the runner
   ROPE: { L: 4.4, HANG: 1.7, REACH: 0.85, PUMP: 1.4, DAMP: 0.05, IDLE_DAMP: 0.7, SIDE_DAMP: 1.4, SIDE_K: 1.5, MAX: 1.25, LET_GO_VY: 1, HIT_KEEP: 0.67, KICK: 2.2, COOL: 0.5, UP: 6 },
-  POOL_HALF: 24, POOL_L: 40, CZ: -20,                                                      // the pool round it (for drawing)
+  POOL_HALF: 30, POOL_L: 52, CZ: -26,                                                      // the pool round it (for drawing)
   MUZZLE: 1.5, V_SHOT: BRIDGE.V_SHOT, BALL_GRAV: BRIDGE.BALL_GRAV, BALL_R: BRIDGE.BALL_R, BALL_LIFE: BRIDGE.BALL_LIFE, PITCH_MIN: BRIDGE.PITCH_MIN, PITCH_MAX: 1.45,
   PULL_TIME: 0.7, RELOAD: 0.7, WAIT: [0.3, 1.6], FIRST: 1.2, BREATHE: 0.4,                 // v1.76.0: much more fire; only a short pause after a hit
-  STREAK_T: 10, STREAK_CALM: 0.7, HIT_IMMUNE: 1, KICK: 3.2, WET_R: 1.3, WET_T: 4,          // hit again and again: the shooters wait longer; push (the way the balloon flew)
+  STREAK_T: 10, STREAK_CALM: 0.7, HIT_IMMUNE: 1, KICK: 3.2, WET_R: 1.3, WET_T: 4,          // hit again and again: the shooters wait longer; how hard a hit swings the rope
 };
 
 // ---------- the ring ----------
@@ -37,17 +39,23 @@ export function makeBlocks(S = MOUNT) {
   const strip = (kind, len, hw, y0, y1, more = {}, cp) => { const n = Math.max(1, Math.ceil(len / 2.4)), l = len / n; for (let i = 0; i < n; i++) { const a = y0 + ((y1 - y0) * i) / n, b = y0 + ((y1 - y0) * (i + 1)) / n; box(kind, l, hw, Math.max(a, b), a === b ? more : { ...more, slope: { u0: -l / 2, u1: l / 2, y0: a, y1: b } }, 0, cp); } };
   const gap = (len) => { s += len; };
   strip('start', 4, 2, 0.6, 0.6, {}, 0); gap(1.4);
-  for (let i = 0; i < 6; i++) { box('box', 1.3, 0.65, 0.9 + 0.3 * i, i === 1 || i === 4 ? { wobble: { tu: 0, tw: 0, wu: 0, ww: 0 } } : {}, [0.5, -0.5, 0.3, -0.4, 0.4, -0.2][i], 0); if (i < 5) gap(1.3); }
+  for (let i = 0; i < 7; i++) { box('box', 1, 0.5, 0.85 + 0.25 * i, i % 2 || i === 4 ? { wobble: { tu: 0, tw: 0, wu: 0, ww: 0 } } : {}, [0.5, -0.5, 0.5, -0.5, 0.4, -0.5, 0][i], 0); if (i < 6) gap(1.5); }
   gap(1.3); strip('plat', 2.5, 1.6, 2.4, 2.4, {}, 1); gap(0.9);
-  for (let i = 0; i < 3; i++) { const p = at(s + 0.8); out.push({ kind: 'pad', disc: 0.8, cx: p.x, cz: p.z, a: p.a, hu: 0.8, hw: 0.8, top: 2.8 + 0.6 * i, cp: 1, s0: s }); s += 1.6; gap(i < 2 ? 1.5 : 1.3); }
-  const soap0 = s; strip('soap', 20, 1.6, 4.6, 4.6, { soap: true }, 2);
-  for (let i = 0; i < 4; i++) { const p = at(soap0 + 3 + 4.6 * i, -1.25); out.push({ kind: 'wall', cx: p.x, cz: p.z, a: p.a, hu: 1.3, hw: 0.25, top: 4.6 + S.WALL_H, base: 4.6, cp: 2, hitT: -9, tilt: 0, s0: soap0 }); }
+  for (let i = 0; i < 5; i++) { const p = at(s + 0.8, i % 2 ? 0.8 : -0.8); out.push({ kind: 'pad', disc: 0.8, cx: p.x, cz: p.z, a: p.a, hu: 0.8, hw: 0.8, top: 2.8 + 0.35 * i, cp: 1, s0: s }); s += 1.6; gap(i < 4 ? 1.5 : 1.3); }
+  const soap0 = s; strip('soap', S.SOAP_L, 1.6, 4.6, 4.6, { soap: true }, 2);
+  for (let i = 0; i < S.WALLS; i++) { const p = at(soap0 + 3.2 + 4.7 * i, -1.25); out.push({ kind: 'wall', cx: p.x, cz: p.z, a: p.a, hu: S.WALL_HU, hw: 0.25, top: 4.6 + S.WALL_H, base: 4.6, cp: 2, s0: soap0 }); }
   const wall = 3 / tan(S.WALL_DEG); box('climb', wall, 1.4, 7.6, { slope: { u0: -wall / 2, u1: wall / 2 - 0.15, y0: 4.6, y1: 7.6 } }, 0, 2); out[out.length - 1].hu = wall / 2; // (it tops out just before the ledge's overlap)
   strip('ledge', 3, 1.6, 7.6, 7.6, {}, 3);
   const r0 = s; gap(4.4); const rp = at(r0 + 2.2); const rope = { x: rp.x, y: 7.6 + S.ROPE.UP, z: rp.z, ax: Math.cos(rp.a), az: Math.sin(rp.a) };
-  strip('land', 3.2, 1.8, 7.6, 7.6, {}, 4); strip('belt', 8, 1.4, 7.6, 10.6, { belt: true }, 4); strip('top', 4, 2.2, 10.6, 10.6, {}, 5);
-  return { blocks: out, rope, length: s };
+  strip('land', 3.2, 1.8, 7.6, 7.6, {}, 4);
+  // the conveyor cuts straight across the ring (a chord), with a deck in front of it and the top behind it, all in one line
+  const span = 2 * Math.asin(S.BELT_L / 2 / R), t0 = S.A0 + s / R, p0 = at(s), p1 = { x: Math.cos(t0 + span) * R, z: Math.sin(t0 + span) * R }, a = Math.atan2(p1.z - p0.z, p1.x - p0.x), ca = Math.cos(a), sa = Math.sin(a);
+  const line = (kind, u0, u1, top, cp, more = {}) => out.push({ kind, cx: p0.x + ca * (u0 + u1) / 2, cz: p0.z + sa * (u0 + u1) / 2, a, hu: (u1 - u0) / 2, hw: S.BELT_HW, top, cp, s0: s, ...more });
+  line('land', -1.3, 0.05, 7.6, 4); line('belt', 0, S.BELT_L, 10.6, 4, { belt: true, slope: { u0: -S.BELT_L / 2, u1: S.BELT_L / 2, y0: 7.6, y1: 10.6 } }); line('top', S.BELT_L - 0.05, S.BELT_L + 4, 10.6, 5);
+  return { blocks: out, rope, length: s + span * R + 4 };
 }
+// where foam bar n is on the conveyor now: metres along it from its middle (they ride down and start again at the top)
+export function barAt(B, n) { const S = B.cfg, L = S.BELT_L, d = (B.clock * S.BELT + (n * L) / S.BARS) % L; return L / 2 - d; }
 // height of one block at (x, z), or -Infinity off it
 function blockAt(k, x, z) {
   const dx = x - k.cx, dz = z - k.cz;
@@ -74,7 +82,7 @@ function begin(B) {
   B.cps = [0, 1, 2, 3, 4, 5].map((n) => { const k = B.blocks.find((q) => q.cp === n); return { x: k.cx, z: k.cz, face: faceAlong(k.a) }; });
   const top = B.blocks.filter((k) => k.kind === 'top'); B.flag = { x: top[top.length - 1].cx, z: top[top.length - 1].cz };
   B.start = { ...B.cps[0] }; B.rope = { x: B.ra.x, y: B.ra.y - S.ROPE.L, z: B.ra.z, vx: 0, vy: 0, vz: 0, held: false };
-  B.runner = newRunner(B); Object.assign(B.runner, { immune: 0, mvx: 0, mvy: 0, mvz: 0, wet: false, cool: 0, cp: 0, slowT: 0, recent: [] });
+  B.runner = newRunner(B); Object.assign(B.runner, { immune: 0, mvx: 0, mvy: 0, mvz: 0, wet: false, grip: undefined, barT: 0, cool: 0, cp: 0, slowT: 0, recent: [] });
   B.t = 0; B.clock = 0; B.hits = B.swims = 0; B.stage = 0; B.going = B.topped = false; B.balls = []; B.wets = []; B.calm = S.FIRST;
   const a0 = Math.atan2(B.runner.z, B.runner.x); for (const c of B.cannons) { c.pulling = false; c.pull = 0; c.reload = 0; c.wait = B.rng() * 1.5; c.ang = a0 + S.GUN_OFF[c.k % S.GUN_OFF.length]; placeGun(B, c); }
 }
@@ -127,7 +135,7 @@ export function stepMount(B, dt, inputs = new Map()) {
   if (i.reset && !B.resetHeld) { begin(B); B.resetHeld = true; return [{ type: 'reset' }]; }
   B.resetHeld = !!i.reset; if (!B.going && (i.mx || i.my || i.hold)) B.going = true; if (B.going && !B.topped) B.t += dt; B.clock += dt;
   const ox = r.x, oy = r.y, oz = r.z; r.immune = Math.max(0, r.immune - dt); r.cool = Math.max(0, r.cool - dt); r.slowT = Math.max(0, r.slowT - dt);
-  const soapy = B.blocks.some((k) => k.soap && onBlock(k, r)); r.wet = soapy || (B.wets.length > 0 && wetAt(B, r)); r.soap = soapy;
+  const soapy = B.blocks.some((k) => k.soap && onBlock(k, r)); r.grip = soapy ? S.SOAP : undefined; r.barT = Math.max(0, r.barT - dt); r.wet = soapy || (B.wets.length > 0 && wetAt(B, r)); r.soap = soapy;
   if (r.mode === 'rope') ride(B, r, i, dt, ev); else { B.rope.held = false; stepRopeEnd(B, dt, 0); moveFree(B.map, r, i, dt, ev, S); tryRope(B, r, ev); }
   let belted = false;
   for (const k of B.blocks) {
@@ -143,8 +151,8 @@ export function stepMount(B, dt, inputs = new Map()) {
       w.tu = clamp(w.tu + w.wu * dt, -S.WOBBLE_MAX, S.WOBBLE_MAX); w.tw = clamp(w.tw + w.ww * dt, -S.WOBBLE_MAX, S.WOBBLE_MAX); if (Math.abs(w.tu) === S.WOBBLE_MAX) w.wu = 0; if (Math.abs(w.tw) === S.WOBBLE_MAX) w.ww = 0;
       if (on) { const du = -Math.sin(w.tu) * S.WOBBLE_DRIFT * dt, dw = -Math.sin(w.tw) * S.WOBBLE_DRIFT * dt, c = Math.cos(k.a), s = Math.sin(k.a); r.x += du * c - dw * s; r.z += du * s + dw * c; if (r.mode === 'ground') r.y = heightAt(B.map, r.x, r.z); }
     }
-    if (k.kind === 'wall' && !k.fallen) k.tilt = Math.max(0, k.tilt - dt / S.WALL_BACK); // a tilted wall stands up again
   }
+  bars(B, r, ev);
   const k6 = Math.min(1, dt * 6); r.mvx += ((r.x - ox) / dt - r.mvx) * k6; r.mvy += ((r.y - oy) / dt - r.mvy) * k6; r.mvz += ((r.z - oz) / dt - r.mvz) * k6;
   for (const e of ev) if (e.type === 'splash') B.swims++;
   // checkpoints: the stage you stand on is where a fall sends you back to; reaching a new one raises the attackers' lift
@@ -160,37 +168,46 @@ export function stepMount(B, dt, inputs = new Map()) {
   for (const b of B.balls) {
     b.age += dt; b.vy -= S.BALL_GRAV * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
     if (r.immune <= 0 && r.mode !== 'swim' && r.grace <= 0 && !B.topped) { // a capsule round the buddy
-      const cy = clamp(b.y, r.y + BRIDGE.R_LOW, r.y + BRIDGE.R_HIGH), d = Math.hypot(b.x - r.x, b.y - cy, b.z - r.z);
+      const low = r.dive === 1 || r.dive === 2, cy = clamp(b.y, r.y + (low ? 0.15 : BRIDGE.R_LOW), r.y + (low ? BRIDGE.DIVE_TOP : BRIDGE.R_HIGH)), /* v1.83.0: diving keeps you low: a balloon can pass over you */ d = Math.hypot(b.x - r.x, b.y - cy, b.z - r.z);
       if (d < BRIDGE.R_RAD + S.BALL_R) {
         b.dead = true; r.immune = r.soap ? S.SOAP_IMMUNE : S.HIT_IMMUNE; B.hits++; // (on soap a quick second hit counts: it puts you in the pool) B.players[b.by].score += 1; r.slowT = S.HIT_SLOW_T;
         r.recent = r.recent.filter((t) => B.clock - t < S.STREAK_T).concat(B.clock); B.calm = Math.max(B.calm, S.BREATHE * lerp3(1.6, 0.8, S.BOT_SKILL) * (1 + S.STREAK_CALM * 2 * (r.recent.length - 1))); // hit again and again: the shooters wait longer
-        const hl = Math.hypot(b.vx, b.vz) || 1, kx = b.vx / hl, kz = b.vz / hl, was = r.mode; // pushed the way the balloon was flying
+        const { kx, kz } = pushDir(b, r, cy, BRIDGE.R_RAD + S.BALL_R), was = r.mode; // v1.83.0: pushed away from the touch point
         if (was === 'rope') { const p = B.rope, R = S.ROPE; p.vx = p.vx * R.HIT_KEEP + kx * R.KICK; p.vz = p.vz * R.HIT_KEEP + kz * R.KICK; }
-        else { knock(r, kx * S.KICK, kz * S.KICK, S); if (r.soap) r.stun = 0; } // (on soap you skid instead of stopping)
+        else { // momentum: your own speed stays, the push is added to it, so from the side you fly off diagonally and from the front you stop dead or slide back
+          const J = clamp(S.HIT_SHARE * ((b.vx - r.vx) * kx + (b.vz - r.vz) * kz), S.HIT_MIN, S.HIT_MAX); knock(r, kx * J, kz * J, S); if (r.soap) r.stun = 0; // (on soap you skid instead of stopping)
+        }
         ev.push({ type: 'hit', by: b.by, x: b.x, y: b.y, z: b.z, col: b.col, side: kx >= 0 ? 1 : -1, kx, kz, climbing: was === 'climb' || was === 'mantle', rope: was === 'rope' }); continue;
       }
     }
     const h = heightAt(B.map, b.x, b.z);
     if (b.y - S.BALL_R <= h && h > 0 && Math.abs(b.x) < half && Math.abs(b.z) < half) {
       b.dead = true; ev.push({ type: 'pop', x: b.x, y: b.y, z: b.z, col: b.col, on: 'rock' });
-      const wall = B.blocks.find((q) => q.kind === 'wall' && !q.fallen && blockAt(q, b.x, b.z) > -Infinity && b.y < q.top + 0.4);
-      if (wall) wallHit(B, wall, b, ev); else B.wets.push({ x: b.x, y: Math.max(b.y, h - 1), z: b.z, r: S.WET_R, t: S.WET_T, n: b.n });
+      const wall = B.blocks.find((q) => q.kind === 'wall' && blockAt(q, b.x, b.z) > -Infinity && b.y < q.top + 0.4);
+      if (wall) ev.push({ type: 'block', k: B.blocks.indexOf(wall) }); /* the wall is a shield: it never falls */ else B.wets.push({ x: b.x, y: Math.max(b.y, h - 1), z: b.z, r: S.WET_R, t: S.WET_T, n: b.n });
     } else if (b.y <= 0 || b.age > S.BALL_LIFE) { b.dead = true; ev.push({ type: 'pop', x: b.x, y: 0, z: b.z, col: b.col, on: 'water' }); }
   }
   B.balls = B.balls.filter((b) => !b.dead);
   return ev;
 }
-// a balloon on a wall: it tilts and stands up again; a second one within WALL_GAP_T knocks it flat (the way the balloons fly) for good
-function wallHit(B, q, b, ev) {
-  const S = B.cfg, n = B.blocks.indexOf(q);
-  if (B.clock - q.hitT > S.WALL_GAP_T) { q.hitT = B.clock; q.tilt = 1; ev.push({ type: 'tilt', k: n }); return; }
-  const c = Math.cos(q.a), s = Math.sin(q.a), side = Math.sign(-b.vx * s + b.vz * c) || 1, H = S.WALL_H, th = 2 * q.hw, mid = q.hw + H / 2; // falls to the side the balloon was flying to (local w)
-  q.fallen = { side, old: { cx: q.cx, cz: q.cz, hw: q.hw, top: q.top } }; q.cx += -s * side * mid; q.cz += c * side * mid; q.hw = H / 2; q.top = q.base + th; // lies flat beside where it stood
-  ev.push({ type: 'topple', k: n });
-  const r = B.runner; if (r.mode === 'ground' && blockAt(q, r.x, r.z) > -Infinity) r.y = heightAt(B.map, r.x, r.z);
+// v1.83.0 (Yash's drawing): the push runs from the point where the balloon touched the runner through the runner's middle, square to the
+// tangent there. (The balloon is first moved back to the moment it touched: it covers 20 cm in one step.)
+export function pushDir(b, r, cy, reach) {
+  const dx = b.x - r.x, dy = b.y - cy, dz = b.z - r.z, vx = b.vx - r.vx, vy = b.vy, vz = b.vz - r.vz, A = vx * vx + vy * vy + vz * vz, H = dx * vx + dy * vy + dz * vz, C = dx * dx + dy * dy + dz * dz - reach * reach, D = H * H - A * C;
+  const t = A > 0 && D > 0 ? Math.min(0.05, Math.max(0, (H + Math.sqrt(D)) / A)) : 0, nx = -(dx - vx * t), nz = -(dz - vz * t), l = Math.hypot(nx, nz); if (l > 0.05) return { kx: nx / l, kz: nz / l };
+  const hl = Math.hypot(b.vx, b.vz) || 1; return { kx: b.vx / hl, kz: b.vz / hl }; // straight down on the head: the way it flew
+}
+// the foam bars on the conveyor: jump them, or one trips you and carries you down a bit
+function bars(B, r, ev) {
+  const S = B.cfg; if (r.barT > 0 || (r.mode !== 'ground' && r.mode !== 'slide' && r.mode !== 'air')) return;
+  const k = B.blocks.find((q) => q.belt), q = local(k, r.x, r.z); if (Math.abs(q.u) > k.hu || Math.abs(q.w) > k.hw || r.y - blockAt(k, r.x, r.z) > S.BAR_H) return;
+  for (let n = 0; n < S.BARS; n++) {
+    const d = q.u - barAt(B, n); if (Math.abs(d) > S.BAR_R + 0.25) continue; const c = Math.cos(k.a), s = Math.sin(k.a);
+    r.vx = -c * S.BAR_PUSH; r.vz = -s * S.BAR_PUSH; if (r.mode === 'air') r.vy = Math.min(r.vy, 0); else r.stun = S.BAR_STUN; r.dive = 0; r.buffer = r.coyote = 0; r.barT = S.BAR_COOL; ev.push({ type: 'bar', n }); return;
+  }
 }
 // a bot shooter on the lift: walks round to its spot beside the runner, loads, waits, draws the band, lets go a little ahead of where the runner is going;
-// if a wall hides the runner it shoots the wall instead (two balloons on one wall within a second knock it flat)
+// if a wall hides the runner it keeps the band drawn for a moment, waiting for them to come out
 function stepGun(B, c, dt, ev) {
   const S = B.cfg, r = B.runner; c.reload = Math.max(0, c.reload - dt);
   const ra = Math.atan2(r.z, r.x), wantA = ra + S.GUN_OFF[c.k % S.GUN_OFF.length], d = Math.atan2(Math.sin(wantA - c.ang), Math.cos(wantA - c.ang)); c.ang += clamp(d, -S.GUN_TURN * dt, S.GUN_TURN * dt); placeGun(B, c);
@@ -200,19 +217,19 @@ function stepGun(B, c, dt, ev) {
     const sg = lerp3(1.6, 0.35, S.BOT_SKILL), g = () => (B.rng() + B.rng() + B.rng() - 1.5) * 1.6; c.pulling = true; c.pull = 0; c.err = [g() * sg, g() * sg * 0.7, g() * sg]; c.lead = lerp3(0.2, 1, S.BOT_SKILL) * (0.8 + 0.25 * B.rng());
   }
   c.pull = Math.min(1, c.pull + dt / S.PULL_TIME);
-  const m = muzzleOf(S, c), hide = hiddenBy(B, m, r); let T = 1, a = null, tx = r.x, ty = r.y, tz = r.z;
+  const m = muzzleOf(S, c); let T = 1, a = null, tx = r.x, ty = r.y, tz = r.z;
   for (let n = 0; n < 3; n++) {
-    if (hide) { tx = hide.cx + c.err[0] * 0.3; ty = hide.top - 0.4; tz = hide.cz + c.err[2] * 0.3; } else { tx = r.x + c.err[0] + r.mvx * T * c.lead; ty = r.y + 0.6 + c.err[1] + r.mvy * T * c.lead; tz = r.z + c.err[2] + r.mvz * T * c.lead; }
+    tx = r.x + c.err[0] + r.mvx * T * c.lead; ty = r.y + 0.6 + c.err[1] + r.mvy * T * c.lead; tz = r.z + c.err[2] + r.mvz * T * c.lead;
     const dd = Math.hypot(tx - m.x, tz - m.z); a = pitchTo(S, dd, ty - m.y); if (a === null) break; T = dd / (S.V_SHOT * Math.cos(a));
   }
   c.yaw = Math.atan2(tx - m.x, -(tz - m.z)); if (a !== null) c.pitch = a;
-  if (c.pull < 1) return;
+  if (c.pull < 1) { c.hideT = 0; return; } if (hiddenBy(B, m, r) && c.hideT < 1.2) { c.hideT += dt; return; }
   c.pulling = false; c.pull = 0; c.reload = S.RELOAD; c.wait = lerp3(S.WAIT[0], S.WAIT[1], B.rng()) * lerp3(1.5, 0.8, S.BOT_SKILL) * (0.3 + 0.17 * B.cannons.length); if (a === null) return;
   const vh = S.V_SHOT * Math.cos(c.pitch), col = c.load; c.load = Math.floor(B.rng() * 6);
   B.balls.push({ n: ++B.ballN, by: c.id, x: m.x, y: m.y, z: m.z, vx: Math.sin(c.yaw) * vh, vy: S.V_SHOT * Math.sin(c.pitch), vz: -Math.cos(c.yaw) * vh, age: 0, col }); ev.push({ type: 'fire', id: c.id, next: c.load, x: m.x, y: m.y, z: m.z });
 }
 // a standing wall between the shooter and the runner's chest, if any
 function hiddenBy(B, m, r) {
-  for (const q of B.blocks) if (q.kind === 'wall' && !q.fallen) for (let t = 0.5; t < 1; t += 0.025) { const x = m.x + (r.x - m.x) * t, z = m.z + (r.z - m.z) * t, y = m.y + (r.y + 0.7 - m.y) * t; if (blockAt(q, x, z) > y) return q; }
+  for (const q of B.blocks) if (q.kind === 'wall') for (let t = 0.5; t < 1; t += 0.025) { const x = m.x + (r.x - m.x) * t, z = m.z + (r.z - m.z) * t, y = m.y + (r.y + 0.7 - m.y) * t; if (blockAt(q, x, z) > y) return q; }
   return null;
 }

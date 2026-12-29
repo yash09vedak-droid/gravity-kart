@@ -153,7 +153,7 @@ export class OnlineBridge {
     if (press && !this.jumpWas) this.jc++;
     this.jumpWas = press;
     const q = (x) => Math.round((x || 0) * 100) / 100;
-    const data = inp.ms !== undefined ? { m: [q(inp.ms), q(inp.mx)], a: q(inp.aim), j: this.jc }
+    const data = inp.ms !== undefined ? { m: [q(inp.ms), q(inp.mx)], a: q(inp.aim), j: this.jc, ...(inp.tease ? { e: inp.tease } : {}) }
       : inp.yaw !== undefined ? { y: Math.round(inp.yaw * 1000) / 1000, p: Math.round(inp.pitch * 1000) / 1000, u: inp.pull ? 1 : 0, j: this.jc } : { f: q(inp.fwd), r: inp.run ? 1 : 0, s: q(inp.steer), j: this.jc, t: inp.taunt ? 1 : 0 };
     const key = JSON.stringify(data), changed = key !== this.sent.key, jumped = data.j !== (this.sent.j ?? 0);
     if (!(jumped || (changed && now - this.sent.at >= SEND_GAP) || now - this.sent.at >= BEAT)) return;

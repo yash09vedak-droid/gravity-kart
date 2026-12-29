@@ -122,7 +122,7 @@ export function moveFree(M, r, inp, dt, ev, S = HILL) {
     if (hold && push && !r.dive && riseTo(M, r.x, r.z, dx, dz, 0.55) > T_STEEP && !sheer(M, r.x, r.z, dx, dz)) { const g = slopeAt(M, r.x + dx * 0.35, r.z + dz * 0.35); if (g.ux * dx + g.uz * dz > 0.5 && g.g > T_STEEP) { for (let d = 0; d <= 0.5; d += 0.02) if (slopeAt(M, r.x + dx * d, r.z + dz * d).g > T_STEEP) { r.x += dx * (d + 0.02); r.z += dz * (d + 0.02); r.y = heightAt(M, r.x, r.z); break; } return grab(r, 0, ev); } } // (v1.75.0: step onto the face)
     // walk or run; slower up a slope
     const up = push ? Math.max(0, riseTo(M, r.x, r.z, dx, dz, 0.35)) : 0, k = up <= T_SLOW ? 1 : lerp(1, S.SLOWEST, clamp((Math.atan(up) - Math.atan(T_SLOW)) / (Math.atan(T_STEEP) - Math.atan(T_SLOW)), 0, 1));
-    const tx = dx * V * k, tz = dz * V * k, ex = tx - r.vx, ez = tz - r.vz, el = Math.hypot(ex, ez), acc = (r.dive === 2 ? S.SLIDE_FRICTION : push ? S.ACC : S.STOP) * (r.wet ? 0.22 : 1) * dt, f = el > acc ? acc / el : 1;
+    const tx = dx * V * k, tz = dz * V * k, ex = tx - r.vx, ez = tz - r.vz, el = Math.hypot(ex, ez), acc = (r.dive === 2 ? S.SLIDE_FRICTION : push ? S.ACC : S.STOP) * (r.wet ? r.grip ?? 0.22 : 1) * dt, f = el > acc ? acc / el : 1;
     r.vx += ex * f; r.vz += ez * f; if (push) turn(Math.atan2(-dx, -dz), S.TURN);
     wall(M, r, 0.55, T_STEEP); // too steep to walk up: slide along the foot of it
     const nx = r.x + r.vx * dt, nz = r.z + r.vz * dt, h = heightAt(M, nx, nz), hop = Math.hypot(nx - r.x, nz - r.z);

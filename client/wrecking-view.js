@@ -16,7 +16,11 @@ function stripeTex() { // red and white foam stripes
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
-const TEASE_T = 1.8;
+const teaseLen = (n) => (n === 5 ? 4.4 : 2); // too hot: standing first, then down on the floor
+export const TEASES = ['Ears', 'Funny face', 'LOL', 'Horns', 'Too hot', 'Point']; // v1.85.0
+export const teaseUrl = (n) => `${import.meta.env?.BASE_URL ?? './'}teases/tease-${n}.webp`;
+const teaseTexs = new Map();
+function teaseTex(n) { if (!teaseTexs.has(n)) { const t = new THREE.TextureLoader().load(teaseUrl(n)); t.colorSpace = THREE.SRGBColorSpace; teaseTexs.set(n, t); } return teaseTexs.get(n); }
 function deckTex() { // dark deck with yellow arrows toward the finish, 2 m per picture
   const c = document.createElement('canvas'); c.width = 64; c.height = 96; const g = c.getContext('2d'); g.fillStyle = '#3a4468'; g.fillRect(0, 0, 64, 96); g.fillStyle = '#454f77'; g.fillRect(0, 0, 64, 3); g.fillRect(0, 48, 64, 3);
   g.strokeStyle = '#ffd23a'; g.lineWidth = 7; g.beginPath(); g.moveTo(18, 60); g.lineTo(32, 42); g.lineTo(46, 60); g.stroke(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
@@ -33,7 +37,7 @@ export function createWreckView(ctx) {
   let v = null;
   function clear() {
     if (!v) return;
-    ctx.scene.remove(v.group); for (const a of v.att.values()) ctx.scene.remove(a.who.group);
+    ctx.scene.remove(v.group); for (const a of v.att.values()) { ctx.scene.remove(a.who.group); if (a.stick) { ctx.scene.remove(a.stick); a.stick.material.dispose(); } }
     v.group.traverse((o) => { if (o.geometry && !Object.values(geo).includes(o.geometry)) o.geometry.dispose(); }); v = null;
   }
   // off: where this course starts in the world; people: false draws the course only (seen ahead from the bridge)
@@ -86,7 +90,7 @@ export function createWreckView(ctx) {
       list.forEach(([m, hex], i) => { im.setMatrixAt(i, m); im.setColorAt(i, c.set(hex)); }); g.add(im);
     }
     const mark = new THREE.Mesh(geo.mark, mats.mark); mark.visible = false; g.add(mark);
-    ctx.scene.add(g);
+    ctx.scene.add(g); if (people) for (let n = 1; n <= 6; n++) teaseTex(n); // loaded before the first tease
     const att = new Map();
     for (const a of people ? B.attackers : []) {
       const p = ctx.players()[a.id], who = ctx.makePerson(p.char, p.color), tag = ctx.nameTag(p.name, p.color);
@@ -134,22 +138,42 @@ export function createWreckView(ctx) {
       who.group.visible = !(a.grace > 0 && Math.floor(a.grace * 10) % 2 === 1);
       if (a.state === 'hold' || a.state === 'grab') who.m.arms.forEach((arm, j) => { arm.rotation.x = -2.6; arm.rotation.z = (j ? -1 : 1) * 0.25; }); // both hands up on the ball
       else if (av.tz > 0 && !swim) teasePose(av, a, B, dt); else av.tz = 0;
+      if (av.rest && !(av.tz > 0)) { who.m.arms.forEach((arm, j) => arm.position.copy(av.rest[j])); av.rest = null; }
+      if (av.stick) av.stick.visible = av.tz > 0; av.tag.visible &&= !(av.tz > 0); // (the sticker takes the name tag's place)
     }
     // my aim: where my ball will cross the path (only I see it)
     const mine = B.attackers.find((a) => a.id === ctx.me());
     v.mark.visible = !!mine && mine.state === 'hold' && (B.phase === 'play' || B.phase === 'count');
     if (v.mark.visible) { const c = crossFor(S, myAim, mine.k); if (c) v.mark.position.copy(W(station(S, mine.k).s + c.ds, c.x, S.DECK + 0.03)); else v.mark.visible = false; }
   }
-  // v1.83.0 the four teases, always done to the runner's face: 1 wave, 2 dance, 3 laugh, 4 turn round and wiggle. Slow enough not to flash (under 3 beats a second).
+  // v1.85.0 the six teases (Yash's stickers), done to the runner's face: 1 ears, 2 funny face, 3 rolling with laughter, 4 horns, 5 too hot (a floor flop
+  // in a wave), 6 point and laugh. The sticker pops up overhead while the body does the move. Under 3 beats a second.
   function teasePose(av, a, B, dt) {
-    av.tz = Math.max(0, av.tz - dt); const m = av.who.m, G = av.who.group, t = TEASE_T - av.tz, r = B.runner, k = Math.min(1, t * 6, av.tz * 6), beat = Math.sin(t * Math.PI * 2 * 2.2), [L, R] = m.arms;
-    const face = -Math.atan2(r.x - a.x, r.s - a.s) + (av.n === 4 ? Math.PI : 0); let d = face - G.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); G.rotation.y += d * Math.min(1, dt * 20);
-    if (av.n === 1) { R.rotation.set(0, 0, (2.5 + 0.45 * beat) * k); m.body.rotation.z += 0.08 * beat * k; }
-    else if (av.n === 2) { m.body.rotation.z += 0.32 * beat * k; m.body.rotation.y += 0.45 * beat * k; L.rotation.z = (-1.6 - 1.1 * beat) * k; R.rotation.z = (1.6 - 1.1 * beat) * k; m.legs.forEach((l, i) => (l.rotation.x = (i ? 1 : -1) * 0.7 * beat * k)); G.position.y += 0.14 * Math.abs(beat) * k; }
-    else if (av.n === 3) { m.body.rotation.x += (-0.28 + 0.16 * beat) * k; m.body.scale.y *= 1 + 0.07 * beat * k; L.rotation.set(-0.9 * k, 0, 0.5 * k); R.rotation.set(-0.9 * k, 0, -0.5 * k); }
-    else { m.body.rotation.x += 0.5 * k; m.body.rotation.z += 0.42 * beat * k; L.rotation.z = -0.9 * k; R.rotation.z = 0.9 * k; }
+    av.tz = Math.max(0, av.tz - dt); const m = av.who.m, G = av.who.group, P = av.who.spin, len = teaseLen(av.n), t = len - av.tz, r = B.runner, k = Math.min(1, t * 6, av.tz * 6), beat = Math.sin(t * Math.PI * 2 * 2.2), [L, R] = m.arms;
+    const face = -Math.atan2(r.x - a.x, r.s - a.s) + (av.n === 5 && t > 1.75 ? 1.15 : 0); let d = face - G.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); G.rotation.y += d * Math.min(1, dt * 20);
+    const both = (x, z) => { L.rotation.set(x * k, 0, -z * k); R.rotation.set(x * k, 0, z * k); };
+    av.rest ||= [L.position.clone(), R.position.clone()]; L.position.copy(av.rest[0]); R.position.copy(av.rest[1]); const reach = (arm, side, q, up, fwd = 0.3) => { arm.position.x -= side * 0.12 * q; arm.position.y += up * q; arm.position.z -= fwd * q; }; // his arms are short: the shoulder helps to reach the face
+    if (av.n === 1) { both(0, 2.25 + 0.3 * beat); m.body.rotation.x -= 0.22 * k; m.body.rotation.z += 0.16 * beat * k; } // hands at the ears, wiggling
+    else if (av.n === 2) { both(-2.5, 0.25); reach(L, -1, k, 0, 0.52); reach(R, 1, k, 0, 0.52); m.body.rotation.z += 0.34 * beat * k; m.body.rotation.x -= 0.18 * k; m.body.scale.x *= 1 + 0.09 * beat * k; } // pulling a face
+    else if (av.n === 3) { P.rotation.x += 1.35 * k; P.position.y -= 0.18 * k; P.rotation.z += 0.28 * beat * k; both(-0.9, -0.4); m.legs.forEach((l, i) => (l.rotation.x = -1.0 * k + (i ? 1 : -1) * 0.6 * beat * k)); } // on the back, kicking
+    else if (av.n === 4) { both(0, 2.85); m.body.rotation.x += (-0.42 + 0.2 * beat) * k; m.legs.forEach((l, i) => (l.rotation.x = (i ? 1 : -1) * 0.5 * beat * k)); } // horns, stamping like a bull
+    else if (av.n === 5) { // too hot. First standing: one hand on the forehead, the other arm out, leaning back, hips swaying, knees bending in turn.
+      // Then down on the belly, side on, one arm stretched out in front, the body rolling in a wave.
+      const u = Math.max(0, Math.min(1, (t - 1.75) / 0.35)), q = u * u * (3 - 2 * u), st = k * (1 - q), fl = k * q, w = Math.sin(t * Math.PI * 2 * 1.5), h = Math.sin(t * Math.PI * 2 * 1.3); P.rotation.order = 'YXZ';
+      G.position.y += (0.05 * Math.abs(h) * st); G.position.x += 0.1 * h * st; P.rotation.z += -0.2 * h * st; P.rotation.x += 0.16 * st + (-1.32 + 0.3 * w) * fl; P.position.y += (-0.2 + 0.09 * Math.abs(w)) * fl;
+      m.body.rotation.z += 0.3 * h * st; m.body.rotation.y += 0.35 * h * st + 0.22 * fl; m.body.rotation.x += 0.24 * w * fl;
+      R.rotation.set(-2.35 * st - 2.9 * fl, 0, -0.55 * st + 0.25 * fl); reach(R, 1, st, 0.34); L.rotation.set((-1.7 + 0.35 * w) * fl, 0, (-1.45 + 0.25 * h) * st - 0.7 * fl);
+      m.legs.forEach((l, i) => (l.rotation.x = -0.55 * Math.max(0, i ? h : -h) * st + (0.25 + (i ? 0.55 * w : -0.35 * w)) * fl));
+    } else { R.rotation.set(-1.75 * k, 0, 0.35 * k); reach(R, 1, k, 0.05, 0.3); L.rotation.set(-0.95 * k, 0, 0.45 * k); m.body.rotation.x += (0.14 + 0.13 * beat) * k; G.position.y += 0.07 * Math.abs(beat) * k; } // point and laugh
+    sticker(av, t, len, k);
   }
-  function tease(id, n) { const av = v?.att.get(id); if (av) { av.tz = TEASE_T; av.n = n; } }
+  function sticker(av, t, len, k) { // pops up with a little overshoot, rocks slowly, and shrinks away
+    if (!av.stick) { av.stick = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false })); av.stick.renderOrder = 20; /* in front of the see-through tubes */ ctx.scene.add(av.stick); }
+    const st = av.stick, tex = teaseTex(av.n); st.visible = !!tex.image; if (st.material.map !== tex) { st.material.map = tex; st.material.needsUpdate = true; }
+    const grow = t < 0.3 ? 1.15 * Math.sin((t / 0.3) * Math.PI * 0.62) / Math.sin(Math.PI * 0.62) : 1, size = 1.5 * Math.max(0.01, grow * Math.min(1, av.tz * 6)); st.scale.set(size, size, 1); st.material.rotation = 0.1 * Math.sin(t * 5);
+    st.position.copy(av.who.group.position); st.position.y += (av.n === 3 ? 2.0 : av.n === 5 ? 2.75 - 0.75 * Math.max(0, Math.min(1, (t - 1.75) / 0.35)) : 2.75) + 0.05 * Math.sin(t * 7);
+  }
+  function tease(id, n) { const av = v?.att.get(id); if (av) { av.n = n; av.tz = teaseLen(n); } }
   function clack(...ks) { for (const k of ks) if (v?.balls[k]) v.balls[k].sq = 1; } // two balls met: both puff up for a moment
   // camera for an attacker: behind my ball while I hold it; otherwise a follow camera behind me, turned with the mouse (cam.yaw, cam.pitch)
   function camera(B, myAim, cam) {

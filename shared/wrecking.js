@@ -23,7 +23,7 @@ export const WRECK = {
   // attackers run on narrow foam ramps over the pool, platform to platform along their own side (straight from platform to platform)
   PLAT: 1.3, RAMP_W: 0.9,              // platform half-size; ramp width (v1.83.0: straight ramps)
   ZIG_X: 2.4,                          // v1.83.0 the runner's path zigzags: a corner halfway between two balls, this far out (Yash's scale: 0 = 0 %, 1.2 = 25 %, 2.4 = 50 %, v1.84.0)
-  A_LEAP: 5.8, A_SPRING: 10, TEASES: 4, TEASE_GAP: 1.2, // jumping (or stepping off) toward the runner's path is a leap that always lands on it; a high jump back to their own ramp; teases, and the time between two
+  A_COYOTE: 0.12, A_TRIP: 0.4, A_SPRING: 10, TEASES: 6, TEASE_GAP: 1.2, // v1.85.0 a jump still counts this long after the edge; stepping off without jumping keeps only this much speed (you drop into the pool); a high jump back to their own ramp; teases, and the time between two
   A_RUN: 4.0, A_ACC: 14, A_DEC: 18, A_AIR: 0.35, A_JUMP: 4.2, A_EDGE: 0.1, // attackers: top speed (a little faster than the runner), speeding up, stopping, air control, jump, overhang
   A_SWIM: 3.0, A_GRACE: 0.8,           // after a slip: time in the pool before you are back on your last platform
   GRAB: 0.5, REACH: 0.9,               // haul the ball back; how close to the ball's platform centre you must be to grab it
@@ -93,7 +93,7 @@ export function startRound(B) {
   // attackers alternate sides; each starts on their side's platform chain, holding the first free ball on that side
   B.attackers = B.players.filter((p) => p.id !== rid).map((p, i) => {
     const side = i % 2 ? 1 : -1, a = { id: p.id, side, s: 0, x: 0, y: 0, vs: 0, vx: 0, vy: 0, air: false, face: 0, state: 'walk', t: 0, k: -1, aim: 0, actHeld: false,
-      think: 0, err: 0, used: 0, falls: 0, home: null, wob: 0, grace: 0, teaseT: 0 };
+      think: 0, err: 0, used: 0, falls: 0, home: null, wob: 0, grace: 0, teaseT: 0, coy: 0, offV: [0, 0] };
     const start = route(S, side)[0]; Object.assign(a, { s: start.s, x: start.x, y: S.PLAT_Y, home: { s: start.s, x: start.x } });
     const b = B.wballs.find((w) => w.state === 'free' && stationSide(w.k) === side);
     if (b) { const pl = platformOf(S, b.k); b.state = 'held'; b.by = a.id; a.k = b.k; a.state = 'hold'; Object.assign(a, { s: pl.s, x: pl.x, home: { s: pl.s, x: pl.x } }); }
@@ -140,7 +140,7 @@ export const onDeck = (S, a) => a.state === 'walk' && !a.air && a.y < S.PLAT_Y -
 // ---------- attackers ----------
 // input: { ms, mx } = the way to run (sim directions: +s toward the finish, +x to the runner's right; length up to 1),
 // act (press) = grab the free ball on this platform / let go of the one you hold / otherwise jump; aim -1..1 = curve while holding;
-// tease 1..4 = one of the teases (v1.83.0). From a ramp you can jump down onto the runner's path; jumping toward your own side there springs you back up.
+// tease 1..4 = one of the teases (v1.83.0). From a ramp you can jump down onto the runner's path: easiest at a corner on your side, or with a run-up. Jumping toward your own side there springs you back up.
 export function moveAttacker(B, a, inp, dt, ev) { // exported v1.67.8: the online client predicts its own attacker with it
   const S = B.cfg, press = !!inp.act && !a.actHeld; a.actHeld = !!inp.act;
   if (a.grace > 0) a.grace -= dt; a.teaseT = Math.max(0, (a.teaseT || 0) - dt);
@@ -160,21 +160,22 @@ export function moveAttacker(B, a, inp, dt, ev) { // exported v1.67.8: the onlin
   }
   // walking: run the way you push, with momentum; little control in the air
   let ms = +inp.ms || 0, mx = +inp.mx || 0; const m = Math.hypot(ms, mx); if (m > 1) { ms /= m; mx /= m; }
-  const ws = a.leap && a.air ? a.vs : ms * S.A_RUN, wx = a.leap && a.air ? a.vx : mx * S.A_RUN, k = (a.air ? S.A_AIR : 1) * dt;
+  const ws = a.leap && a.air ? a.vs : ms * S.A_RUN, wx = a.leap && a.air ? a.vx : mx * S.A_RUN, k = (a.air ? (a.trip ? 0 : S.A_AIR) : 1) * dt;
   const acc = (cur, want) => clamp(want - cur, -(Math.abs(want) > Math.abs(cur) ? S.A_ACC : S.A_DEC) * k, (Math.abs(want) > Math.abs(cur) ? S.A_ACC : S.A_DEC) * k);
   a.vs += acc(a.vs, ws); a.vx += acc(a.vx, wx);
   if (Math.hypot(a.vs, a.vx) > 0.3) a.face = Math.atan2(a.vx, a.vs);
   a.s += a.vs * dt; a.x += a.vx * dt;
   const deck = onDeck(S, a);
+  a.coy = Math.max(0, (a.coy || 0) - dt); const late = press && a.air && a.coy > 0; if (late) { a.vs = a.offV[0]; a.vx = a.offV[1]; a.vy = S.A_JUMP; a.coy = 0; a.trip = false; ev.push({ type: 'ajump', id: a.id }); } // pressed just after the edge
   if (press && deck) {
-    const back = mx * a.side > 0.3; a.vy = S.A_JUMP; a.leap = false; if (back) springBack(S, a); a.air = true; a.hop = !back; ev.push({ type: 'ajump', id: a.id });
+    const back = mx * a.side > 0.3; a.vy = S.A_JUMP; a.leap = a.trip = false; if (back) springBack(S, a); a.air = true; a.hop = !back; ev.push({ type: 'ajump', id: a.id });
   } else if (press && !a.air) {
     const pad = floorAt(S, a.s, a.x), b = pad && pad.kind === 'plat' ? B.wballs[pad.k] : null;
     if (b && b.state === 'free' && Math.hypot(a.s - pad.s, a.x - pad.x) <= S.REACH + 0.5) { // grab it
       b.state = 'held'; b.by = a.id; a.k = b.k; a.state = 'grab'; a.t = S.GRAB; Object.assign(a, { s: pad.s, x: pad.x, vs: 0, vx: 0, face: a.side > 0 ? -Math.PI / 2 : Math.PI / 2 });
       ev.push({ type: 'grab', id: a.id, k: a.k }); return;
     }
-    if (mx * -a.side > 0.5) leapTo(S, a, S.A_LEAP); else a.vy = S.A_JUMP; a.air = true; ev.push({ type: 'ajump', id: a.id });
+    a.vy = S.A_JUMP; a.air = true; a.trip = false; /* v1.85.0 (Yash): a real jump; whether it reaches the bridge is up to you */ ev.push({ type: 'ajump', id: a.id });
   }
   if (a.air) {
     a.vy -= S.GRAV * dt; a.y += a.vy * dt; if (a.hop) stayOn(S, a);
@@ -184,18 +185,13 @@ export function moveAttacker(B, a, inp, dt, ev) { // exported v1.67.8: the onlin
     stayOn(S, a);
   } else {
     const f = floorAt(S, a.s, a.x);
-    if (!f) { if (mx * -a.side > 0.5) leapTo(S, a, S.A_JUMP); else a.vy = 0; a.air = true; return; }
+    if (!f) { a.offV = [a.vs, a.vx]; a.coy = S.A_COYOTE; a.vs *= S.A_TRIP; a.vx *= S.A_TRIP; a.vy = 0; a.air = a.trip = true; return; }
     if (f !== true) a.home = { s: f.s, x: f.x }; // the last platform you stood on
   }
 }
 // attackers never slip off the bridge: they leave it by jumping toward their own side
 function stayOn(S, a) { a.s = clamp(a.s, 0, S.L); const m = midAt(S, a.s), h = halfAt(S); if (Math.abs(a.x - m) > h) { a.x = m + Math.sign(a.x - m) * h; a.vx = 0; } }
-// aim the jump so that it comes down on the middle of the runner's path, whatever the run-up (vy = the jump speed)
-function leapTo(S, a, vy) {
-  const T = (vy + Math.sqrt(vy * vy + 2 * S.GRAV * Math.max(0, a.y - S.DECK))) / S.GRAV; a.vs = clamp(a.vs, -S.A_RUN, S.A_RUN); a.s = Math.max(a.s, -1);
-  const to = clamp(a.s + a.vs * T, 0.3, S.L - 0.3); a.vs = (to - a.s) / T; a.vx = (midAt(S, to) - a.x) / T; a.vy = vy; a.leap = true;
-}
-// and the way back: from anywhere on the path to the middle of my own ramp
+// the way back: from anywhere on the path to the middle of my own ramp
 function springBack(S, a) {
   const nodes = route(S, a.side), T = (S.A_SPRING + Math.sqrt(S.A_SPRING ** 2 - 2 * S.GRAV * (S.PLAT_Y - a.y))) / S.GRAV, to = clamp(a.s + a.vs * T, nodes[0].s, nodes[nodes.length - 1].s);
   a.vy = S.A_SPRING; a.vs = (to - a.s) / T; a.vx = (nodes[0].x - a.x) / T; a.leap = true;
@@ -205,6 +201,10 @@ function slip(B, a, ev) { a.leap = a.hop = false; a.state = 'swim'; a.t = B.cfg.
 export function attackerSpot(S, a) { return { s: a.s, x: a.x, y: a.y, up: a.state === 'hold' || a.state === 'grab' ? 1 : 0 }; }
 
 // v1.83.0 a bot with no ball left on its side: run along the ramp to a corner of the path near the runner, jump down onto it and tease
+function airSteer(S, a) { // in the air: push or brake so that you come down on the path
+  if (a.leap) return {}; const h = Math.max(0, a.y - S.DECK), T = (a.vy + Math.sqrt(a.vy * a.vy + 2 * S.GRAV * h)) / S.GRAV, to = clamp(a.s + a.vs * T, 0, S.L);
+  return { ms: clamp(a.vs / S.A_RUN, -1, 1), mx: clamp(((midAt(S, to) - a.x) / Math.max(T, 0.1)) / S.A_RUN, -1, 1) };
+}
 function hopDown(B, a) {
   const S = B.cfg, r = B.runner, tease = a.teaseT <= 0 && B.rng() < 0.004 ? 1 + Math.floor(B.rng() * S.TEASES) : 0, lx = platformOf(S, a.side > 0 ? 1 : 0).x;
   let c = null; for (const [s] of S.ZIG) if (Math.sign(midAt(S, s)) === a.side && s > r.s + 1 && (!c || s < c)) c = s;
@@ -225,7 +225,7 @@ function botAttacker(B, a) {
   const S = B.cfg, r = B.runner, sk = S.BOT_SKILL * B.players[a.id].skill;
   if (a.state === 'walk') {
     if (r.done) return {};
-    if (a.air || onDeck(S, a)) return onDeck(S, a) || Math.abs(a.x) < S.ZIG_X + 0.5 ? pester(B, a) : { ms: 0, mx: -a.side }; // (in the air: keep pushing toward the path)
+    if (a.air || onDeck(S, a)) return onDeck(S, a) ? pester(B, a) : airSteer(S, a);
     let target = null;
     for (const b of B.wballs) {
       if (b.state !== 'free' || stationSide(b.k) !== a.side) continue; const st = station(S, b.k);
@@ -240,7 +240,7 @@ function botAttacker(B, a) {
     if (Math.abs(wp.s - a.s) > 2.2) wp = { s: a.s + dir * 2.2, x: target.x }; // a long straight ramp: look a little way ahead, so a wobble is corrected
     const ds = wp.s - a.s, dx = wp.x - a.x, d = Math.hypot(ds, dx) || 1;
     const brake = Math.min(1, Math.sqrt(2 * S.A_DEC * (0.45 + 0.4 * sk) * d) / S.A_RUN + 0.25); // slow down into a bend
-    a.wob += 1 / 120; const wob = (1 - sk) * 0.62 * Math.sin(a.wob * 2.3 + a.id); // easy bots wobble
+    a.wob += 1 / 120; const wob = (1 - sk) * 0.48 * Math.sin(a.wob * 2.3 + a.id); // easy bots wobble
     return { ms: (ds / d) * brake - wob * (dx / d), mx: (dx / d) * brake + wob * (ds / d) };
   }
   if (a.state !== 'hold' || B.phase !== 'play' || r.fall > 0 || r.done) return { act: false, aim: a.aim };

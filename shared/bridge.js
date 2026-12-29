@@ -178,6 +178,7 @@ function moveFreely(S, r, inp, press, dt, ev, now) {
   } else if (r.dive === 2) { slow(S.SLIDE_FRICTION); r.diveT -= dt; if (r.diveT <= 0) { r.dive = 3; r.diveT = S.GETUP; ev.push({ type: 'getup' }); } }
   else if (r.dive === 3) { r.vs *= Math.exp(-10 * dt); r.vx *= Math.exp(-10 * dt); r.diveT -= dt; if (r.diveT <= 0) r.dive = 0; }
 }
+const offPath = (S, r, more = 0) => Math.abs(r.x - midAt(S, r.s)) > halfAt(S) + S.EDGE + more;
 export function moveRunner(B, r, inp, dt, ev) {
   const S = B.cfg;
   if (r.done) return;
@@ -219,7 +220,7 @@ export function moveRunner(B, r, inp, dt, ev) {
   const sideK = r.dive === 3 ? 0 : r.dive ? 0.3 : 1, tv = steer * S.STRAFE * sideK;
   const sa = r.air ? S.STRAFE_AIR : steer === 0 ? S.STRAFE_STOP : S.STRAFE_ACC;
   if (!inp.free) r.vx += clamp(tv - r.vx, -sa * dt, sa * dt);
-  if (r.air) { r.vy -= S.GRAV * dt; r.y += r.vy * dt; if (r.y <= S.DECK) { const hard = -r.vy; r.y = S.DECK; r.vy = 0; r.air = false;
+  if (r.air) { r.vy -= S.GRAV * dt; r.y += r.vy * dt; if (r.y <= S.DECK && !(S.ZIG && offPath(S, r))) { const hard = -r.vy; r.y = S.DECK; r.vy = 0; r.air = false;
     if (r.dive === 1) { r.dive = 2; r.diveT = S.SLIDE_TIME; ev.push({ type: 'slide' }); } else ev.push({ type: 'land', hard }); } }
   r.x += (r.vx + r.kx) * dt;
   r.kx *= Math.exp(-S.SHOVE_DECAY * dt);
@@ -227,9 +228,11 @@ export function moveRunner(B, r, inp, dt, ev) {
   r.best = Math.max(r.best, Math.min(r.s, S.L));
   const cp = Math.min(Math.floor(r.s / S.CHECK) * S.CHECK, S.L - S.CHECK / 2);
   if (cp > r.cp) { r.cp = cp; ev.push({ type: 'checkpoint', s: cp }); }
-  if (r.s >= S.L) { r.s = S.L; r.done = true; r.finishT = B.t; ev.push({ type: 'finish', t: B.t }); return; }
+  if (r.s >= S.L && !(S.ZIG && offPath(S, r, 0.4))) { r.s = S.L; r.done = true; r.finishT = B.t; ev.push({ type: 'finish', t: B.t }); return; }
   const off = r.x - midAt(S, r.s), hw = halfAt(S);
-  if (Math.abs(off) > hw + S.EDGE && !(r.air && r.y > S.DECK + 0.3 && Math.abs(off) < hw + 0.4)) { // off the edge (a jump only saves you if you land back on)
+  if (S.ZIG) { // v1.85.0: in the air you are free: cut a corner of the zigzag with a jump. Only coming down (or walking) off the path is a fall.
+    if (offPath(S, r) && (!r.air || r.y <= S.DECK)) { r.fall = S.FALL_TIME; r.falls++; r.kx += r.vx; if (!r.air && Math.abs(r.kx) < 0.6) r.kx = Math.sign(off) * 0.6; if (!r.air) r.vy = 0; r.flyVs = r.vs * 0.7; r.vx = 0; r.air = false; r.dive = 0; ev.push({ type: 'fall', by: -1, s: r.s, x: r.x }); }
+  } else if (Math.abs(off) > hw + S.EDGE && !(r.air && r.y > S.DECK + 0.3 && Math.abs(off) < hw + 0.4)) { // off the edge (a jump only saves you if you land back on)
     r.fall = S.FALL_TIME; r.falls++; r.vy = r.air ? r.vy : 0; r.air = false; r.kx = Math.sign(off) * Math.max(1.5, Math.abs(r.kx + r.vx)); r.vx = 0; r.dive = 0;
     let by = -1;
     if (B.t - r.lastHitT <= S.KO_CREDIT && r.lastBy >= 0) { by = r.lastBy; const g = B.players[by]; g.kos++; g.score += S.PTS_KO; }

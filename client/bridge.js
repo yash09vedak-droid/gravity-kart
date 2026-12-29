@@ -13,7 +13,7 @@ import { COLORS, CHARACTERS, CHAR_BASE, cleanChar } from '../shared/protocol.js'
 import { createBridgeAudio } from './bridge-audio.js';
 import { initBridgeLobby } from './bridge-lobby.js';
 import { createWrecking, stepWrecking } from '../shared/wrecking.js';
-import { createWreckView } from './wrecking-view.js';
+import { createWreckView, TEASES, teaseUrl } from './wrecking-view.js';
 import { createLap, stepLap, lapTime } from '../shared/lap.js';
 import { stepClimb, frameAt, wrap, clearView, handAt, pitchTo } from '../shared/climb.js';
 import { createClimbView } from './climb-view.js';
@@ -372,7 +372,7 @@ function roundIntro() {
   message(`ROUND ${B.round} / ${B.rounds}<small>${name} ${iRun() ? 'RUN' : 'RUNS'}!</small>`, B.cfg.INTRO);
   $('hHint').classList.remove('fade'); void $('hHint').offsetWidth; $('hHint').classList.add('fade'); // shown again for each new role, then fades (phones)
   $('hHint').textContent = isClimb() ? (iRun() ? (isTouch ? 'Stick walks (push far to sprint) · hold JUMP to grab edges and the rope · stick up pulls you up' : 'W walk · Shift sprint · hold Space to grab an edge · W pull up · A/D along the edge · let go of Space to drop · on the rope: W/S swing, let go to fly')
-    : (isTouch ? 'Stick up/down: the lighthouse stairs · stop at a door to step out · drag to aim · hold PULL, let go to throw' : 'W/S: up and down the lighthouse stairs · stop at a door to step out · mouse aims · hold left click, let go to throw · one stone at a time')) : isWreck() ? (iRun() ? (isTouch ? 'Stick runs any way · drag turns the camera · fake them out · 😜 taunt · any ball hit = splash' : 'WASD run · mouse or A/D turns you · Shift sprint · T taunt · fake them into letting go early!') : (isTouch ? 'Stick runs · drag turns the camera · GRAB / LET GO (drag curves) · 😜 teases' : 'WASD run · mouse turns · Space/click: grab, let go or jump · holding: mouse or A/D curves · 1 2 3 4 tease')) :
+    : (isTouch ? 'Stick up/down: the lighthouse stairs · stop at a door to step out · drag to aim · hold PULL, let go to throw' : 'W/S: up and down the lighthouse stairs · stop at a door to step out · mouse aims · hold left click, let go to throw · one stone at a time')) : isWreck() ? (iRun() ? (isTouch ? 'Stick runs any way · drag turns the camera · fake them out · 😜 taunt · any ball hit = splash' : 'WASD run · mouse or A/D turns you · Shift sprint · T taunt · fake them into letting go early!') : (isTouch ? 'Stick runs · drag turns the camera · GRAB / LET GO (drag curves) · 😜 teases' : 'WASD run · mouse turns · Space/click: grab, let go or jump · holding: mouse or A/D curves · 1 to 6 tease')) :
   iRun() ? (isTouch ? 'Stick to walk or run · JUMP · dodge the water balloons' : 'W walk · hold Shift to sprint · S back · A/D dodge · Space jump · dodge the water balloons') : (isTouch ? 'Drag to aim up/down/left/right · hold PULL to draw · lift to fire' : 'Mouse or WASD to aim · hold left click to draw the band · let go to fire');
 }
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -417,10 +417,15 @@ canvas.addEventListener('pointerup', letGo); canvas.addEventListener('pointercan
   const el = $('tPull'); el.addEventListener('pointerdown', (e) => { e.preventDefault(); audio.unlock(); pullHeld = true; el.setPointerCapture(e.pointerId); });
   for (const ev of ['pointerup', 'pointercancel']) el.addEventListener(ev, () => { pullHeld = false; });
 }
-let teaseN = 0;
-function teaseIn() { for (let n = 1; n <= 4; n++) if (keys.has('Digit' + n) || keys.has('Numpad' + n)) return n; return touch.t ? teaseN : 0; } // v1.83.0
+let teaseN = 0, teaseUntil = 0, barOpen = false;
+function teaseIn() { for (let n = 1; n <= 6; n++) if (keys.has('Digit' + n) || keys.has('Numpad' + n)) return n; return performance.now() < teaseUntil ? teaseN : 0; } // v1.85.0: 6 teases; phones pick one from the bar
+const bar = $('hTease'); bar.replaceChildren(...TEASES.map((name, i) => { const b = document.createElement('button'), im = document.createElement('img'), k = document.createElement('i'); b.type = 'button'; b.setAttribute('aria-label', `Tease: ${name}`); im.alt = ''; im.dataset.src = teaseUrl(i + 1); k.textContent = i + 1; b.append(im, k); b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); audio.unlock(); teaseN = i + 1; teaseUntil = performance.now() + 220; barOpen = false; }); return b; }));
+function teaseBar() { // phones: opened with the 😜 button; PC: shown with its number keys while you stand on the bridge
+  const a = isWreck() && B.phase === 'play' ? B.attackers.find((q) => q.id === me) : null, on = !!a && a.state === 'walk' && (isTouch ? barOpen : !a.air && a.y < B.cfg.PLAT_Y - 1); if (!a || a.state !== 'walk') barOpen = false;
+  if (on && !bar.dataset.on) for (const im of bar.querySelectorAll('img')) im.src ||= im.dataset.src; bar.dataset.on = on ? '1' : ''; bar.style.display = on ? 'flex' : 'none'; bar.classList.toggle('pc', !isTouch);
+}
 { // taunt button (Wrecking Run: the runner's taunt, the attackers' teases)
-  const el = $('tT'); el.addEventListener('pointerdown', (e) => { e.preventDefault(); touch.t = true; teaseN = (teaseN % 4) + 1; /* attackers: each tap the next tease */ el.setPointerCapture(e.pointerId); });
+  const el = $('tT'); el.addEventListener('pointerdown', (e) => { e.preventDefault(); touch.t = true; if (isWreck() && !iRun()) barOpen = !barOpen; /* attackers: open the six teases */ el.setPointerCapture(e.pointerId); });
   for (const ev of ['pointerup', 'pointercancel']) el.addEventListener(ev, () => { touch.t = false; });
 }
 { // JUMP button
@@ -567,9 +572,9 @@ function onEvents(ev) {
       case 'asplash': splash(W(e.s, e.x, 0.1), '#ffffff', 30, 6, 3); audio.sfx('splash'); break;
       case 'aback': wv.kickAttacker(e.id, 'respawn'); break; // v1.55.1: stand up straight again after the swim
       case 'ajump': if (e.id === me) audio.sfx('jump'); break;
-      case 'deck': wv.kickAttacker(e.id, 'land'); if (e.id === me) { audio.sfx('bounce', 0.6); message(`ON THE BRIDGE!<small>${isTouch ? 'tap 😜 to tease' : '1 2 3 4: tease'} · jump toward your side to go back up</small>`, 1.8); } break; // v1.83.0
+      case 'deck': wv.kickAttacker(e.id, 'land'); if (e.id === me) { audio.sfx('bounce', 0.6); message(`ON THE BRIDGE!<small>${isTouch ? 'tap 😜 to tease' : '1 to 6: tease'} · jump toward your side to go back up</small>`, 1.8); } break; // v1.83.0
       case 'clack': { const near = nearness(e.s, e.x) * Math.min(1, 0.35 + e.v / 8); audio.sfx('bounce', near); audio.sfx('hit', near * 0.5); wv.clack(e.k, e.k2); break; } // v1.83.0: two wrecking balls met
-      case 'tease': wv.tease(e.id, e.n); audio.sfx(['jump', 'hop', 'boing', 'bounce'][e.n - 1], e.id === me || iRun() ? 0.8 : 0.4); break;
+      case 'tease': wv.tease(e.id, e.n); audio.sfx(['boing', 'hop', 'cheer', 'horn', 'slide', 'cheer'][e.n - 1], e.id === me || iRun() ? 0.8 : 0.4); break;
       case 'release': audio.sfx('whoosh', e.id === me ? 1 : 0.7); wv.kickAttacker(e.id, 'fire'); break;
       case 'taunt': kick(view.runner.rig, 'cheer'); audio.sfx('jump', 0.7); break;
       case 'fall': audio.sfx('ooh'); if (e.by === me) message('KNOCK-OFF! +3', 1.1); else if (iRun()) message(`SPLAT!<small>back to the ${isWreck() ? 'start' : 'checkpoint'}</small>`, 1.3); else if (e.by >= 0) message(`<small>${esc(players[e.by].name)} knocked them off!</small>`, 1.1); break;
@@ -765,6 +770,7 @@ function buildStrip() {
   }));
 }
 function hud(force) {
+  teaseBar();
   const now = performance.now(); if (!force && now - lastHud < 100) return; lastHud = now;
   if (isHill()) { // v1.73.0: height, time, and what the button does here
     const near = hv.nearRock(B), r = B.runner, clear = B.t > 8 || B.tipped; $('hRound').innerHTML = `<em>${Math.max(0, r.y).toFixed(1)}</em> / 10 m${B.mount ? ` · 💦 <em>${B.hits}</em>` : ''}`; $('hTime').textContent = `⏱ ${(B.topped ? B.last : B.t).toFixed(1)}`; $('hTime').classList.remove('low');
@@ -786,7 +792,7 @@ function hud(force) {
     const nf = a && a.state === 'walk' && B.phase === 'play' ? wv.nextFree(B) : null;
     $('tJ').textContent = !a ? 'JUMP' : a.state === 'hold' ? 'LET GO' : nf?.here ? 'GRAB' : a.state === 'walk' ? 'JUMP' : '…';
     if (a?.state === 'swim') { $('hHint').style.opacity = 1; $('hHint').textContent = 'SPLASH! Swimming back to your last platform…'; }
-    else if (nf) { $('hHint').style.opacity = 1; $('hHint').textContent = a.y < B.cfg.PLAT_Y - 1 ? `${isTouch ? 'Tap 😜 to tease' : '1 wave · 2 dance · 3 laugh · 4 wiggle'} · jump toward your side to spring back up` : nf.d === null ? 'No balls left on your side: jump down onto the bridge and tease!' : nf.here ? 'GRAB IT! (Space / click)' : `Next free ball: ${Math.abs(nf.d).toFixed(0)} m ${nf.d > 0 ? 'ahead' : 'back'} · mouse turns · WASD runs · Space jumps`; }
+    else if (nf) { $('hHint').style.opacity = 1; $('hHint').textContent = a.y < B.cfg.PLAT_Y - 1 ? `${isTouch ? 'Tap 😜 to tease' : 'Keys 1 to 6 tease'} · jump toward your side to spring back up` : nf.d === null ? 'No balls left on your side: run up and jump to the bridge, then tease!' : nf.here ? 'GRAB IT! (Space / click)' : `Next free ball: ${Math.abs(nf.d).toFixed(0)} m ${nf.d > 0 ? 'ahead' : 'back'} · mouse turns · WASD runs · Space jumps`; }
   } else if (isClimb() && myC && B.phase === 'play') { // v1.72 course 3: the stone in my hand, the pile here, and where to go
     const bal = myC.out && myC.at >= 0 ? B.balc[myC.at] : null, rw = wrap(B.cfg, B.runner.s, B.runner.x, B.runner.y + 0.9), sees = bal && clearView(B.cfg, handAt(B.cfg, bal), rw);
     const tip = !myC.out ? `On the stairs: stop at a door to step out (${isTouch ? 'stick up / down' : 'W up · S down'})` : !myC.carry && bal.pile <= 0 ? 'This pile is empty! Find another balcony' : !sees ? `You can't see the runner from here: ${isTouch ? 'stick up / down' : 'W / S'} to another balcony` : null;

@@ -211,3 +211,14 @@ test('v1.67.8 prediction: my Wrecking Run attacker moves at once and settles whe
   if (srv().state === 'walk' && meA().state === 'walk') assert.ok(Math.hypot(meA().s - srv().s, meA().x - srv().x) < 0.25, `settled: ${(meA().s - srv().s).toFixed(2)}, ${(meA().x - srv().x).toFixed(2)}`);
   assert.ok(Math.hypot(meA().s - p0.s, meA().x - p0.x) > 0.1 || meA().state !== 'walk', 'it moved'); void dir;
 });
+test('v1.85.0 online on a slow line (300 ms round trip): pressing jump at the platform\'s edge really lands on the bridge, on the server too', () => {
+  for (const press of [4.75, 4.45, 4.2]) {
+    const L = laggy('wreck'), { m, online } = L, stand = { ms: 0, mx: 0, act: false, aim: 0 }; let g = 0;
+    while (!(online.B.phase === 'play' && online.B.attackers.some((x) => x.id === online.seat) && m.run.B.attackers.some((x) => x.id === online.seat)) && g++ < 60 * 200) L.frame(online.B.runner?.id === online.seat ? { fwd: 1, run: true, steer: 0, jump: false } : stand);
+    const meA = () => online.B.attackers.find((x) => x.id === online.seat), srv = () => m.run.B.attackers.find((x) => x.id === online.seat), S = m.run.B.cfg;
+    L.frame({ ...stand, act: true }); for (let f = 0; f < 70; f++) L.frame(stand); assert.equal(meA().state, 'walk'); const side = meA().side; let held = 0;
+    for (let f = 0; f < 110; f++) { const near = Math.abs(meA().x) < press; if (near) held++; L.frame({ ms: 0, mx: -side, act: near && held < 12, aim: 0 }); }
+    for (let f = 0; f < 40; f++) L.frame(stand); for (const q of [srv(), meA()]) assert.ok(q.state === 'walk' && Math.abs(q.y - S.DECK) < 0.05, `pressed at ${press}: ${q.state} x ${q.x.toFixed(2)} y ${q.y.toFixed(2)}`);
+    for (let f = 0; f < 10; f++) L.frame({ ...stand, tease: 5 }); assert.ok(m.clients[0].log.length); for (let f = 0; f < 30; f++) L.frame(stand); assert.ok(m.clients[0].log.some((e) => e.t === S2C.EV && e.type === 'tease' && e.n === 5), 'the tease goes out to everyone');
+  }
+});

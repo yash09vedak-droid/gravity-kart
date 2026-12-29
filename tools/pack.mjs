@@ -14,8 +14,8 @@ const SERVER = process.env.GAME_SERVER || 'https://gravity-kart.onrender.com';
 // files from client/public that a game does not need (the Chaos Club home page, the other games' models)
 const GARAGE = ['cruiser', 'trailblazer', 'striker', 'rhino', 'comet'].map((k) => `models/kart-${k}.glb`); // v1.67: Gravity Karts' Garage only
 const DROP = {
-  gravity: ['music', 'cards', 'bumpy-menu-hero.jpg', 'models/arena-stadium.glb', 'models/bumper.glb'],
-  bumpy: ['music', 'cards', 'intro', 'karts', ...GARAGE],
+  gravity: ['teases', 'music', 'cards', 'bumpy-menu-hero.jpg', 'models/arena-stadium.glb', 'models/bumper.glb'],
+  bumpy: ['teases', 'music', 'cards', 'intro', 'karts', ...GARAGE],
   dunk: ['music', 'cards', 'bumpy-menu-hero.jpg', 'models/arena-stadium.glb', 'models/bumper.glb', 'models/kart.glb', 'models/gk-jungle.glb', 'intro', 'karts', ...GARAGE],
 };
 const NAME = { gravity: 'Gravity Karts', bumpy: 'Bumpy Karts', dunk: 'Dunk Dash' };

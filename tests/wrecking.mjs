@@ -171,9 +171,9 @@ test('v1.83.0: attackers\' ramps are straight; the runner\'s path zigzags, joins
 test('v1.83.0: an attacker can jump from the ramp onto the runner\'s path, passes through the runner, teases, and springs back up', () => {
   const B = soloAttacker(), a = B.attackers[0], S = B.cfg, r = B.runner; B.players[1].isBot = false; const st = (inp, n = 1) => { const ev = []; for (let i = 0; i < n; i++) ev.push(...stepWrecking(B, H, new Map([[0, typeof inp === 'function' ? inp() : inp], [1, {}]]))); return ev; };
   toPlay(B, () => new Map()); st({ act: true }); st({}); const corner = S.ZIG.find(([s, x]) => Math.sign(x) === a.side && s > 8), lane = a.x; Object.assign(a, { s: corner[0], x: lane, vs: 0, vx: 0 });
-  let ev = []; for (let i = 0; i < 300 && (a.air || a.y > 8); i++) ev.push(...st({ mx: -a.side, act: i === 5 })); assert.ok(ev.some((e) => e.type === 'deck') && onDeck(S, a) && a.y === S.DECK, 'landed on the path');
+  let ev = []; a.x = lane - a.side * 0.4; for (let i = 0; i < 300 && (a.air || a.y > 8); i++) ev.push(...st({ mx: -a.side, act: i === 1 })); assert.ok(ev.some((e) => e.type === 'deck') && onDeck(S, a) && a.y === S.DECK, 'landed on the path');
   st({}, 60); r.s = a.s; r.x = a.x; const at = [r.s, r.x, a.s, a.x]; st({}, 60); assert.deepEqual([r.s, r.x, a.s, a.x].map((v) => +v.toFixed(3)), at.map((v) => +v.toFixed(3)), 'nobody is pushed'); assert.equal(r.falls, 0);
-  ev = st({ tease: 2 }, 200); assert.ok(ev.some((e) => e.type === 'tease' && e.n === 2 && e.id === 0)); assert.ok(ev.filter((e) => e.type === 'tease').length <= 2, 'not non-stop'); assert.equal(st({ tease: 9 }, 5).some((e) => e.type === 'tease'), false);
+  ev = st({ tease: 2 }, 200); assert.ok(ev.some((e) => e.type === 'tease' && e.n === 2 && e.id === 0)); assert.ok(ev.filter((e) => e.type === 'tease').length <= 2, 'not non-stop'); assert.equal(st({ tease: 7 }, 5).some((e) => e.type === 'tease'), false);
   Object.assign(a, { s: S.ZIG[a.side > 0 ? 2 : 3][0], x: 0 }); a.x = midAt(S, a.s); assert.ok(a.x * a.side < 0, 'at the far corner'); st({ mx: a.side, act: true }); for (let i = 0; i < 200 && a.air; i++) st({ mx: a.side }); assert.ok(!a.air && a.y === S.PLAT_Y && a.state === 'walk', `back on the ramp: ${a.y.toFixed(1)} ${a.x.toFixed(1)}`);
   assert.ok(!onPath(S, 11.5, 0) && onPath(S, 11.5, -2.4));
 });
@@ -191,12 +191,28 @@ test('v1.83.0: two swinging balls knock each other off course: swapped speeds, n
   a = { k: 2, state: 'swing', p: [1.9, 0.5, -4.6], v: [0, -5, 0] }; { const f = S.ROPE / Math.hypot(...a.p); a.p = a.p.map((x) => x * f); const c = a.v[1] * a.p[1] / S.ROPE ** 2; a.v = a.v.map((x, i) => x - c * S.ROPE ** 2 / S.ROPE * a.p[i] / S.ROPE); } b = { k: 3, state: 'swing', p: on(-1.9), v: [0, 0, 0] }; const s0 = a.v[0]; assert.ok(knockBalls(real, a, b, [])); assert.ok(a.v[0] < s0 - 0.5 && ballSpeed(b) > 0.5);
 });
 
-test('v1.83.0: jumping or stepping off toward the path always lands on it; holding the key there does not run you off', () => {
-  for (const from of [-1.2, 0, 0.6, 1.2]) for (const [v, vs] of [[0, 0], [4, 0], [2, 4], [2, -3]]) for (const n of [0, 1, 2]) for (const jump of [true, false]) {
-    const B = soloAttacker(), a = B.attackers[0], S = B.cfg; B.players[1].isBot = false; toPlay(B, () => new Map()); const go = (inp) => stepWrecking(B, H, new Map([[0, inp], [1, {}]])); go({ act: true }); go({});
-    const p = platformOf(S, n * 2 + (a.side > 0 ? 1 : 0)); Object.assign(a, { s: p.s, x: p.x - a.side * from, vs: vs / 4, vx: -a.side * v }); B.wballs.forEach((b) => (b.state = 'up')); go({ mx: -a.side, act: jump }); for (let i = 0; i < 700; i++) go({ mx: -a.side, act: i > 300 && i % 60 < 5 }); for (let i = 0; i < 90; i++) go({});
-    assert.ok(onDeck(S, a) && a.falls === 0, `from ${from}, speed ${v} ${vs}, jump ${jump}: ${a.state} x ${a.x.toFixed(2)}`);
-  }
+// an attacker on a ramp at s, x metres from its middle toward the path; plan(a, i) gives the input; returns the attacker 3 s later
+function leapFrom(s, x, v, plan) {
+  const B = soloAttacker(), a = B.attackers[0], S = B.cfg; B.players[1].isBot = false; toPlay(B, () => new Map()); const go = (inp) => stepWrecking(B, H, new Map([[0, inp], [1, {}]])); go({ act: true }); go({}); B.wballs.forEach((b) => (b.state = 'up'));
+  const lane = platformOf(S, a.side > 0 ? 1 : 0).x; Object.assign(a, { s: typeof s === 'function' ? s(S, a.side) : s, x: lane - a.side * x, vs: 0, vx: -a.side * v }); for (let i = 0; i < 260 && a.state === 'walk' && !onDeck(S, a); i++) go(plan(a, i, S)); return { a, S, deck: onDeck(S, a), B, go };
+}
+const corner = (S, side) => S.ZIG.find(([s, x]) => Math.sign(x) === side && s > 10)[0], station9 = (S, side) => station(S, side > 0 ? 1 : 2).s;
+test('v1.85.0: reaching the bridge takes a real jump: a hop at a corner or a run-up from a platform; stepping off or jumping badly ends in the pool', () => {
+  const inward = (a) => ({ mx: -a.side });
+  assert.ok(leapFrom(corner, 0.4, 0, (a, i) => ({ ...inward(a), act: i === 1 })).deck, 'a standing hop at a corner on my side');
+  assert.ok(leapFrom(station9, -1, 0, (a, i, S) => ({ ...inward(a), act: Math.abs(a.x) < 4.3 && !a.air })).deck, 'a run-up and a jump at the edge of a platform');
+  for (const [s, x, v] of [[corner, 0.4, 0], [corner, 0, 3], [station9, 1.2, 0], [station9, 0, 4]]) { const q = leapFrom(s, x, v, inward); assert.ok(!q.deck && q.a.state === 'swim', 'stepping off without a jump'); }
+  assert.ok(!leapFrom(station9, 0, 0, (a, i) => ({ ...inward(a), act: i === 1 })).deck, 'no run-up at a platform: too short');
+  assert.ok(leapFrom((S, side) => corner(S, side) + 1.5, -0.1, 0, (a) => ({ ...inward(a), act: a.air && a.coy > 0.03 && a.coy < 0.06 })).deck, 'pressed just after the edge still counts');
+  const { a, S, go } = leapFrom(corner, 0.4, 0, (q, i) => ({ mx: -q.side, act: i === 1 })); for (let i = 0; i < 500; i++) go({ mx: -a.side, act: i % 60 < 5 }); for (let i = 0; i < 90; i++) go({}); assert.ok(onDeck(S, a) && a.falls === 0, 'once on the bridge you do not slip off');
+});
+
+test('v1.85.0: the runner can jump across a corner of the zigzag; landing off the path is a fall, and only then', () => {
+  let B; for (let s = 1; s < 80; s++) { B = createWrecking({ players: [{}, {}], seed: s }); if (B.runner.id === 0) break; } toPlay(B, () => new Map([[0, {}], [1, {}]])); const S = B.cfg, r = B.runner;
+  const jump = (from, to, along) => { const x0 = along ?? midAt(S, from), x1 = along ?? midAt(S, to), l = Math.hypot(to - from, x1 - x0), d = { ms: (to - from) / l, mx: (x1 - x0) / l }; Object.assign(r, { s: from, x: x0, y: S.DECK, vs: d.ms * S.RUN_V, vx: d.mx * S.RUN_V, vy: 0, kx: 0, air: false, dive: 0, fall: 0, jumpHeld: false }); const f0 = r.falls; let over = 0, y = 9, down = null;
+    for (let i = 0; i < 130; i++) { stepWrecking(B, H, new Map([[0, { free: true, run: true, ...d, jump: i === 0 }], [1, {}]])); if (r.air && Math.abs(r.x - midAt(S, r.s)) > halfAt(S) + S.EDGE) over++; if (r.fall > 0 && down === null) down = r.y; if (!r.air && i > 5) break; } return { fell: r.falls > f0, over, down, s: r.s }; };
+  const c = S.ZIG[3][0], cut = jump(c - 1, c + 1, Math.sign(midAt(S, c)) * 0.75); assert.ok(!cut.fell && cut.over > 25, `over the gap for ${cut.over} steps, landed`); assert.ok(cut.s > c + 0.7);
+  const wide = jump(c - 2.2, c + 2.2); assert.ok(wide.fell && wide.over > 20 && wide.down <= S.DECK && wide.down > S.DECK - 0.2, `too far: falls only on coming down (${wide.down})`);
 });
 
 test('v1.84.0: the runner runs any way at the same speed, turns with momentum, dives the way they run; bots and old inputs still work', () => {

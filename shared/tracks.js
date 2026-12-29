@@ -254,7 +254,9 @@ const SKI_ROUTE = skiRoute();
 SKI.jumps = SKI_ROUTE.jumps; SKI.zones = SKI_ROUTE.zones;
 
 export const TRACKS = [
-  { name: 'Hillside', blurb: 'banked hairpins', ctrl: HILLSIDE, grade: hill, minGrade: 0.03, smooth: 8 },
+  // v1.82.0: karts reach Hillside's jump at 50-60 km/h, after two bends, and it needs about 66 to leave the ground, so nobody ever flew. A low ramp
+  // (kicker: metres long, metres high) now stands at the take-off point. The road itself is unchanged. landMax: a bad landing costs at most a quarter of the speed here.
+  { name: 'Hillside', blurb: 'banked hairpins', ctrl: HILLSIDE, grade: hill, minGrade: 0.03, smooth: 8, jumpKick: 0, kicker: { L: 5, H: 0.45 }, landMax: 0.25 },
   { name: 'Long Haul', blurb: 'a marathon of long wiggly lanes', ctrl: LONG_HAUL, grade: (s) => 0.055 + 0.02 * Math.sin(s / 170) + 0.012 * Math.sin(s / 53) + (s < 60 ? -0.01 : 0), minGrade: 0.03, smooth: 8 },
   { name: 'Razor', blurb: 'hairpins and tight chicanes', ctrl: RAZOR, jumps: 0, grade: (s) => (s < 60 ? 0.05 : 0.085 + 0.015 * Math.sin(s / 70)), minGrade: 0.04, smooth: 8 },
   { name: 'Straight Drop', blurb: 'dead straight, with sudden drops and flats', ctrl: STRAIGHT, grade: drop, minGrade: 0.005, smooth: 5, abreast: 4 }, // v1.67.4: launches like the other maps now (Yash wants the air); v1.66 had kept its old jumps

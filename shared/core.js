@@ -127,11 +127,11 @@ const RAMP_THROW = 1.0; // how much of the side face's tilt turns into sideways 
 function makeRamps(fin, halfW) { return [{ s0: fin + RAMP_AT, s1: fin + RAMP_AT + RAMP_L, d: 0, w: halfW }]; }
 // the ramp's surface at (s, d): height and its slopes along (hs) and across (hd) the road, and its bend along the road (hss)
 export function rampAt(r, s, d, out = {}) {
-  const u = (s - r.s0) / RAMP_L, x = d / r.w;
+  const L = r.L ?? RAMP_L, H = r.H ?? RAMP_H, rg = r.ridge ?? RAMP_RIDGE, u = (s - r.s0) / L, x = d / r.w; // (a kicker has its own length and height, and no ridge)
   if (u < 0 || u > 1 || Math.abs(x) > 1) { out.h = out.hs = out.hd = out.hss = 0; out.on = false; return out; }
-  const ridge = 1 - RAMP_RIDGE * x * x;
-  out.h = RAMP_H * u * u * ridge; out.hs = RAMP_H * 2 * u / RAMP_L * ridge; out.hd = -RAMP_H * u * u * 2 * RAMP_RIDGE * x / r.w;
-  out.hss = 2 * RAMP_H / (RAMP_L * RAMP_L) * ridge; out.on = true; return out;
+  const ridge = 1 - rg * x * x;
+  out.h = H * u * u * ridge; out.hs = H * 2 * u / L * ridge; out.hd = -H * u * u * 2 * rg * x / r.w;
+  out.hss = 2 * H / (L * L) * ridge; out.on = true; return out;
 }
 const RA = {};
 
@@ -260,7 +260,7 @@ export function buildTrack(id = 0, { jumps = false, halfW = HALF_W, lanes = 0, l
   py[0] = 60;
   for (let i = 1; i < n; i++) py[i] = py[i - 1] - grade[i - 1] * DS;
   return { id, n, len: (n - 1) * DS, px, py, pz, tx, tz, kap, grade, bank, halfW, jumps: jumpAt, narrow: halfW < HALF_W, abreast: def.abreast || 2,
-    fin, ramps: jumps && !def.snow ? makeRamps(fin, halfW) : [], lanes, length, launch: !!def.launch, snow: !!def.snow, airG: def.airG ?? 1, jumpKick: jumps ? def.jumpKick ?? JUMP_KICK : 0, edge, edgeK, bridge: def.bridge || null, scenery: def.scenery || null };
+    fin, ramps: jumps && !def.snow ? makeRamps(fin, halfW) : [], kickers: jumps && def.kicker ? jumpAt.map((j) => ({ s0: j - def.kicker.L, s1: j, d: 0, w: halfW, L: def.kicker.L, H: def.kicker.H, ridge: 0 })) : [], landMax: def.landMax ?? LAND_LOSS_MAX, lanes, length, launch: !!def.launch, snow: !!def.snow, airG: def.airG ?? 1, jumpKick: jumps ? def.jumpKick ?? JUMP_KICK : 0, edge, edgeK, bridge: def.bridge || null, scenery: def.scenery || null };
 }
 
 export function sample(tr, s, o) {
@@ -400,7 +400,7 @@ export function stepKart(k, tr, tune, dt, o) {
       if (impact > LAND_HARD) k.v *= 1 - Math.min(0.3, (impact - LAND_HARD) * 0.05); // a hard landing scrubs speed
     }
     if (k.fly) { // v1.66: the end of a real flight: how far off parallel to the road it came down
-      const mis = wrapAngle(k.att - -Math.atan(o.grade)), loss = landingLoss(mis);
+      const mis = wrapAngle(k.att - -Math.atan(o.grade)), loss = Math.min(tr.landMax ?? LAND_LOSS_MAX, landingLoss(mis));
       if (tr.snow && Math.abs(mis) > CRASH_MIS) startCrash(k); // a landing too far off the slope: down
       else { k.v *= 1 - loss; k.landDist = k.s - k.jumpS0; if (tr.snow && k.landDist > k.maxJump) k.maxJump = k.landDist; } // v1.70.3: metres flown, for the pop-up and the longest-jump award
       k.landN = (k.landN || 0) + 1; k.landMis = mis; k.landLoss = loss; k.fly = 0;
@@ -488,7 +488,7 @@ export function stepKart(k, tr, tune, dt, o) {
 // down the side face, so off-centre karts are steered outwards as they climb; over the lip they fly off with the surface's
 // slope, the side face's throw added. Speed is kept (the surface only turns it). Nothing about which ramp: there is one.
 function rideRamps(k, tr, sdot, vRoad, dt) {
-  const r = tr.ramps[0];
+  let r = tr.ramps[0]; for (const q of tr.kickers) if (k.s >= q.s0 && k.s <= q.s1 + 2) r = q; // the ramp at a jump, or the finish ramp
   if (k.s < r.s0 || k.s > r.s1 + 2) { k.ramp = -1; return; }
   const sn = k.v < 0 ? -1 : 1, vf = k.v * Math.cos(k.psi); let vs = k.v * Math.sin(k.psi);
   if (k.ramp >= 0 && k.s >= r.s1) { // over the lip

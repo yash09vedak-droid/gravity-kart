@@ -108,3 +108,21 @@ test('ghost mode online: host setting reaches the race and the clients', () => {
   const run = new RaceRun({ players: [host], bots: 3, tune: T, now: () => 0, seed: 2, ghost: true });
   run.begin(); assert.equal(start.ghost, true); assert.equal(run.race.ghost, true); run.stop();
 });
+
+// v1.82.0: Hillside's jump has a low ramp, because karts get there too slowly for the plain crest
+test('Hillside jump: every bot level flies there, lands without losing speed, and the road itself is unchanged', () => {
+  const tr = trackFor(0), j = tr.jumps[0], r = tr.kickers[0];
+  assert.equal(tr.kickers.length, 1); assert.equal(r.s1, j); assert.equal(r.w, tr.halfW); assert.equal(tr.ramps.length, 1, 'the finish ramp is still the only one in ramps');
+  for (let id = 1; id < TRACKS.length; id++) assert.equal(trackFor(id).kickers.length, 0, 'only Hillside');
+  for (const skill of [0.4, 0.92]) {
+    const tune = { ...T, skill }, race = createRace(tr, tune, 5, { humans: 0, seed: 4 }), air = new Map();
+    for (let n = 0; n < 120 * 100 && race.karts.some((k) => k.s < j + 60); n++) { stepRace(race, tr, tune, 1 / 120, new Map()); for (const k of race.karts) if (k.s > r.s0 && k.s < j + 60) air.set(k.id, Math.max(air.get(k.id) || 0, k.h)); }
+    for (const k of race.karts) { assert.ok(air.get(k.id) > 0.4 && air.get(k.id) < 2.5, `kart ${k.id} flew ${air.get(k.id).toFixed(2)} m`); assert.ok(k.landLoss <= 0.05); }
+  }
+});
+test('Hillside: a careless landing costs a quarter of the speed at most', () => {
+  const tr = trackFor(0), j = tr.jumps[0], k = createRace(tr, T, 0, { humans: 1, seed: 1 }).karts[0], O = {};
+  Object.assign(k, { s: j - 12, d: 0, v: 20, psi: 0 }); let lost = 0;
+  for (let n = 0; n < 480; n++) { stepKart(k, tr, T, 1 / 120, O); lost = Math.max(lost, k.landLoss); }
+  assert.ok(k.landN >= 1); assert.ok(lost > 0.05 && lost <= 0.25, `lost ${lost}`);
+});

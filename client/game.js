@@ -228,6 +228,7 @@ function divider(d, s1, mat) {
 // v1.67.6: the finish ramp: one curved plough across the road (the GTA ramp truck), the same surface the physics rides (rampAt):
 // curving up along the road, a ridge down the middle, the faces sloping off to the sides; yellow with black chevrons, dark steel back
 function ramp(r) {
+  const RAMP_L = r.s1 - r.s0; // the finish ramp, or the lower one at a jump
   const NU = 28, NX = 28, pos = [], col = [], idx = [], p = new THREE.Vector3(), RS = {}, Y = new THREE.Color('#f2c200'), K = new THREE.Color('#1d1d1d'), M = new THREE.Color('#3a3f45');
   const put = (s, d, h, c) => { sample(tr, s, O); worldPos(O, d, p); pos.push(p.x, p.y + h + 0.01, p.z); col.push(c.r, c.g, c.b); return pos.length / 3 - 1; };
   for (let i = 0; i <= NU; i++) for (let j = 0; j <= NX; j++) { // the riding surface
@@ -259,11 +260,11 @@ function buildWorld() {
   } else strip(36, 37.2, -tr.halfW, tr.halfW, 0.02, 1, wlam({ color: '#ffffff' }), 1);
   if (tr.ramps.length) { // the landing area, level with the run-off, and the finish ramps
     strip(OPEN, L, -LAND_W - 2, -tr.halfW, -0.02, 1 / 8, wlam({ color: '#9a8a62' }), 3); strip(OPEN, L, tr.halfW, LAND_W + 2, -0.02, 1 / 8, wlam({ color: '#9a8a62' }), 3);
-    for (const r of tr.ramps) ramp(r);
+    for (const r of [...tr.ramps, ...tr.kickers]) ramp(r);
   }
   const finM = wlam({ map: checkTex }); checkTex.repeat.set(1, 1);
   strip(FIN, FIN + 2, -tr.halfW, tr.halfW, 0.02, 0.5, finM, 2);
-  for (const j of tr.jumps) strip(j - 0.6, j + 0.6, -tr.halfW, tr.halfW, 0.02, 1 / 1.2, wlam({ map: kerbTex }), 0.6); // a painted stripe on the crest of each jump (flat paint: the road itself is smooth)
+  if (!tr.kickers.length) for (const j of tr.jumps) strip(j - 0.6, j + 0.6, -tr.halfW, tr.halfW, 0.02, 1 / 1.2, wlam({ map: kerbTex }), 0.6); // a painted stripe on the crest of each jump (flat paint: the road itself is smooth)
   
   function wall(side) {
     const pos = [], uv = [], idx = []; const p = new THREE.Vector3(); let row = 0;
@@ -1879,7 +1880,7 @@ const ovScene = new THREE.Scene(), ovCam = new THREE.OrthographicCamera(-1, 1, 1
 }
 let mirrorN = 0, mirrorShown = false;
 function drawMirror() {
-  const wanted = S.mirror !== 'off' && (isTouch ? $('mirror').classList.contains('hud-show') : !lowQ()); // Mirror: Off hides it; phones: only when switched on in Customize controls (then on any graphics setting)
+  const wanted = S.mirror !== 'off' && !document.body.classList.contains('first') && (isTouch ? $('mirror').classList.contains('hud-show') : !lowQ()); // Mirror: Off hides it; phones: only when switched on in Customize controls (then on any graphics setting)
   const on = !!race && (state === 'online' || state === 'race') && wanted && !lookingBack();
   if (on !== mirrorShown) { mirrorShown = on; $('mirror').style.display = on ? 'block' : 'none'; }
   if (!on) return;

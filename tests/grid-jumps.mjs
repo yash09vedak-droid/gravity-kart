@@ -62,7 +62,7 @@ test('every track with jumps has 1-3 on straights; a kart at race speed flies ov
 });
 
 test('a slow kart only hops; the plain profile (buildTrack) has no jumps', () => {
-  const tr = trackFor(0), j = tr.jumps[0], k = makeKart(0, j - 20, 0, false, 1), O = {}; k.v = 6; let maxH = 0;
+  const tr = trackFor(1), j = tr.jumps[0], k = makeKart(0, j - 20, 0, false, 1), O = {}; k.v = 6; let maxH = 0;
   for (let n = 0; n < 4 * 120 && k.s < j + 30; n++) { stepKart(k, tr, T, H, O); maxH = Math.max(maxH, k.h); }
   assert.ok(maxH < 0.25, `${maxH.toFixed(2)} m at 22 km/h`);
   assert.deepEqual(buildTrack(0).jumps, []);

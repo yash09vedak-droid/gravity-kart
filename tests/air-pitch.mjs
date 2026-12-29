@@ -35,7 +35,8 @@ test('the kart never flips: pitch stops at about 55 degrees nose-down', () => {
 
 test('jumps launch steeper (twice as high) without changing the road; Straight Drop too (v1.67.4); the long dead-straight maps keep the old launch', () => {
   for (const id of [9, 10, 11]) assert.equal(trackFor(id).jumpKick, 0, `${TRACKS[id].name}`);
-  for (const id of [0, 1, 3, 4, 7, 8]) assert.equal(trackFor(id).jumpKick, JUMP_KICK, `${TRACKS[id].name}`);
+  assert.equal(trackFor(0).jumpKick, 0, 'Hillside has its own ramp instead (v1.82.0)');
+  for (const id of [1, 3, 4, 7, 8]) assert.equal(trackFor(id).jumpKick, JUMP_KICK, `${TRACKS[id].name}`);
   const high = (kick) => { const tr = trackFor(1), was = tr.jumpKick; tr.jumpKick = kick; const j = tr.jumps[0], k = makeKart(0, j - 30, 0, false, 1), O = {}; k.v = 28; k.assist = true; let mh = 0;
     for (let n = 0; n < 600 && k.s < j + 90; n++) { if (k.fly) k.tuck = level(k, tr); stepKart(k, tr, T, H, O); mh = Math.max(mh, k.h); } tr.jumpKick = was; return mh; };
   assert.ok(high(JUMP_KICK) > 1.6 * high(0), `${high(JUMP_KICK).toFixed(2)} m vs ${high(0).toFixed(2)} m`);

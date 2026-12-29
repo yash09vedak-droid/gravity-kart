@@ -13,7 +13,7 @@ export const WRECK = {
   STATIONS: 8, ST_FIRST: 4, ST_GAP: 5, // ball stations along the path, alternating left and right
   ROPE: 5, HANG: 0.9,                   // rope length; at the bottom of its swing the ball is this high above the path (chest height)
   HOLD_ANGLE: 1.15,                    // held pulled out this far from straight down (rad, about 66 degrees)
-  PUSH_MAX: 3.6,                       // the biggest push along the path on letting go (m/s): it curves the swing
+  PUSH_MAX: 5,                        // the biggest push along the path on letting go (m/s): it curves the swing
   GRAVITY: 9.81, BALL_RW: 0.7,         // real gravity for the swing; foam ball radius
   DAMP: 0.18,                          // the swing dies down (per second)
   BOUNCE: 0.75,                         // v1.83.0 two balls that meet: how much of their closing speed they bounce apart with
@@ -22,7 +22,7 @@ export const WRECK = {
   POOL_HALF: 18,                       // a big pool: water out to 18 m each side, so anyone who slips lands in it
   // attackers run on narrow foam ramps over the pool, platform to platform along their own side (straight from platform to platform)
   PLAT: 1.3, RAMP_W: 0.9,              // platform half-size; ramp width (v1.83.0: straight ramps)
-  ZIG_X: 1.2,                          // v1.83.0 the runner's path zigzags: a corner halfway between two balls, this far out
+  ZIG_X: 2.4,                          // v1.83.0 the runner's path zigzags: a corner halfway between two balls, this far out (Yash's scale: 0 = 0 %, 1.2 = 25 %, 2.4 = 50 %, v1.84.0)
   A_LEAP: 5.8, A_SPRING: 10, TEASES: 4, TEASE_GAP: 1.2, // jumping (or stepping off) toward the runner's path is a leap that always lands on it; a high jump back to their own ramp; teases, and the time between two
   A_RUN: 4.0, A_ACC: 14, A_DEC: 18, A_AIR: 0.35, A_JUMP: 4.2, A_EDGE: 0.1, // attackers: top speed (a little faster than the runner), speeding up, stopping, air control, jump, overhang
   A_SWIM: 3.0, A_GRACE: 0.8,           // after a slip: time in the pool before you are back on your last platform
@@ -52,10 +52,11 @@ export function swing(S, b, dt) {
   b.v[0] -= vr * n[0]; b.v[1] -= vr * n[1]; b.v[2] -= vr * n[2];
 }
 function letGo(S, b, aim) { heldBall(S, b); b.v = [clamp(+aim || 0, -1, 1) * S.PUSH_MAX, 0, 0]; b.state = 'swing'; b.t = 0; }
-// where (along the path, from the station) and when a ball let go with this aim first crosses the middle of the path
+// where (ds along the path from the station, x sideways) and when a ball let go with this aim first crosses the runner's path.
+// v1.84.0: it follows the zigzag (before a station the path is on the thrower's side, after it on the far side; every station of one side is the same)
 export function crossing(S, aim, k = 0) {
-  const b = { k, p: [0, 0, 0], v: [0, 0, 0] }; letGo(S, b, aim); const side = stationSide(k), dt = 1 / 120;
-  for (let t = 0; t < 4; t += dt) { swing(S, b, dt); if (b.p[1] * side <= 0) return { t: t + dt, ds: b.p[0] }; }
+  const q = 2 + (k % 2), b = { k: q, p: [0, 0, 0], v: [0, 0, 0] }; letGo(S, b, aim); const side = stationSide(q), s0 = station(S, q).s, dt = 1 / 120, off = () => (b.p[1] - midAt(S, s0 + b.p[0])) * side;
+  for (let t = 0; t < 4; t += dt) { swing(S, b, dt); if (off() <= 0) return { t: t + dt, ds: b.p[0], x: b.p[1] }; }
   return null;
 }
 const AIMS = [-1, -0.5, 0, 0.5, 1];
@@ -166,7 +167,7 @@ export function moveAttacker(B, a, inp, dt, ev) { // exported v1.67.8: the onlin
   a.s += a.vs * dt; a.x += a.vx * dt;
   const deck = onDeck(S, a);
   if (press && deck) {
-    const back = mx * a.side > 0.3; a.vy = back ? S.A_SPRING : S.A_JUMP; if (back) a.vx = a.side * S.A_RUN; a.air = true; a.leap = false; a.hop = !back; ev.push({ type: 'ajump', id: a.id });
+    const back = mx * a.side > 0.3; a.vy = S.A_JUMP; a.leap = false; if (back) springBack(S, a); a.air = true; a.hop = !back; ev.push({ type: 'ajump', id: a.id });
   } else if (press && !a.air) {
     const pad = floorAt(S, a.s, a.x), b = pad && pad.kind === 'plat' ? B.wballs[pad.k] : null;
     if (b && b.state === 'free' && Math.hypot(a.s - pad.s, a.x - pad.x) <= S.REACH + 0.5) { // grab it
@@ -177,7 +178,7 @@ export function moveAttacker(B, a, inp, dt, ev) { // exported v1.67.8: the onlin
   }
   if (a.air) {
     a.vy -= S.GRAV * dt; a.y += a.vy * dt; if (a.hop) stayOn(S, a);
-    if (a.y <= S.PLAT_Y && a.vy < 0 && a.y > S.PLAT_Y - 0.25 && floorAt(S, a.s, a.x)) { a.y = S.PLAT_Y; a.vy = 0; a.air = false; }
+    if (a.y <= S.PLAT_Y && a.vy < 0 && a.y > S.PLAT_Y - 0.25 && floorAt(S, a.s, a.x)) { a.y = S.PLAT_Y; a.vy = 0; a.air = false; if (a.leap) { a.leap = false; a.vx = 0; } }
     else if (a.y <= S.DECK && a.vy < 0) { if (a.y > S.DECK - 0.3 && onPath(S, a.s, a.x)) { a.y = S.DECK; a.vy = 0; a.vx *= 0.3; a.air = a.leap = false; if (!a.hop) ev.push({ type: 'deck', id: a.id }); a.hop = false; } else if (a.y < S.DECK - 0.3) { slip(B, a, ev); return; } } // v1.83.0: past the ramps you fall to the runner's path, or into the pool
   } else if (deck) {
     stayOn(S, a);
@@ -193,6 +194,11 @@ function stayOn(S, a) { a.s = clamp(a.s, 0, S.L); const m = midAt(S, a.s), h = h
 function leapTo(S, a, vy) {
   const T = (vy + Math.sqrt(vy * vy + 2 * S.GRAV * Math.max(0, a.y - S.DECK))) / S.GRAV; a.vs = clamp(a.vs, -S.A_RUN, S.A_RUN); a.s = Math.max(a.s, -1);
   const to = clamp(a.s + a.vs * T, 0.3, S.L - 0.3); a.vs = (to - a.s) / T; a.vx = (midAt(S, to) - a.x) / T; a.vy = vy; a.leap = true;
+}
+// and the way back: from anywhere on the path to the middle of my own ramp
+function springBack(S, a) {
+  const nodes = route(S, a.side), T = (S.A_SPRING + Math.sqrt(S.A_SPRING ** 2 - 2 * S.GRAV * (S.PLAT_Y - a.y))) / S.GRAV, to = clamp(a.s + a.vs * T, nodes[0].s, nodes[nodes.length - 1].s);
+  a.vy = S.A_SPRING; a.vs = (to - a.s) / T; a.vx = (nodes[0].x - a.x) / T; a.leap = true;
 }
 function slip(B, a, ev) { a.leap = a.hop = false; a.state = 'swim'; a.t = B.cfg.A_SWIM; a.air = true; a.falls++; a.wet = false; ev.push({ type: 'afall', id: a.id, s: a.s, x: a.x }); }
 // where an attacker is (for drawing)
@@ -243,7 +249,8 @@ function botAttacker(B, a) {
   // which push meets the runner? predict where they will be when the ball arrives
   const commit = 0.1 + 0.3 * sk, tol = 0.45 + 0.9 * (1 - sk), v = r.vs;
   let best = null;
-  for (const c of B.cross) { const pred = r.s + v * c.t * (0.6 + 0.4 * sk), miss = Math.abs(st.s + c.ds - pred); if (!best || miss < best.miss) best = { c, miss, pred }; }
+  if (a.pickK !== a.k) { a.pickK = a.k; a.pick = B.rng() < 0.5 ? 0 : B.cross.length - 1; } // v1.84.0: each ball gets a strong curve one way or the other (only strongly curved balls can meet); once the runner is close, any curve that hits
+  for (const [i, c] of B.cross.entries()) { if (i !== a.pick && r.s < st.s + B.cross[0].ds - 0.5) continue; const pred = r.s + v * c.t * (0.6 + 0.4 * sk), miss = Math.abs(st.s + c.ds - pred); if (!best || miss < best.miss) best = { c, miss, pred }; }
   const steady = r.fwdT >= commit && v > 1.0, parked = Math.abs(v) < 0.3 && Math.abs(r.s - (st.s + best.c.ds)) < 0.6 + 0.4 * sk && r.stillT > 0.25;
   if (best.miss < tol && (steady || parked)) {
     a.think = 0; const aim = clamp(best.c.aim + (B.rng() - 0.5) * 2 * (1 - sk), -1, 1);
@@ -263,17 +270,22 @@ function zoneOf(B, k) { const st = station(B.cfg, k); let lo = Infinity, hi = -I
 function plannedHit(B, r, fwd, run, secs, react, margin = 0.25) {
   const S = B.cfg, dt = 1 / 30, live = B.wballs.filter((b) => b.state === 'swing' && b.t > react).map((b) => ({ k: b.k, p: [...b.p], v: [...b.v] }));
   if (!live.length) return false;
-  let s = r.s, vs = r.vs;
+  let s = r.s, vs = r.vs; const off = r.x - midAt(S, r.s);
   for (let t = 0; t < secs; t += dt) {
-    const want = fwd > 0 ? (run ? S.RUN_V : S.WALK_V) : fwd < 0 ? -S.BACK_V : 0;
+    const want = (fwd > 0 ? (run ? S.RUN_V : S.WALK_V) : fwd < 0 ? -S.WALK_V : 0) / S.ZIG_K, x = midAt(S, s) + off; // (along the zigzag)
     vs += clamp(want - vs, -(Math.abs(want) > Math.abs(vs) ? S.ACCEL : S.DECEL) * dt, (Math.abs(want) > Math.abs(vs) ? S.ACCEL : S.DECEL) * dt); s += vs * dt;
     for (const b of live) { swing(S, b, dt); if (ballSpeed(b) < S.V_MIN) continue; const p = ballPos(S, b);
-      if (Math.hypot(p.s - s, p.x - r.x, p.y - clamp(p.y, r.y + S.R_LOW, r.y + S.R_HIGH)) < S.BALL_RW + S.R_RAD + margin) return true; }
+      if (Math.hypot(p.s - s, p.x - x, p.y - clamp(p.y, r.y + S.R_LOW, r.y + S.R_HIGH)) < S.BALL_RW + S.R_RAD + margin) return true; }
   }
   return false;
 }
+// v1.84.0: a bot's plan (forward, back or stand) as a way to run: toward a point a little further along the path
+function botRun(S, r, p) {
+  if (!p.fwd) { const d = midAt(S, r.s) - r.x; return { ...p, free: true, run: false, ms: 0, mx: clamp(d * 2, -0.6, 0.6) }; }
+  const dir = Math.sign(p.fwd), ahead = 0.45, a = Math.atan2(midAt(S, r.s + dir * ahead) - r.x, dir * ahead) + (p.wob || 0) * 0.5; return { ...p, free: true, ms: Math.cos(a), mx: Math.sin(a) };
+}
 function botRunner(B, r) {
-  const S = B.cfg, sk = 0.55 + 0.45 * S.BOT_SKILL * B.players[r.id].skill, react = 0.45 + 0.35 * (1 - sk), margin = -0.1 + 0.35 * sk; // slower and sloppier on easy
+  const S = B.cfg, sk = 0.55 + 0.45 * S.BOT_SKILL * B.players[r.id].skill, react = 0.46 + 0.36 * (1 - sk), margin = -0.1 + 0.35 * sk; // slower and sloppier on easy
   if (r.fall > 0) return {};
   if (r.think > 0 && r.plan) { r.think -= 1 / 120; if (r.plan.on) r.plan.steer = clamp((midAt(S, r.s + (r.plan.fwd > 0 ? 0.45 : r.plan.fwd < 0 ? -0.25 : 0)) - r.x) * 3, -1, 1) + (r.plan.wob || 0); return r.plan; } // (it keeps following the zigzag between two thoughts)
   r.think = 0.08 + 0.1 * (1 - sk);
@@ -326,7 +338,7 @@ export function stepWrecking(B, dt, inputs = new Map()) {
   }
   for (const a of B.attackers) { const inp = B.players[a.id].isBot ? botAttacker(B, a) : inputs.get(a.id) || {}; moveAttacker(B, a, inp, dt, ev); }
   if (B.phase === 'play') {
-    const rin = B.players[r.id].isBot ? botRunner(B, r) : inputs.get(r.id) || {};
+    const rin = B.players[r.id].isBot ? botRun(S, r, botRunner(B, r)) : inputs.get(r.id) || {};
     if (rin.taunt && r.tauntT <= 0 && r.fall <= 0) { r.tauntT = S.TAUNT_GAP; ev.push({ type: 'taunt', id: r.id }); }
     if (r.tauntT > 0) r.tauntT -= dt;
     if (r.fall > 0) flyRunner(B, r, dt);

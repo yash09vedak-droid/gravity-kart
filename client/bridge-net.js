@@ -149,11 +149,12 @@ export class OnlineBridge {
   // What to send for my input this frame. inp is { fwd, run, steer, jump } for the runner or { yaw, pitch, pull, jump (= jump into the tube) } for a shooter (from the screen code).
   sendInput(inp, now = performance.now()) {
     if (this.closed || !inp) return;
-    const press = inp.ms !== undefined ? !!inp.act : !!inp.jump; // a Wrecking Run attacker's one button counts like a jump
+    const press = inp.ms !== undefined && !inp.free ? !!inp.act : !!inp.jump; // a Wrecking Run attacker's one button counts like a jump
     if (press && !this.jumpWas) this.jc++;
     this.jumpWas = press;
     const q = (x) => Math.round((x || 0) * 100) / 100;
-    const data = inp.ms !== undefined ? { m: [q(inp.ms), q(inp.mx)], a: q(inp.aim), j: this.jc, ...(inp.tease ? { e: inp.tease } : {}) }
+    const data = inp.free ? { m: [q(inp.ms), q(inp.mx)], r: inp.run ? 1 : 0, j: this.jc, t: inp.taunt ? 1 : 0 } // v1.84.0: the Wrecking Run runner runs any way
+      : inp.ms !== undefined ? { m: [q(inp.ms), q(inp.mx)], a: q(inp.aim), j: this.jc, ...(inp.tease ? { e: inp.tease } : {}) }
       : inp.yaw !== undefined ? { y: Math.round(inp.yaw * 1000) / 1000, p: Math.round(inp.pitch * 1000) / 1000, u: inp.pull ? 1 : 0, j: this.jc } : { f: q(inp.fwd), r: inp.run ? 1 : 0, s: q(inp.steer), j: this.jc, t: inp.taunt ? 1 : 0 };
     const key = JSON.stringify(data), changed = key !== this.sent.key, jumped = data.j !== (this.sent.j ?? 0);
     if (!(jumped || (changed && now - this.sent.at >= SEND_GAP) || now - this.sent.at >= BEAT)) return;

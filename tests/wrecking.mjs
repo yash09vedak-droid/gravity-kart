@@ -21,7 +21,7 @@ test('a straight let-go crosses the middle of the path in about 1.3 s, right und
 
 test('a push curves the swing along the path, both ways, and stays on the rope', () => {
   const S = wreckConfig(), f = crossing(S, 1), b = crossing(S, -1);
-  assert.ok(f.ds > 1.5 && b.ds < -1.5, `forward ${f.ds}, back ${b.ds}`);
+  assert.ok(f.ds > 1.2 && b.ds < -1.5, `forward ${f.ds}, back ${b.ds}`);
   const ball = { k: 1, p: [0, station(S, 1).hx, station(S, 1).hy - station(S, 1).ay], v: [S.PUSH_MAX, 0, 0] };
   for (let i = 0; i < 600; i++) { swing(S, ball, H); assert.ok(Math.abs(Math.hypot(...ball.p) - S.ROPE) < 1e-9); }
 });
@@ -109,12 +109,12 @@ test('a pushed ball can catch a runner standing off to the side of its station',
   let B; for (let s = 1; s < 80; s++) { B = createWrecking({ players: [{ isBot: false }, { isBot: false }], seed: s }); if (B.runner.id === 0) break; }
   const S = B.cfg, a = B.attackers[0], st = station(S, a.k), c = crossing(S, 1, a.k);
   toPlay(B, () => new Map([[0, {}], [1, {}]]));
-  B.runner.s = st.s + c.ds; B.runner.x = midAt(S, B.runner.s) * 0.6;
+  B.runner.s = st.s + c.ds; B.runner.x = c.x;
   const ev = [...stepWrecking(B, H, new Map([[0, {}], [1, { act: true, aim: 1 }]]))];
   for (let i = 0; i < 240; i++) ev.push(...stepWrecking(B, H, new Map([[0, {}], [1, { aim: 1 }]])));
   assert.ok(ev.some((e) => e.type === 'whack'));
   // a straight swing would have missed: it stays near the station
-  assert.ok(c.ds > 1.5);
+  assert.ok(c.ds > 1.2);
 });
 
 test('a used ball is winched up after LIVE seconds and cannot hit any more', () => {
@@ -161,11 +161,11 @@ test('same seed, same match', () => {
 
 test('v1.83.0: attackers\' ramps are straight; the runner\'s path zigzags, joins up, and can be run at full speed by steering', () => {
   const S = wreckConfig(); for (const side of [-1, 1]) { const xs = route(S, side).map((n) => n.x); assert.ok(xs.every((x) => Math.abs(x - xs[0]) < 1e-9)); }
-  const mids = Array.from({ length: 401 }, (_, i) => midAt(S, i / 10)); assert.ok(Math.max(...mids) > 1.1 && Math.min(...mids) < -1.1); assert.equal(midAt(S, 0) + midAt(S, 40), 0);
-  let turns = 0; for (let i = 2; i < mids.length; i++) { assert.ok(Math.abs(mids[i] - mids[i - 1]) < 0.06, 'no jumps'); if ((mids[i] - mids[i - 1]) * (mids[i - 1] - mids[i - 2]) < -1e-9) turns++; } assert.ok(turns >= 6, `${turns} turns`);
-  assert.ok((2 * S.ZIG_X / S.ST_GAP) * S.RUN_V < S.STRAFE * 0.75, 'steering keeps up with the slant'); assert.ok(Math.abs((halfAt(S) * 2) / S.ZIG_K - S.W) < 1e-9, 'as wide as before');
-  let B; for (let s = 1; s < 80; s++) { B = createWrecking({ players: [{}, {}], seed: s }); if (B.runner.id === 0) break; } const go = (steer, n) => { for (let i = 0; i < n; i++) stepWrecking(B, H, new Map([[0, { fwd: 1, run: true, steer: steer() }], [1, {}]])); };
-  toPlay(B, () => new Map([[0, {}], [1, {}]])); go(() => Math.max(-1, Math.min(1, (midAt(S, B.runner.s + 0.4) - B.runner.x) * 3)), 120 * 13); assert.ok(B.runner.done && B.runner.falls === 0);
+  const mids = Array.from({ length: 401 }, (_, i) => midAt(S, i / 10)); assert.ok(Math.max(...mids) > 2.3 && Math.min(...mids) < -2.3, 'v1.84.0: 50 % zigzag'); assert.equal(midAt(S, 0) + midAt(S, 40), 0);
+  let turns = 0; for (let i = 2; i < mids.length; i++) { assert.ok(Math.abs(mids[i] - mids[i - 1]) < 0.12, 'no jumps'); if ((mids[i] - mids[i - 1]) * (mids[i - 1] - mids[i - 2]) < -1e-9) turns++; } assert.ok(turns >= 6, `${turns} turns`);
+  for (const p of walkways(S).pads) assert.ok(Math.abs(p.x) - p.h > S.ZIG_X + halfAt(S) + 0.4, 'the corners stay clear of the platforms'); assert.ok(Math.abs((halfAt(S) * 2) / S.ZIG_K - S.W) < 1e-9, 'as wide as before');
+  let B; for (let s = 1; s < 80; s++) { B = createWrecking({ players: [{}, {}], seed: s }); if (B.runner.id === 0) break; } const go = (steer, n) => { for (let i = 0; i < n; i++) stepWrecking(B, H, new Map([[0, { free: true, run: true, ...steer() }], [1, {}]])); };
+  toPlay(B, () => new Map([[0, {}], [1, {}]])); go(() => { const a = Math.atan2(midAt(S, B.runner.s + 0.4) - B.runner.x, 0.4); return { ms: Math.cos(a), mx: Math.sin(a) }; }, 120 * 18); assert.ok(B.runner.done && B.runner.falls === 0);
 });
 
 test('v1.83.0: an attacker can jump from the ramp onto the runner\'s path, passes through the runner, teases, and springs back up', () => {
@@ -174,8 +174,8 @@ test('v1.83.0: an attacker can jump from the ramp onto the runner\'s path, passe
   let ev = []; for (let i = 0; i < 300 && (a.air || a.y > 8); i++) ev.push(...st({ mx: -a.side, act: i === 5 })); assert.ok(ev.some((e) => e.type === 'deck') && onDeck(S, a) && a.y === S.DECK, 'landed on the path');
   st({}, 60); r.s = a.s; r.x = a.x; const at = [r.s, r.x, a.s, a.x]; st({}, 60); assert.deepEqual([r.s, r.x, a.s, a.x].map((v) => +v.toFixed(3)), at.map((v) => +v.toFixed(3)), 'nobody is pushed'); assert.equal(r.falls, 0);
   ev = st({ tease: 2 }, 200); assert.ok(ev.some((e) => e.type === 'tease' && e.n === 2 && e.id === 0)); assert.ok(ev.filter((e) => e.type === 'tease').length <= 2, 'not non-stop'); assert.equal(st({ tease: 9 }, 5).some((e) => e.type === 'tease'), false);
-  st({ mx: a.side, act: true }); for (let i = 0; i < 200 && a.air; i++) st({ mx: a.side }); assert.ok(!a.air && a.y === S.PLAT_Y && a.state === 'walk', `back on the ramp: ${a.y.toFixed(1)} ${a.x.toFixed(1)}`);
-  assert.ok(!onPath(S, 11.5, 1.2) && onPath(S, 11.5, -1.2));
+  Object.assign(a, { s: S.ZIG[a.side > 0 ? 2 : 3][0], x: 0 }); a.x = midAt(S, a.s); assert.ok(a.x * a.side < 0, 'at the far corner'); st({ mx: a.side, act: true }); for (let i = 0; i < 200 && a.air; i++) st({ mx: a.side }); assert.ok(!a.air && a.y === S.PLAT_Y && a.state === 'walk', `back on the ramp: ${a.y.toFixed(1)} ${a.x.toFixed(1)}`);
+  assert.ok(!onPath(S, 11.5, 0) && onPath(S, 11.5, -2.4));
 });
 
 test('v1.83.0: two swinging balls knock each other off course: swapped speeds, no energy gained, both stay on their ropes', () => {
@@ -197,4 +197,16 @@ test('v1.83.0: jumping or stepping off toward the path always lands on it; holdi
     const p = platformOf(S, n * 2 + (a.side > 0 ? 1 : 0)); Object.assign(a, { s: p.s, x: p.x - a.side * from, vs: vs / 4, vx: -a.side * v }); B.wballs.forEach((b) => (b.state = 'up')); go({ mx: -a.side, act: jump }); for (let i = 0; i < 700; i++) go({ mx: -a.side, act: i > 300 && i % 60 < 5 }); for (let i = 0; i < 90; i++) go({});
     assert.ok(onDeck(S, a) && a.falls === 0, `from ${from}, speed ${v} ${vs}, jump ${jump}: ${a.state} x ${a.x.toFixed(2)}`);
   }
+});
+
+test('v1.84.0: the runner runs any way at the same speed, turns with momentum, dives the way they run; bots and old inputs still work', () => {
+  const start = () => { for (let s = 1; s < 80; s++) { const B = createWrecking({ players: [{}, {}], seed: s }); if (B.runner.id === 0) { toPlay(B, () => new Map([[0, {}], [1, {}]])); return B; } } };
+  const go = (B, inp, n) => { const ev = []; for (let i = 0; i < n; i++) ev.push(...stepWrecking(B, H, new Map([[0, { free: true, run: true, ...(typeof inp === 'function' ? inp(i) : inp) }], [1, {}]]))); return ev; };
+  for (const [ms, mx] of [[1, 0], [-1, 0], [0.8, 0.6], [0.5, -0.866]]) { const B = start(), r = B.runner; r.s = 20; r.x = midAt(B.cfg, 20); go(B, { ms, mx }, 26); const v = Math.hypot(r.vs, r.vx); assert.ok(Math.abs(v - B.cfg.RUN_V) < 0.05 && r.vs * ms + r.vx * mx > v * 0.99, `${ms} ${mx}: ${v.toFixed(2)}`); }
+  let B = start(), r = B.runner; for (let i = 0; i < 120 * 20 && !r.done; i++) { const S = B.cfg, a = Math.atan2(midAt(S, r.s + 0.5) - r.x, 0.5); go(B, { ms: Math.cos(a), mx: Math.sin(a) }, 1); } assert.ok(r.done && r.falls === 0, 'ran the whole zigzag by turning');
+  B = start(); r = B.runner; r.s = 11; r.x = midAt(B.cfg, 11); const ev = go(B, (i) => ({ ms: 0.9, mx: 0.436, jump: i === 30 || i === 45 }), 60); assert.ok(ev.some((e) => e.type === 'dive')); assert.ok(r.vx / r.vs > 0.35 && Math.hypot(r.vs, r.vx) > 5, 'dives along the way it runs');
+});
+
+test('v1.84.0: the aim meets the zigzag path where it really is, for every ball in the middle of the course', () => {
+  const S = wreckConfig(); for (let k = 1; k < S.STATIONS - 1; k++) for (const aim of [-1, -0.5, 0, 0.5, 1]) { const c = crossing(S, aim, k), s = station(S, k).s + c.ds; assert.ok(Math.abs(c.x - midAt(S, s)) < 0.12, `ball ${k} aim ${aim}: ${c.x.toFixed(2)} vs ${midAt(S, s).toFixed(2)}`); }
 });

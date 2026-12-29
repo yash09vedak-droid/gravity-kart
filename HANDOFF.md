@@ -1,4 +1,4 @@
-# Chaos Club: full handoff (v1.83.0, 29 Dec 2026)
+# Chaos Club: full handoff (v1.84.0, 29 Dec 2026)
 
 **Paste this whole file into a new Claude chat (or a new Claude Project's instructions) to continue.** It is written to stand on its own: the new account has none of the old Project docs or memory. Everything needed is either here or in the repo (`docs/`, `changelog-v*.md`).
 
@@ -52,7 +52,7 @@ git push origin main
 ```
   List the files `git status` should show. If stray `.blend`/`.blend1` files appear, use `git add <file list>` instead of `-A`. "LF will be replaced by CRLF" warnings are harmless.
 - **Every build:** bump `package.json` version, write `changelog-vX.Y.Z.md` at the repo root, and update this `HANDOFF.md` (section 9 "Current state").
-- **Version numbers:** next is **v1.83.1** for small fixes, **v1.84.0** for the next feature build.
+- **Version numbers:** next is **v1.84.1** for small fixes, **v1.85.0** for the next feature build.
 
 ## 4. Hosting (status 22 Dec)
 
@@ -153,6 +153,7 @@ docs/    plans and council notes (this handoff's companions); HANDOFF-history.md
 
 ## 9. Current state
 
+- **v1.84.0 (29 Dec): camera jump fixed, Wrecking Run runner turns.** `createSteady()` in `client/mouselook.js` drops Chrome's false half-window mouse jumps (all three games). Dunk Dash cameras you turn yourself now circle round you (`orbit` in `client/bridge.js`). The Wrecking Run runner runs any way, relative to the camera (`inp.free`, `moveFreely()` in `shared/bridge.js`; online it sends `m`). Zigzag doubled (`ZIG_X` 2.4 = 50 % on Yash's scale; `crossing()` follows the path; `PUSH_MAX` 5 so neighbouring balls can still meet). Legs run at full speed on the soap. NEXT: the sliding rope (`docs/council-sliding-rope.md`), waiting for Yash's yes.
 - **v1.83.0 (29 Dec): Dunk Dash gets tougher (Yash's list).** Bridge: `SHOVE` 4.6 (a hit in the middle knocks you off unless you steer back). Wrecking Run: attackers' ramps are straight; the runner's path zigzags (`S.ZIG`, `midAt()`, `halfAt()` in `shared/bridge.js`; drawn by `zigzag()` in `client/wrecking-view.js`); attackers jump or step off toward the path and always land on it (`leapTo`), can't block or fall off, spring back up by jumping toward their own side, four teases (`tease` 1-4, wire field `e`, event `tease`); balls knock each other (`knockBalls`, event `clack`). Short climb (`shared/mount.js`): ring R 20; 7 small boxes (4 wobble), 5 zigzag pads, 30 m soap with grip 0.14 and 6 fixed walls 0.87 m wide, conveyor 24 x 8.4 m on a straight chord with 5 bars (`barAt`), hits are a momentum collision along the touch normal (`pushDir`, `HIT_SHARE`), a dive lets balloons pass over. Fixed: the runner was invisible on the rope (NaN position in `client/hill-view.js`).
 - **v1.82.0 (29 Dec): Hillside's jump has a low ramp.** `kicker: { L, H }` on a track in `shared/tracks.js` puts one at each jump (`tr.kickers`, same physics and drawing as the finish ramp, no ridge); `landMax` caps the landing loss. Only Hillside uses them; Yash approved this one change to the map. Also: `drawMirror` stays off in the first race (its picture showed at the bottom left since v1.80.0).
 - **v1.81.0 (26 Dec): friends' rooms in the CrazyGames build.** Lobby on in `CG`; names from the SDK (`crazy.userName`, `userReady`, `signIn`) or `shared/guest.js`; `crazy.disableChat` is always true in CG (emotes only); invites, instant multiplayer and the join listener go to `lobby.joinCode` / `instant`; `tellCrazy()` reports the room and whether it can be joined; a mid-race join retries every 4 s (it matches the server's words mid-race / mid-match). `NAME_MAX` 20. Panel order by CSS `order` and class `inroom`. `resPals` = With friends on solo results. pack.mjs passes SERVER to the rules check. Needs the always-on Render plan before submitting.

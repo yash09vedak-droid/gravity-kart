@@ -9,6 +9,7 @@ import { makeRng } from './core.js';
 export const BRIDGE = {
   L: 60, W: 1.4, DECK: 6, TIME: 45, CHECK: 20,   // bridge length and width, deck height, time to cross, checkpoint spacing
   RUN_V: 3.4, WALK_V: 1.6, BACK_V: 1.2, ACCEL: 9, DECEL: 14, AIR_CONTROL: 0.35, // the runner moves only on input: run, walk or step back; speeding up, slowing down, how much you can change speed in the air
+  FREE_ACC: 16,                                 // running any way you push (Wrecking Run): getting going
   STRAFE: 2.4, STRAFE_ACC: 16, STRAFE_STOP: 20, STRAFE_AIR: 6, // sideways: top speed, how fast you get going, how fast you stop, and (less) in the air
   DIVE_TAP: 0.35, DIVE_PUSH: 2.2, DIVE_MAX: 5.8, DIVE_VY: 1.2,  // dive: second jump press within this time (in the air), forward push, top speed, a little lift
   SLIDE_TIME: 0.5, SLIDE_FRICTION: 5, GETUP: 0.35, DIVE_TOP: 0.45,  // then a belly slide, getting up (no control), and how low you are while diving/sliding
@@ -162,6 +163,21 @@ export function midAt(S, s) {
   return 0;
 }
 export const halfAt = (S) => (S.W / 2) * (S.ZIG_K || 1); // (measured straight across; on a slanting stretch the path itself is still W wide)
+// v1.84.0 Wrecking Run: the runner runs any way you push, like in the Short climb. inp { free, ms, mx (the way to run: + = toward the finish, + = right), run, jump }.
+// A dive goes the way you are running.
+function moveFreely(S, r, inp, press, dt, ev, now) {
+  let ms = clamp(+inp.ms || 0, -1, 1), mx = clamp(+inp.mx || 0, -1, 1); const l = Math.hypot(ms, mx); if (l > 1) { ms /= l; mx /= l; } const push = l > 0.05 && !(r.stagger > 0), V = inp.run ? S.RUN_V : S.WALK_V, sp = Math.hypot(r.vs, r.vx);
+  const slow = (a) => { const k = Math.max(0, sp - a * dt) / (sp || 1); r.vs *= k; r.vx *= k; };
+  r.fwd = push ? Math.sign(ms) : 0; r.steer = 0;
+  if (r.dive === 0) {
+    const es = (push ? (ms / l) * Math.min(1, l) * V : 0) - r.vs, ex = (push ? (mx / l) * Math.min(1, l) * V : 0) - r.vx, el = Math.hypot(es, ex), a = (push ? S.FREE_ACC : S.STRAFE_STOP) * (r.air ? S.AIR_CONTROL : 1) * dt, f = el > a ? a / el : 1; r.vs += es * f; r.vx += ex * f;
+    if (press && !r.air) { r.vy = S.JUMP_V; r.air = true; r.lastPress = now; ev.push({ type: 'jump' }); }
+    else if (press && r.air && now - r.lastPress <= S.DIVE_TAP) {
+      const [ds, dx] = push ? [ms / l, mx / l] : sp > 0.3 ? [r.vs / sp, r.vx / sp] : [1, 0], v = clamp(sp + S.DIVE_PUSH, 0, S.DIVE_MAX); r.dive = 1; r.vs = ds * v; r.vx = dx * v; r.vy = Math.max(r.vy, 0) * 0.3 + S.DIVE_VY; ev.push({ type: 'dive' });
+    }
+  } else if (r.dive === 2) { slow(S.SLIDE_FRICTION); r.diveT -= dt; if (r.diveT <= 0) { r.dive = 3; r.diveT = S.GETUP; ev.push({ type: 'getup' }); } }
+  else if (r.dive === 3) { r.vs *= Math.exp(-10 * dt); r.vx *= Math.exp(-10 * dt); r.diveT -= dt; if (r.diveT <= 0) r.dive = 0; }
+}
 export function moveRunner(B, r, inp, dt, ev) {
   const S = B.cfg;
   if (r.done) return;
@@ -183,7 +199,8 @@ export function moveRunner(B, r, inp, dt, ev) {
   r.steer = steer; r.fwd = fwd; r.run = !!inp.run;
   const press = !!inp.jump && !r.jumpHeld; r.jumpHeld = !!inp.jump; // one jump per press: holding the key does not bounce
   if (r.stagger > 0) r.stagger -= dt;
-  if (r.dive === 0) {
+  if (inp.free) moveFreely(S, r, inp, press, dt, ev, B.t);
+  else if (r.dive === 0) {
     // forward and back with momentum: quicker to slow down than to speed up, and little control in the air
     const want = r.stagger > 0 ? 0 : wantSpeed(S, fwd, inp.run), speedingUp = Math.abs(want) > Math.abs(r.vs) && (Math.sign(want) === Math.sign(r.vs) || r.vs === 0);
     const acc = (speedingUp ? S.ACCEL : S.DECEL) * (r.air ? S.AIR_CONTROL : 1);
@@ -201,7 +218,7 @@ export function moveRunner(B, r, inp, dt, ev) {
   // sideways with momentum (much less while diving or sliding, none while getting up)
   const sideK = r.dive === 3 ? 0 : r.dive ? 0.3 : 1, tv = steer * S.STRAFE * sideK;
   const sa = r.air ? S.STRAFE_AIR : steer === 0 ? S.STRAFE_STOP : S.STRAFE_ACC;
-  r.vx += clamp(tv - r.vx, -sa * dt, sa * dt);
+  if (!inp.free) r.vx += clamp(tv - r.vx, -sa * dt, sa * dt);
   if (r.air) { r.vy -= S.GRAV * dt; r.y += r.vy * dt; if (r.y <= S.DECK) { const hard = -r.vy; r.y = S.DECK; r.vy = 0; r.air = false;
     if (r.dive === 1) { r.dive = 2; r.diveT = S.SLIDE_TIME; ev.push({ type: 'slide' }); } else ev.push({ type: 'land', hard }); } }
   r.x += (r.vx + r.kx) * dt;

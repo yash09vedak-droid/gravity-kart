@@ -40,7 +40,7 @@ export class BridgeRun {
     const s = this.seats.find((x) => x.client === client && !x.gone);
     if (!s) return;
     const i = unpackBridgeIn(m);
-    s.fwd = i.fwd; s.run = i.run; s.steer = i.steer; s.pull = i.pull; s.taunt = i.taunt; s.ms = i.ms; s.mx = i.mx; s.aim = i.aim; s.tease = i.tease || 0;
+    s.fwd = i.fwd; s.run = i.run; s.steer = i.steer; s.pull = i.pull; s.taunt = i.taunt; s.ms = i.ms; s.mx = i.mx; s.aim = i.aim; s.tease = i.tease || 0; s.free = !!i.free;
     if (i.q !== null && i.q !== s.q) { s.q = i.q; s.qn = 0; } // v1.67.8: which input message is in use, and (qn) for how many ticks: the client checks its own prediction against this
     if (i.yaw !== null) s.yaw = i.yaw;
     if (i.pitch !== null) s.pitch = i.pitch;
@@ -56,7 +56,7 @@ export class BridgeRun {
       if (s.gone) continue;
       let jump = false; s.qn = (s.qn || 0) + 1;
       if (s.down) s.down = false; else if (s.pend > 0) { s.pend--; s.down = true; jump = true; }
-      const inp = { fwd: s.fwd, run: s.run, steer: s.steer, jump, pull: s.pull, taunt: s.taunt, ms: s.ms, mx: s.mx, aim: s.aim, act: jump, tease: s.tease || 0 }; // act: Wrecking Run's one button
+      const inp = { fwd: s.fwd, run: s.run, steer: s.steer, jump, pull: s.pull, taunt: s.taunt, ms: s.ms, mx: s.mx, aim: s.aim, act: jump, tease: s.tease || 0, free: !!s.free }; // act: Wrecking Run's one button
       if (s.yaw !== null) inp.yaw = s.yaw;
       if (s.pitch !== null) inp.pitch = s.pitch;
       map.set(s.id, inp);

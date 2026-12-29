@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 const listeners = {}; let locked = null;
 globalThis.document = { addEventListener: (k, f) => { (listeners[k] ||= []).push(f); }, get pointerLockElement() { return locked; }, exitPointerLock() { locked = null; } };
-const { mouseDelta, createOrbit, MOUSE_SPEEDS } = await import('../client/mouselook.js');
+const { mouseDelta, createOrbit, createSteady, MOUSE_SPEEDS } = await import('../client/mouselook.js');
 
 test('mouse right looks right, mouse up looks up; Invert flips only up/down; speed scales both', () => {
   const r = mouseDelta({ movementX: 10, movementY: 0 }, { mouseInv: 'off', mouseSpd: 'normal' });
@@ -25,8 +25,17 @@ test('kart orbit: moves only while captured and driving; clamps; eases back behi
   move(200, 0); assert.equal(o.yaw, 0, 'not captured yet: nothing moves');
   el.h.pointerdown({ pointerType: 'mouse', button: 0 }); assert.equal(locked, el, 'a click on the game captures the mouse');
   move(200, -100); assert.ok(o.yaw > 0.3 && o.pitch > 0.1, `looked right and up (${o.yaw.toFixed(2)}, ${o.pitch.toFixed(2)})`);
-  move(100000, 100000); assert.equal(o.yaw, 2.6); assert.equal(o.pitch, -0.5);
+  for (let i = 0; i < 30; i++) move(200, 200); assert.equal(o.yaw, 2.6); assert.equal(o.pitch, -0.5);
   o.tick(0.5); assert.equal(o.yaw, 2.6, 'still holding the look for a moment');
   for (let i = 0; i < 300; i++) o.tick(1 / 60); assert.ok(Math.abs(o.yaw) < 0.05 && Math.abs(o.pitch) < 0.05, 'back behind the kart');
   driving = false; o.tick(1 / 60); assert.equal(locked, null, 'race over: the mouse is given back');
+});
+
+test('v1.84.0: a false half-window jump from Chrome is dropped; slow aiming, fast flicks and turning back are not', () => {
+  for (const W of [1280, 1536, 1920]) {
+    const f = createSteady(() => W); for (let i = 0; i < 20; i++) assert.deepEqual(f(25, 3), [25, 3]);
+    assert.deepEqual(f(-W / 2, 0), [0, 0], 'the pointer was put back in the middle'); assert.deepEqual(f(25, 0), [25, 0]); assert.deepEqual(f(W / 2, 4), [0, 0]); assert.deepEqual(f(-20, 0), [-20, 0]);
+    const g = createSteady(() => W); let sum = 0; const flick = [20, 60, 120, 190, 260, 260, 180, 80, 20]; for (const d of flick) sum += g(d, 0)[0]; assert.equal(sum, flick.reduce((a, b) => a + b, 0), 'a hard flick passes');
+    let back = 0; for (const d of flick) back += g(-d, 0)[0]; assert.equal(back, -sum);
+  }
 });

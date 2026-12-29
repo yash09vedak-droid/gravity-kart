@@ -112,6 +112,7 @@ export function moveFree(M, r, inp, dt, ev, S = HILL) {
   if (r.stun > 0 || r.dive >= 2) mx = my = 0;
   const yaw = +inp.yaw || 0, sy = Math.sin(yaw), cy = Math.cos(yaw), push = Math.min(1, ml) > 0.05 && (mx || my), wx = -sy * my + cy * mx, wz = -cy * my - sy * mx, wl = Math.hypot(wx, wz) || 1, dx = push ? wx / wl : 0, dz = push ? wz / wl : 0;
   const V = push ? (inp.run ? S.RUN_V : S.WALK_V) * (r.slowT > 0 ? S.HIT_SLOW || 1 : 1) : 0; // (v1.76.0: slower for a moment after a hit)
+  r.push = V; // the speed the legs are trying for (drawing)
   const turn = (a, rate) => { r.face = wrapPi(r.face + clamp(wrapPi(a - r.face), -rate * dt, rate * dt)); };
   const fx = -Math.sin(r.face), fz = -Math.cos(r.face);
   r.coyote = r.mode === 'ground' ? S.COYOTE : Math.max(0, r.coyote - dt);

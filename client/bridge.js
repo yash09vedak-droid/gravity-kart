@@ -301,8 +301,9 @@ const isWreck = () => B?.kind === 'wreck';
 const isClimb = () => B?.kind === 'climb'; // v1.71.0 course 3
 const isHill = () => B?.kind === 'hill'; // v1.73.0 climb gym: a free runner on a rocky hill (shared/hill.js), alone
 const myThrower = () => (isClimb() ? B.throwers.find((c) => c.id === me) : null);
+let aimS = 0, orbitWas = false; const camOff = new THREE.Vector3(), lookOff = new THREE.Vector3(); // v1.84.0: the smoothed aim, and what is left of a camera move
 const wcam = { yaw: 0, pitch: 0.35 }; // Wrecking Run attacker: the follow camera, turned with the mouse (sim heading; 0 = toward the finish)
-const rcam = { yaw: 0, pitch: 0 }; // v1.55.1 Wrecking Run runner: look around with the mouse (running stays along the path)
+const rcam = { yaw: 0, pitch: 0, quiet: 9 }; // v1.55.1 Wrecking Run runner: look around with the mouse (running stays along the path)
 const myHold = () => isWreck() && B.attackers.some((a) => a.id === me && (a.state === 'hold' || a.state === 'grab'));
 // Wrecking Run (course 2): its gantries, balls and attackers are drawn by client/wrecking-view.js; the runner, HUD and loop stay here
 const wv = createWreckView({ camPos: () => camera.position, scene, makePerson, animPerson, nameTag, kick, low, players: () => players, me: () => me });
@@ -371,7 +372,7 @@ function roundIntro() {
   message(`ROUND ${B.round} / ${B.rounds}<small>${name} ${iRun() ? 'RUN' : 'RUNS'}!</small>`, B.cfg.INTRO);
   $('hHint').classList.remove('fade'); void $('hHint').offsetWidth; $('hHint').classList.add('fade'); // shown again for each new role, then fades (phones)
   $('hHint').textContent = isClimb() ? (iRun() ? (isTouch ? 'Stick walks (push far to sprint) · hold JUMP to grab edges and the rope · stick up pulls you up' : 'W walk · Shift sprint · hold Space to grab an edge · W pull up · A/D along the edge · let go of Space to drop · on the rope: W/S swing, let go to fly')
-    : (isTouch ? 'Stick up/down: the lighthouse stairs · stop at a door to step out · drag to aim · hold PULL, let go to throw' : 'W/S: up and down the lighthouse stairs · stop at a door to step out · mouse aims · hold left click, let go to throw · one stone at a time')) : isWreck() ? (iRun() ? (isTouch ? 'Stick to run, follow the zigzag · fake them out · 😜 taunt · any ball hit = splash' : 'W walk · Shift sprint · S back · A/D follow the zigzag · T taunt · fake them into letting go early!') : (isTouch ? 'Stick runs · drag turns the camera · GRAB / LET GO (drag curves) · 😜 teases' : 'WASD run · mouse turns · Space/click: grab, let go or jump · holding: mouse or A/D curves · 1 2 3 4 tease')) :
+    : (isTouch ? 'Stick up/down: the lighthouse stairs · stop at a door to step out · drag to aim · hold PULL, let go to throw' : 'W/S: up and down the lighthouse stairs · stop at a door to step out · mouse aims · hold left click, let go to throw · one stone at a time')) : isWreck() ? (iRun() ? (isTouch ? 'Stick runs any way · drag turns the camera · fake them out · 😜 taunt · any ball hit = splash' : 'WASD run · mouse or A/D turns you · Shift sprint · T taunt · fake them into letting go early!') : (isTouch ? 'Stick runs · drag turns the camera · GRAB / LET GO (drag curves) · 😜 teases' : 'WASD run · mouse turns · Space/click: grab, let go or jump · holding: mouse or A/D curves · 1 2 3 4 tease')) :
   iRun() ? (isTouch ? 'Stick to walk or run · JUMP · dodge the water balloons' : 'W walk · hold Shift to sprint · S back · A/D dodge · Space jump · dodge the water balloons') : (isTouch ? 'Drag to aim up/down/left/right · hold PULL to draw · lift to fire' : 'Mouse or WASD to aim · hold left click to draw the band · let go to fire');
 }
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -394,7 +395,7 @@ addEventListener('keyup', (e) => keys.delete(e.code));
 const AIM_X = 0.0022, AIM_Y = 0.0018;
 function nudgeAim(dyaw, dpitch) {
   if (isHill()) { hv.look(dyaw, dpitch); return; }
-  if (B && iRun() && (isWreck() || isClimb())) { rcam.yaw = Math.max(-2.6, Math.min(2.6, rcam.yaw - dyaw * 1.6)); /* v1.59: mouse right looks right (it was reversed) */ rcam.pitch = Math.max(-0.3, Math.min(0.8, rcam.pitch - dpitch * 1.6)); return; } // runner: look around
+  if (B && iRun() && (isWreck() || isClimb())) { rcam.yaw = isWreck() ? rcam.yaw - dyaw * 1.6 : Math.max(-2.6, Math.min(2.6, rcam.yaw - dyaw * 1.6)); rcam.quiet = 0; /* v1.59: mouse right looks right (it was reversed) */ rcam.pitch = Math.max(-0.3, Math.min(0.8, rcam.pitch - dpitch * 1.6)); return; } // runner: look around
   if (!B || iRun() || !myAim.set) return; const S = B.cfg;
   if (isWreck()) { wcam.yaw += dyaw * 1.6; wcam.pitch = Math.max(0.05, Math.min(1.1, wcam.pitch - dpitch * 1.6)); return; } // the mouse turns the camera (A/D curve a held ball)
   myAim.yaw += dyaw; if (isWreck()) myAim.yaw = Math.max(-1, Math.min(1, myAim.yaw)); myAim.pitch = Math.max(S.PITCH_MIN, Math.min(S.PITCH_MAX, myAim.pitch + dpitch)); }
@@ -445,6 +446,10 @@ function myInput() {
     const F = keys.has('KeyW') || keys.has('ArrowUp'), Bk = keys.has('KeyS') || keys.has('ArrowDown'), sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
     let steer = (R ? 1 : 0) - (L ? 1 : 0), fwd = (F ? 1 : 0) - (Bk ? 1 : 0), run = sprint; // v1.71.0 (Yash): walk by default, hold Shift to sprint
     if (stick.on) { steer = Math.abs(stick.x) > 0.25 ? Math.sign(stick.x) * Math.min(1, (Math.abs(stick.x) - 0.25) / 0.5) : 0; fwd = stick.y > 0.2 ? 1 : stick.y < -0.35 ? -1 : 0; run = stick.y > 0.7; } // small push walks, full push runs
+    if (isWreck()) { // v1.84.0 (Yash): run where you push, seen from the camera, like the Short climb; the mouse turns the camera
+      let mx = steer, my = fwd; if (stick.on) { const l = Math.hypot(stick.x, stick.y); mx = l > 0.2 ? stick.x : 0; my = l > 0.2 ? stick.y : 0; run = l > 0.7; const n = Math.max(l, 1e-3); mx /= n; my /= n; }
+      const c = Math.cos(rcam.yaw), s = Math.sin(rcam.yaw); return { free: true, ms: my * c + mx * s, mx: -my * s + mx * c, run, fwd, steer, jump: keys.has('Space') || touch.j, taunt: keys.has('KeyT') || touch.t };
+    }
     return { steer, fwd, run, jump: keys.has('Space') || touch.j, taunt: keys.has('KeyT') || touch.t };
   }
   if (isWreck()) { // attacker: run where you push (relative to the camera), grab / let go / jump with one button; A/D or the mouse curve a held ball
@@ -670,7 +675,8 @@ function draw(dt) {
   if (isClimb()) { rv.group.rotation.order = 'YXZ'; rv.group.rotation.y = frameAt(cfg, r.s).th - Math.PI / 2; } // v1.72: face along the bent route
   const accel = (r.vs - (rv.lastVs ?? r.vs)) / Math.max(dt, 1e-3); rv.lastVs = r.vs;
   const hang = isClimb() && r.mode === 'hang', onRope = isClimb() && r.mode === 'rope';
-  animPerson(rv, dt, { speed: falling || hang || onRope ? 0 : r.vs, air: r.air, vy: r.vy, steer: (r.vx - r.kx) / 2.4, falling, dive: r.dive, accel });
+  const vH = isWreck() ? Math.hypot(r.vs, r.vx) : r.vs; if (isWreck() && !falling) { if (vH > 0.25 && !(r.dive === 3)) { let d = -Math.atan2(r.vx, r.vs) - rv.group.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); rv.group.rotation.y += d * Math.min(1, dt * 14); } } // v1.84.0: the body turns to the way you run
+  animPerson(rv, dt, { speed: falling || hang || onRope ? 0 : vH, air: r.air, vy: r.vy, steer: isWreck() ? 0 : (r.vx - r.kx) / 2.4, falling, dive: r.dive, accel: isWreck() ? 0 : accel });
   rv.blob.visible = !r.air && !falling && !hang && !onRope; rv.group.visible = !(r.grace > 0 && Math.floor(r.grace * 10) % 2 === 1);
   let head = null;
   if (hang || onRope) { // v1.71.0 course 3: both hands up on the edge or the rope
@@ -709,7 +715,7 @@ function draw(dt) {
   if (isWreck()) { wv.draw(B, dt, myAim.yaw); view.tag.visible = r.id !== me && camera.position.distanceTo(rv.group.position) > 4.5; } // (no name tag in my face when I stand next to the runner)
   if (isClimb()) cv.draw(B, dt, myAim, head);
   // camera
-  let want, look;
+  let want, look, orbit = false; aimS += (myAim.yaw - aimS) * (orbitWas ? 1 - Math.exp(-dt * 26) : 1);
   if (iRun()) {
     if (falling) { // watch yourself fall into the pool, from the side
       const at = W(r.s, r.x, r.y), side = isClimb() ? 1 : Math.sign(r.x) || 1; want = W(r.s - 3.5, r.x + side * 5.5, Math.max(r.y + 3.5, 3.5)); look = at.clone().add(new THREE.Vector3(0, 0.4, 0)); // out to the side, so the bridge never hides you
@@ -719,25 +725,32 @@ function draw(dt) {
       want = base.clone().addScaledVector(back, far).addScaledVector(n, 0.8).add(new THREE.Vector3(0, 2.3 + 4 * p, 0)); look = base.clone().addScaledVector(back, -7).add(new THREE.Vector3(0, lookUp - 3 * p, 0));
       if (keys.has('KeyW') && !document.pointerLockElement) rcam.yaw *= Math.exp(-dt * 0.8);
     } else {
-      const base = W(r.s, r.x * 0.5, cfg.DECK), a = rcam.yaw, p = rcam.pitch; // rcam: Wrecking Run runner looking around (0 = straight down the path)
+      if (isWreck()) { // left alone, the camera eases round behind you while you run (as in the Short climb)
+        rcam.quiet += dt; const v = Math.hypot(r.vs, r.vx); if (rcam.quiet > 1.2 && v > 0.5) { let d = -Math.atan2(r.vx, r.vs) - rcam.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(d) < 2.4) rcam.yaw += d * (1 - Math.exp(-dt * 0.9)); }
+        orbit = true;
+      }
+      const base = W(r.s, isWreck() ? r.x : r.x * 0.5, cfg.DECK), a = rcam.yaw, p = rcam.pitch; // rcam: Wrecking Run runner looking around (0 = straight down the path)
       want = base.clone().add(new THREE.Vector3(5.4 * Math.sin(a), 3.1 + 4 * p, 5.4 * Math.cos(a))); look = base.clone().add(new THREE.Vector3(-7 * Math.sin(a), 0.6 - 3 * p, -7 * Math.cos(a)));
-      if (isWreck() && keys.has('KeyW') && !document.pointerLockElement) rcam.yaw *= Math.exp(-dt * 0.8); // running without the mouse: the view drifts back behind you
     }
   } else if (isClimb()) {
     const c = cv.camera(B, myAim); if (c) ({ want, look } = c); else { want = W(r.s - 6, 9, r.y + 4); look = W(r.s + 3, 0, r.y + 1); }
   } else if (isWreck()) {
-    const c = wv.camera(B, myAim.yaw, wcam); if (c) ({ want, look } = c); else { want = W(r.s - 6, 8, cfg.DECK + 5); look = W(r.s + 4, 0, cfg.DECK); }
+    const c = wv.camera(B, myAim.yaw, wcam); if (c) { ({ want, look } = c); orbit = true; } else { want = W(r.s - 6, 8, cfg.DECK + 5); look = W(r.s + 4, 0, cfg.DECK); }
   } else if (myC && myC.move > 0) { // sliding: ride along behind your buddy
     const at = W(myC.s, myC.x, myC.y ?? cfg.WALK_Y); want = at.clone().add(new THREE.Vector3(Math.sign(myC.x) * 3, 3.2, 4.5)); look = at.clone().add(new THREE.Vector3(0, 0, -4));
   } else if (myC) {
     // right behind your shooter, looking where you aim (yaw); aiming higher tilts the view up a little
-    const m = muzzle(cfg, myC), base = W(m.s, m.x, cfg.WALK_Y), portrait = innerHeight > innerWidth, yaw = myAim.yaw;
+    const m = muzzle(cfg, myC), base = W(m.s, m.x, cfg.WALK_Y), portrait = innerHeight > innerWidth, yaw = aimS; orbit = true;
     const fwd = new THREE.Vector3(Math.sin(yaw), 0, -Math.cos(yaw)), right = new THREE.Vector3(Math.cos(yaw), 0, Math.sin(yaw));
     want = base.clone().addScaledVector(fwd, portrait ? -5.6 : -4.7).addScaledVector(right, 0.45).add(new THREE.Vector3(0, portrait ? 2.7 : 2.3, 0)); // your buddy's back, the slingshot and the bridge all in view
     look = base.clone().addScaledVector(fwd, 14).add(new THREE.Vector3(0, 1.0 + (myAim.pitch - cfg.PITCH_MIN) * 8, 0)); // aim higher, look higher: you see the arc start
   }
-  if (!camInit) { camPos.copy(want); camLook.copy(look); camInit = true; }
-  const aiming = !iRun() && (!!myC || isWreck() || !!myThrower()), k = Math.min(1, dt * (aiming ? 14 : 5)); camPos.lerp(want, k); camLook.lerp(look, Math.min(1, dt * (aiming ? 18 : 7))); // the aim camera follows the mouse tightly
+  if (!camInit) { camPos.copy(want); camLook.copy(look); camInit = true; camOff.set(0, 0, 0); lookOff.set(0, 0, 0); orbitWas = orbit; }
+  const aiming = !iRun() && (!!myC || isWreck() || !!myThrower()), k = Math.min(1, dt * (aiming ? 14 : 5));
+  if (orbit) { // v1.84.0: a camera you turn yourself circles round you. (It used to cut straight across, through your slingshot, on a fast turn.) Only a change of place is blended.
+    if (!orbitWas) { camOff.copy(camPos).sub(want); lookOff.copy(camLook).sub(look); } const e = Math.exp(-dt * 7); camOff.multiplyScalar(e); lookOff.multiplyScalar(e); camPos.copy(want).add(camOff); camLook.copy(look).add(lookOff);
+  } else { camPos.lerp(want, k); camLook.lerp(look, Math.min(1, dt * (aiming ? 18 : 7))); }
+  orbitWas = orbit;
   camera.position.copy(camPos); if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake * 0.4; camera.position.y += (Math.random() - 0.5) * shake * 0.4; shake = Math.max(0, shake - dt * 2); }
   camera.lookAt(camLook);
   if (sun.castShadow) { sun.target.position.copy(W(r.s, 0, isClimb() ? Math.max(0, r.y) : cfg.DECK)); sun.position.copy(sun.target.position).add(new THREE.Vector3(-20, 30, -40)); }

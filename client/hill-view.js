@@ -54,7 +54,7 @@ export function createHillView(ctx) {
     const deg = Math.atan(g.g), sliding = r.mode === 'slide', k = 1 - Math.exp(-dt * 12);
     v.tiltX += ((r.mode === 'climb' ? -(Math.PI / 2 - deg) : sliding ? 0.55 : 0) - v.tiltX) * k; v.off += ((r.mode === 'climb' ? 0.24 : 0) - v.off) * k; // body along the face, clear of the rock; sliding: leaning back
     G.rotation.x = v.tiltX; G.position.addScaledVector(new V3(Math.sin(r.face), 0, Math.cos(r.face)), v.off);
-    ctx.animPerson(rv, dt, { speed: r.mode === 'ground' && r.dive < 2 ? sp : 0, air: r.mode === 'air', vy: r.vy, steer: 0, falling: false, dive: r.dive, accel: 0 });
+    ctx.animPerson(rv, dt, { speed: r.mode === 'ground' && r.dive < 2 ? (r.soap && r.push ? Math.max(sp, r.push) : sp) : 0, /* v1.84.0: on soap the legs run at full speed while you slowly get going */ air: r.mode === 'air', vy: r.vy, steer: 0, falling: false, dive: r.dive, accel: 0 });
     const m = rv.m;
     if (r.mode === 'climb') { // hand over hand; arms and legs swing with how fast you move on the face
       v.ph += dt * Math.hypot(r.up, r.side) * 6.5; const s = Math.sin(v.ph), slip = r.slip > 0.2;

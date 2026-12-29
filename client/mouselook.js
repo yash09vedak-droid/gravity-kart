@@ -2,9 +2,19 @@
 // Settings (shared gk-settings, so one choice covers every game): mouseInv 'off' | 'on' (invert up/down), mouseSpd 'slow' | 'normal' | 'fast'.
 export const MOUSE_SPEEDS = { slow: 0.55, normal: 1, fast: 1.7 };
 // Mouse movement (pixels) -> look change in radians: yaw + = look right, pitch + = look up.
+// v1.84.0: while the mouse is captured, Chrome on Windows sometimes reports a false move of about half a window (the hidden pointer reached the
+// edge and was put back), which spun the camera. steady() drops such a jump: far bigger than any hand movement in one event AND far bigger than
+// the moves just before it. A real fast flick builds up over several events, so it passes.
+export function createSteady(width = () => (typeof innerWidth === 'number' ? innerWidth : 1280)) {
+  const recent = { x: 0, y: 0 };
+  const one = (k, d) => { const a = Math.abs(d), lim = Math.max(200, width() * 0.22), bad = a > lim && a > recent[k] * 3 + 40; recent[k] = recent[k] * 0.6 + Math.min(a, lim) * 0.4; return bad ? 0 : d; };
+  return (dx, dy) => { const x = one('x', dx), y = one('y', dy); return x !== dx || y !== dy ? [0, 0] : [x, y]; };
+}
+const steady = createSteady();
 export function mouseDelta(e, S, base = 0.0022) {
   const k = MOUSE_SPEEDS[S?.mouseSpd] || 1, inv = S?.mouseInv === 'on';
-  return { yaw: e.movementX * base * k, pitch: (inv ? 1 : -1) * e.movementY * base * 0.85 * k };
+  const [mx, my] = steady(e.movementX || 0, e.movementY || 0);
+  return { yaw: mx * base * k, pitch: (inv ? 1 : -1) * my * base * 0.85 * k };
 }
 // An orbit camera for the kart games: click the game view to capture the mouse, move it to look round your kart, Esc frees it.
 // Like GTA driving, the view eases back behind you once the mouse has been still for `idle` seconds.

@@ -138,7 +138,7 @@ export function createWreckView(ctx) {
     // my aim: where my ball will cross the path (only I see it)
     const mine = B.attackers.find((a) => a.id === ctx.me());
     v.mark.visible = !!mine && mine.state === 'hold' && (B.phase === 'play' || B.phase === 'count');
-    if (v.mark.visible) { const c = crossFor(S, myAim, mine.k); if (c) v.mark.position.copy(W(station(S, mine.k).s + c.ds, 0, S.DECK + 0.03)); else v.mark.visible = false; }
+    if (v.mark.visible) { const c = crossFor(S, myAim, mine.k); if (c) v.mark.position.copy(W(station(S, mine.k).s + c.ds, c.x, S.DECK + 0.03)); else v.mark.visible = false; }
   }
   // v1.83.0 the four teases, always done to the runner's face: 1 wave, 2 dance, 3 laugh, 4 turn round and wiggle. Slow enough not to flash (under 3 beats a second).
   function teasePose(av, a, B, dt) {
@@ -155,7 +155,7 @@ export function createWreckView(ctx) {
   function camera(B, myAim, cam) {
     const S = B.cfg, a = B.attackers.find((q) => q.id === ctx.me()); if (!a) return null;
     // v1.55.1: the mouse turns the camera all the time, also while holding the ball (then it stands further back, to see the whole course)
-    const hold = a.state === 'hold' || a.state === 'grab', dist = hold ? 6.5 : 4.6;
+    const hold = a.state === 'hold' || a.state === 'grab', dist = (v.dist = (v.dist ?? 6.5) + ((hold ? 6.5 : 4.6) - (v.dist ?? 6.5)) * 0.12);
     const y = a.state === 'swim' ? Math.max(a.y, 0.5) : a.y, f = [Math.cos(cam.yaw), Math.sin(cam.yaw)], back = dist * Math.cos(cam.pitch), up = 1.6 + dist * Math.sin(cam.pitch);
     return { want: W(a.s - f[0] * back, a.x - f[1] * back, y + up), look: W(a.s + f[0] * 3, a.x + f[1] * 3, y + 0.9) };
   }
